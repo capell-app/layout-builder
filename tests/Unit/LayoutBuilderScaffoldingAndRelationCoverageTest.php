@@ -64,25 +64,36 @@ it('scaffolds renderable widget views and an idempotent registration seeder', fu
 });
 
 it('previews and runs the layout builder widget maker with livewire files', function (): void {
-    $input = new MakerInputData(
-        maker: 'layout-builder.widget',
-        values: ['name' => 'Maker Coverage Card', 'livewire' => true],
-        dryRun: false,
-        force: true,
-        databaseWrites: false,
-    );
+    $directory = sys_get_temp_dir() . '/widget-maker-' . bin2hex(random_bytes(8));
+    $previousAppPath = app_path();
+    $previousBasePath = base_path();
+    app()->useAppPath($directory . '/app');
+    app()->setBasePath($directory);
+    try {
+        $input = new MakerInputData(
+            maker: 'layout-builder.widget',
+            values: ['name' => 'Maker Coverage Card', 'livewire' => true],
+            dryRun: false,
+            force: true,
+            databaseWrites: false,
+        );
 
-    $maker = new LayoutBuilderWidgetMaker;
-    $definition = $maker->definition();
-    $preview = $maker->preview($input);
-    $result = $maker->run($input);
+        $maker = new LayoutBuilderWidgetMaker;
+        $definition = $maker->definition();
+        $preview = $maker->preview($input);
+        $result = $maker->run($input);
 
-    expect($definition->key)->toBe('layout-builder.widget')
-        ->and($preview->files)->toHaveCount(3)
-        ->and($preview->commands->first())->toContain('capell:layout-builder-make-widget')
-        ->and($result->successful)->toBeTrue()
-        ->and($result->files)->toHaveCount(3)
-        ->and($result->notes->first())->toContain('maker-coverage-card');
+        expect($definition->key)->toBe('layout-builder.widget')
+            ->and($preview->files)->toHaveCount(3)
+            ->and($preview->commands->first())->toContain('capell:layout-builder-make-widget')
+            ->and($result->successful)->toBeTrue()
+            ->and($result->files)->toHaveCount(3)
+            ->and($result->notes->first())->toContain('maker-coverage-card');
+    } finally {
+        app()->useAppPath($previousAppPath);
+        app()->setBasePath($previousBasePath);
+        new Filesystem()->deleteDirectory($directory);
+    }
 });
 
 it('keeps the compatibility install action wired for consuming package setup helpers', function (): void {

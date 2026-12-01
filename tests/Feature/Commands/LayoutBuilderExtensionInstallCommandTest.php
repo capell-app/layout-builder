@@ -14,10 +14,16 @@ use Capell\LayoutBuilder\Actions\InstallLayoutBuilderPackageAction;
 use Capell\LayoutBuilder\Tests\Fixtures\LayoutBuilderInstallRecorder;
 use Capell\Tests\Support\OwnedTestbenchSkeleton;
 use Illuminate\Console\Command;
+use Illuminate\Filesystem\Filesystem;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Event;
 
 beforeEach(function (): void {
+    $this->layoutInstallDirectory = sys_get_temp_dir() . '/layout-install-' . bin2hex(random_bytes(8));
+    $this->previousDatabasePath = app()->databasePath();
+    $this->previousPublicPath = public_path();
+    app()->useDatabasePath($this->layoutInstallDirectory . '/database');
+    app()->usePublicPath($this->layoutInstallDirectory . '/public');
     CapellCore::clearPackages();
     $this->composerMetadata = OwnedTestbenchSkeleton::installedComposerMetadata();
 
@@ -34,9 +40,15 @@ beforeEach(function (): void {
 });
 
 afterEach(function (): void {
-    CapellCore::clearPackages();
-    // The install test records layout-builder as Composer-installed; later tests must not inherit it.
-    OwnedTestbenchSkeleton::restoreInstalledComposerMetadata($this->composerMetadata);
+    try {
+        CapellCore::clearPackages();
+        // The install test records layout-builder as Composer-installed; later tests must not inherit it.
+        OwnedTestbenchSkeleton::restoreInstalledComposerMetadata($this->composerMetadata);
+    } finally {
+        app()->useDatabasePath($this->previousDatabasePath);
+        app()->usePublicPath($this->previousPublicPath);
+        new Filesystem()->deleteDirectory($this->layoutInstallDirectory);
+    }
 });
 
 it('runs migrations when installing layout builder directly', function (): void {
@@ -113,4 +125,6 @@ it('installs layout builder from its package manifest', function (): void {
         ->and($extension->status->value)->toBe('enabled')
         ->and($extension->installed_at)->not->toBeNull()
         ->and(CapellCore::isPackageInstalled('capell-app/layout-builder'))->toBeTrue();
+
+    expect(glob($this->layoutInstallDirectory . '/database/migrations/*.php') ?: [])->not->toBeEmpty();
 });
