@@ -202,6 +202,8 @@ function widgetExtensionContext(array $content): FrontendRenderContextData
         ->withTranslations($language, ['title' => 'Widget page', 'content' => $content], slug: '/widget', contentStructure: ContentStructure::Blocks)
         ->create();
     $page->setRelation('translation', $page->translations()->firstOrFail());
+    // The page loader loads the type with every page; the render data cache keys only a page whose cacheable type was loaded.
+    $page->load('blueprint');
 
     return new FrontendRenderContextData($page, $site, $language, null, null);
 }

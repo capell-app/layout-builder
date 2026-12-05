@@ -1,0 +1,156 @@
+<?php
+
+declare(strict_types=1);
+
+use Capell\Core\Models\Blueprint;
+use Capell\LayoutBuilder\Models\Widget;
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Process;
+
+/**
+ * @param  array<string, mixed>  $options
+ * @return list<array<mixed>>
+ */
+function listedWidgets(array $options = []): array
+{
+    expect(Artisan::call('capell:widgets:list', ['--json' => true, ...$options]))->toBe(0);
+    $decoded = json_decode(Artisan::output(), true, flags: JSON_THROW_ON_ERROR);
+
+    if (! is_array($decoded)) {
+        throw new RuntimeException('capell:widgets:list --json did not print a JSON list.');
+    }
+
+    return array_values(array_filter($decoded, is_array(...)));
+}
+
+beforeEach(function (): void {
+    $this->originalBasePath = base_path();
+    $this->originalAppPath = app_path();
+    $this->originalBootstrapPath = app()->bootstrapPath();
+    $this->originalLangPath = lang_path();
+    $this->widgetApplicationPath = sys_get_temp_dir() . '/widget-commands-' . bin2hex(random_bytes(8));
+    $this->widgetViews = $this->widgetApplicationPath . '/resources/views/widgets';
+
+    app()->useAppPath($this->widgetApplicationPath . '/app');
+    app()->setBasePath($this->widgetApplicationPath);
+});
+
+afterEach(function (): void {
+    app()->useAppPath($this->originalAppPath);
+    app()->setBasePath($this->originalBasePath);
+    app()->useBootstrapPath($this->originalBootstrapPath);
+    app()->useLangPath($this->originalLangPath);
+    File::deleteDirectory($this->widgetApplicationPath);
+});
+
+it('creates a widget view and a PHPUnit test in an app without Pest, and prints the seeder snippet', function (): void {
+    File::delete(base_path('tests/Pest.php'));
+
+    expect(Artisan::call('capell:make:widget', ['name' => 'PricingTable']))->toBe(0);
+
+    $testPath = base_path('tests/Feature/Widgets/PricingTableWidgetTest.php');
+    $lint = Process::run([PHP_BINARY, '-l', $testPath]);
+
+    expect(Artisan::output())->toContain('Created the widget view')
+        ->toContain('Created the widget test')
+        ->toContain("['type' => 'widget', 'key' => 'pricing-table']")
+        ->toContain("'meta' => ['component' => 'widgets.pricing-table']")
+        ->and(File::get($testPath))
+        ->toContain('final class PricingTableWidgetTest extends TestCase')
+        ->toContain('public function test_it_renders_the_pricing_table_widget(): void')
+        ->toContain("view('widgets.pricing-table', ['widget' => (object) ['name' => 'Pricing Table']])")
+        ->not->toContain('it(')
+        ->and($lint->successful())->toBeTrue($lint->output() . $lint->errorOutput());
+
+    // The generated test's render passes against the generated view.
+    expect(view()->file(resource_path('views/widgets/pricing-table.blade.php'), ['widget' => (object) ['name' => 'Pricing Table']])->render())
+        ->toContain('capell-layout-widget-pricing-table')
+        ->toContain('Pricing Table');
+});
+
+it('creates a Pest test in an app that uses Pest', function (): void {
+    File::ensureDirectoryExists(base_path('tests'));
+    File::put(base_path('tests/Pest.php'), "<?php\n");
+
+    expect(Artisan::call('capell:make:widget', ['name' => 'PricingTable']))->toBe(0);
+
+    $testPath = base_path('tests/Feature/Widgets/PricingTableWidgetTest.php');
+    $lint = Process::run([PHP_BINARY, '-l', $testPath]);
+
+    expect(File::get($testPath))
+        ->toContain("it('renders the pricing-table widget'")
+        ->not->toContain('extends TestCase')
+        ->and($lint->successful())->toBeTrue($lint->output() . $lint->errorOutput());
+});
+
+it('keeps an existing widget view unless forced, and adds a Livewire component on request', function (): void {
+    File::ensureDirectoryExists($this->widgetViews);
+    File::put($this->widgetViews . '/pricing-table.blade.php', 'hand-edited');
+    File::ensureDirectoryExists(base_path('tests/Feature/Widgets'));
+    File::put(base_path('tests/Feature/Widgets/PricingTableWidgetTest.php'), 'hand-edited test');
+
+    $this->artisan('capell:make:widget', ['name' => 'PricingTable'])
+        ->expectsOutputToContain('Kept the existing widget view')
+        ->expectsOutputToContain('Kept the existing widget test')
+        ->assertSuccessful();
+    expect(File::get(resource_path('views/widgets/pricing-table.blade.php')))->toBe('hand-edited')
+        ->and(File::get(base_path('tests/Feature/Widgets/PricingTableWidgetTest.php')))->toBe('hand-edited test');
+
+    $this->artisan('capell:make:widget', ['name' => 'PricingTable', '--force' => true, '--livewire' => true])
+        ->expectsOutputToContain('Created the widget view')
+        ->assertSuccessful();
+    expect(File::get(resource_path('views/widgets/pricing-table.blade.php')))->not->toBe('hand-edited')
+        ->and(File::exists(app_path('Livewire/Widgets/PricingTableWidget.php')))->toBeTrue();
+});
+
+it('refuses a widget name that is empty or would leave the widgets directory', function (string $name): void {
+    $this->artisan('capell:make:widget', ['name' => $name])
+        ->expectsOutputToContain('Name the widget')
+        ->assertFailed();
+
+    $written = [
+        ...File::glob(resource_path('*vil*')),
+        ...File::glob(resource_path('views/*vil*')),
+        ...File::glob(resource_path('views/widgets/*vil*')),
+        ...File::glob(base_path('*vil*')),
+        ...File::glob(base_path('tests/*vil*')),
+        ...File::glob(base_path('tests/Feature/*vil*')),
+        ...File::glob(base_path('tests/Feature/Widgets/*vil*')),
+    ];
+
+    expect($written)->toBe([]);
+})->with(['---', '../Evil', '../../Evil', 'Evil.Widget', '9Lives']);
+
+it('lists only the widgets the site can render now, and every widget with --all', function (): void {
+    $blueprint = Blueprint::query()->create(['type' => 'widget', 'key' => 'pricing-table', 'name' => 'Pricing table', 'status' => true]);
+    $disabledBlueprint = Blueprint::query()->create(['type' => 'widget', 'key' => 'disabled-blueprint', 'name' => 'Disabled blueprint', 'status' => false]);
+    $hiddenBlueprint = Blueprint::query()->create(['type' => 'widget', 'key' => 'hidden-blueprint', 'name' => 'Hidden blueprint', 'status' => true, 'meta' => ['accessible' => false]]);
+
+    Widget::query()->create(['blueprint_id' => $blueprint->id, 'key' => 'pricing-table', 'name' => '<info>Pricing</info> & co', 'status' => true, 'meta' => ['component' => 'widgets.pricing-table']]);
+    Widget::query()->create(['blueprint_id' => $blueprint->id, 'key' => 'disabled-widget', 'name' => 'Disabled widget', 'status' => false]);
+    Widget::query()->create(['blueprint_id' => $disabledBlueprint->id, 'key' => 'on-disabled-blueprint', 'name' => 'On a disabled blueprint', 'status' => true]);
+    Widget::query()->create(['blueprint_id' => $hiddenBlueprint->id, 'key' => 'on-hidden-blueprint', 'name' => 'On a hidden blueprint', 'status' => true]);
+    Widget::query()->create(['blueprint_id' => $blueprint->id, 'key' => 'not-yet-visible', 'name' => 'Not yet visible', 'status' => true, 'visible_from' => now()->addDay()]);
+    Widget::query()->create(['blueprint_id' => $blueprint->id, 'key' => 'expired', 'name' => 'Expired', 'status' => true, 'visible_until' => now()->subDay()]);
+
+    $usable = collect(listedWidgets());
+    $all = collect(listedWidgets(['--all' => true]));
+
+    expect($usable->pluck('key')->all())->toBe(['pricing-table'])
+        ->and($usable->first())->toMatchArray([
+            'name' => '<info>Pricing</info> & co',
+            'blueprint' => 'pricing-table',
+            'component' => 'widgets.pricing-table',
+            'livewire' => false,
+            'enabled' => true,
+        ])
+        ->and($all->pluck('key')->sort()->values()->all())->toBe([
+            'disabled-widget',
+            'expired',
+            'not-yet-visible',
+            'on-disabled-blueprint',
+            'on-hidden-blueprint',
+            'pricing-table',
+        ]);
+});

@@ -5,9 +5,9 @@
         "default": {
             "source": {
                 "ref": "HEAD",
-                "commit": "521cc77de78770e73fff25fdf239bb2483c3a670",
+                "commit": "14902033dc81ac884d4df4deb876b55850b10d0a",
                 "providers": {
-                    "LayoutBuilderServiceProvider.php": "65205505e191b450294396a80ec4dba81da76c24feb1c09596a38dd989a1440a",
+                    "LayoutBuilderServiceProvider.php": "853320ac7ab7cc74e0136de0d12f413a3163040cc1c8513dc36f027b5a4bea29",
                     "Providers/AbstractFoundationWidgetServiceProvider.php": "4b8f10bf74dd1b821c7e81558fc3df8a0f0bbba4ee0551446657233441679cf8",
                     "Providers/MigrationMetadataServiceProvider.php": "43ac1b9b6e9c372f46944c12f70c94dba5982691160f439b63feb3e81940fdd6"
                 },
@@ -383,7 +383,9 @@
                     "capell:layout-builder-widget-visual-regression": "Capell\\LayoutBuilder\\Console\\Commands\\WidgetVisualRegressionCommand",
                     "capell:layout-builder:prune-bulk-change-runs": "Capell\\LayoutBuilder\\Console\\Commands\\PruneLayoutBulkChangeRunsCommand",
                     "capell:layouts:bulk-change": "Capell\\LayoutBuilder\\Console\\Commands\\LayoutBulkChangeCommand",
+                    "capell:make:widget": "Capell\\LayoutBuilder\\Console\\Commands\\MakeWidgetCommand",
                     "capell:widget-snapshots:prune": "Capell\\LayoutBuilder\\Console\\Commands\\PrunePublicWidgetSnapshotsCommand",
+                    "capell:widgets:list": "Capell\\LayoutBuilder\\Console\\Commands\\ListWidgetsCommand",
                     "layout-builder:resync-preset": "Capell\\LayoutBuilder\\Console\\Commands\\ResyncLayoutPresetCommand"
                 },
                 "config-defaults": {
@@ -4370,9 +4372,9 @@
         "foundation-theme": {
             "source": {
                 "ref": "HEAD",
-                "commit": "521cc77de78770e73fff25fdf239bb2483c3a670",
+                "commit": "14902033dc81ac884d4df4deb876b55850b10d0a",
                 "providers": {
-                    "LayoutBuilderServiceProvider.php": "65205505e191b450294396a80ec4dba81da76c24feb1c09596a38dd989a1440a",
+                    "LayoutBuilderServiceProvider.php": "853320ac7ab7cc74e0136de0d12f413a3163040cc1c8513dc36f027b5a4bea29",
                     "Providers/AbstractFoundationWidgetServiceProvider.php": "4b8f10bf74dd1b821c7e81558fc3df8a0f0bbba4ee0551446657233441679cf8",
                     "Providers/MigrationMetadataServiceProvider.php": "43ac1b9b6e9c372f46944c12f70c94dba5982691160f439b63feb3e81940fdd6"
                 },
@@ -4778,7 +4780,9 @@
                     "capell:layout-builder-widget-visual-regression": "Capell\\LayoutBuilder\\Console\\Commands\\WidgetVisualRegressionCommand",
                     "capell:layout-builder:prune-bulk-change-runs": "Capell\\LayoutBuilder\\Console\\Commands\\PruneLayoutBulkChangeRunsCommand",
                     "capell:layouts:bulk-change": "Capell\\LayoutBuilder\\Console\\Commands\\LayoutBulkChangeCommand",
+                    "capell:make:widget": "Capell\\LayoutBuilder\\Console\\Commands\\MakeWidgetCommand",
                     "capell:widget-snapshots:prune": "Capell\\LayoutBuilder\\Console\\Commands\\PrunePublicWidgetSnapshotsCommand",
+                    "capell:widgets:list": "Capell\\LayoutBuilder\\Console\\Commands\\ListWidgetsCommand",
                     "layout-builder:resync-preset": "Capell\\LayoutBuilder\\Console\\Commands\\ResyncLayoutPresetCommand"
                 },
                 "config-defaults": {

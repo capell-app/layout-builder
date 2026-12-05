@@ -21,10 +21,12 @@ use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection as SupportCollection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use RuntimeException;
+use Spatie\MediaLibrary\MediaCollections\Models\Media;
 use Throwable;
 
 trait ManagesAssets
@@ -176,6 +178,14 @@ trait ManagesAssets
         $this->assertCanUpdateLayout();
 
         $hasPageAssets = $page instanceof Pageable;
+
+        // Going back to shared assets drops this page's own copies and shows the shared ones again;
+        // only a widget with no shared assets has its page assets promoted to shared.
+        if (! $hasPageAssets && $this->inPageContext() && $this->showSharedAssetsInstead($containerKey, $widgetIndex)) {
+            $this->layoutUpdated();
+
+            return;
+        }
 
         $this->updatePageAssets($containerKey, $widgetIndex, $hasPageAssets);
 
@@ -352,6 +362,66 @@ trait ManagesAssets
             unset($this->selectedRecords[$originalContainer][$originalIndex]);
             $this->selectedRecords[$originalContainer] = array_values($this->selectedRecords[$originalContainer]);
         }
+    }
+
+    /**
+     * Replace this widget's editor state with its shared assets. Saving then removes this page's own
+     * rows, because none of their ids remain in the state.
+     */
+    protected function showSharedAssetsInstead(string $containerKey, int $widgetIndex): bool
+    {
+        $widget = $this->getContainerWidget($containerKey, $widgetIndex);
+
+        $sharedAssets = $widget->assets()
+            ->whereNull(['pageable_type', 'pageable_id'])
+            ->where('occurrence', $this->getContainerWidgetOccurrence($containerKey, $widgetIndex))
+            ->where('workspace_id', $this->getCurrentWidgetAssetWorkspaceId($widget))
+            ->orderBy('order')
+            ->get();
+
+        if ($sharedAssets->isEmpty()) {
+            return false;
+        }
+
+        $display = clone $widget;
+        $display->setRelation('assets', $sharedAssets);
+        /** @var array<string, array<int, mixed>> $editorAssets */
+        $editorAssets = $this->assets;
+        $editorAssets[$containerKey][$widgetIndex] = $this->mapWidgetAssets($display, $containerKey);
+        $this->assets = $editorAssets;
+
+        return true;
+    }
+
+    /**
+     * Copy a shared asset row, with its settings and media, to the current page, leaving the shared
+     * row as it is for every other page.
+     *
+     * @param  array<string, mixed>  $meta
+     */
+    protected function copySharedAssetToPage(WidgetAsset $shared, string $containerKey, int $occurrence, int $order, array $meta): WidgetAsset
+    {
+        $pageableKey = $this->pageContext()->getKey();
+
+        $copy = $shared->replicate();
+        $copy->container = $containerKey;
+        $copy->pageable_id = is_numeric($pageableKey) ? max(0, (int) $pageableKey) : null;
+        $copy->pageable_type = $this->pageContext()->getMorphClass();
+        $copy->occurrence = max(0, $occurrence);
+        $copy->order = max(0, $order);
+        $copy->meta = $meta;
+
+        // One transaction, so a failed media copy never leaves a page row that a retry would duplicate.
+        DB::transaction(static function () use ($copy, $shared): void {
+            $copy->save();
+
+            foreach ($shared->media()->get() as $media) {
+                /** @var Media $media */
+                $media->copy($copy, $media->collection_name, $media->disk);
+            }
+        });
+
+        return $copy;
     }
 
     protected function updatePageAssets(string $containerKey, int $widgetIndex, ?bool $hasPageAssets = null): void
@@ -836,8 +906,6 @@ trait ManagesAssets
 
         $occurrence = $this->getContainerWidgetOccurrence($containerKey, $widgetIndex);
 
-        $widgetHasPageAssets = $assets !== [] ? $this->widgetHasPageAssets($widget) : $this->inPageContext();
-
         $hasPageAssets = $assets !== [] ? $this->hasPageAssets($containerKey, $widgetIndex) : $this->inPageContext();
 
         $assetIds = new SupportCollection(array_values(array_unique(array_filter(
@@ -847,6 +915,24 @@ trait ManagesAssets
             ),
             fn (int $assetId): bool => $assetId > 0,
         ))));
+
+        // Saved back to shared assets on a page: this page's own rows at this position that the state no
+        // longer names were discarded in favour of the shared ones. Rows it still names are promoted below.
+        if ($assets !== [] && ! $hasPageAssets && $this->inPageContext()) {
+            $widget->assets()
+                ->where('workspace_id', $this->getCurrentWidgetAssetWorkspaceId($widget))
+                ->where('occurrence', $occurrence)
+                ->where('container', $oldContainerKey)
+                ->where('pageable_type', $this->pageContext()->getMorphClass())
+                ->where('pageable_id', $this->pageContext()->getKey())
+                ->whereKeyNot($assetIds->all())
+                ->get()
+                ->each(fn (WidgetAsset $widgetAsset): ?bool => $widgetAsset->delete());
+
+            $widget->unsetRelation('assets');
+        }
+
+        $widgetHasPageAssets = $assets !== [] ? $this->widgetHasPageAssets($widget) : $this->inPageContext();
 
         $existingAssets = $widget->assets()
             ->where('workspace_id', $this->getCurrentWidgetAssetWorkspaceId($widget))
@@ -917,7 +1003,9 @@ trait ManagesAssets
                 : $existingAssetsByKey;
 
             $assetsToRemove = $assetsToRemove->reject(
-                fn (WidgetAsset $widgetAsset): bool => in_array((int) $widgetAsset->getKey(), $activeWidgetAssetIds, true),
+                fn (WidgetAsset $widgetAsset): bool => in_array((int) $widgetAsset->getKey(), $activeWidgetAssetIds, true)
+                    // Removing an asset from this page's copy must never delete the shared row other pages show.
+                    || ($hasPageAssets && $widgetAsset->pageable_id === null && $widgetAsset->pageable_type === null),
             );
 
             if ($assetsToRemove->isNotEmpty()) {
@@ -938,7 +1026,7 @@ trait ManagesAssets
             return;
         }
 
-        foreach ($assets as $widgetAsset) {
+        foreach ($assets as $assetIndex => $widgetAsset) {
             $widgetAsset = is_array($widgetAsset) ? $widgetAsset : [];
             $assetType = is_scalar($widgetAsset['asset_type'] ?? null) ? $widgetAsset['asset_type'] : '';
             $assetIdValue = is_scalar($widgetAsset['asset_id'] ?? null) ? $widgetAsset['asset_id'] : '';
@@ -952,6 +1040,18 @@ trait ManagesAssets
 
             if (! $existingAsset instanceof WidgetAsset) {
                 $existingAsset = $existingAssetsByKey->get($key);
+            }
+
+            if ($existingAsset instanceof WidgetAsset && $hasPageAssets && $existingAsset->pageable_id === null && $existingAsset->pageable_type === null) {
+                $metaValue = $widgetAsset['meta'] ?? [];
+                $copy = $this->copySharedAssetToPage($existingAsset, $containerKey, $occurrence, is_numeric($order) ? (int) $order : 0, is_array($metaValue) ? $metaValue : []);
+                /** @var array<string, array<int, array<int|string, array<string, mixed>>>> $editorAssets */
+                $editorAssets = $this->assets;
+                $editorAssets[$containerKey][$widgetIndex][$assetIndex]['id'] = $copy->getKey();
+                $editorAssets[$containerKey][$widgetIndex][$assetIndex]['container'] = $containerKey;
+                $this->assets = $editorAssets;
+
+                continue;
             }
 
             if ($existingAsset instanceof WidgetAsset) {
@@ -1368,6 +1468,13 @@ trait ManagesAssets
             return $widgetAsset->pageable_type === $this->pageContext()->getMorphClass()
                 && $widgetAsset->pageable_id === $this->pageContext()->getKey();
         })->values();
+
+        // Like public rendering (LayoutLoader), a page's own assets at this position replace the shared ones.
+        $pageAssets = $filteredAssets->filter(fn (WidgetAsset $widgetAsset): bool => $widgetAsset->pageable_id !== null && $widgetAsset->pageable_type !== null);
+
+        if ($pageAssets->isNotEmpty()) {
+            $filteredAssets = $pageAssets->values();
+        }
 
         $selectedAssets = $filteredAssets
             ->groupBy(fn (WidgetAsset $widgetAsset): string => implode(':', [

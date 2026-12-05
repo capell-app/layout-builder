@@ -39,6 +39,8 @@ use Capell\LayoutBuilder\Bridges\LayoutBuilderAdminBridge;
 use Capell\LayoutBuilder\Capabilities\LayoutBuilderWidgetHost;
 use Capell\LayoutBuilder\Console\Commands\InstallCommand;
 use Capell\LayoutBuilder\Console\Commands\LayoutBulkChangeCommand;
+use Capell\LayoutBuilder\Console\Commands\ListWidgetsCommand;
+use Capell\LayoutBuilder\Console\Commands\MakeWidgetCommand;
 use Capell\LayoutBuilder\Console\Commands\PruneLayoutBulkChangeRunsCommand;
 use Capell\LayoutBuilder\Console\Commands\PrunePublicWidgetSnapshotsCommand;
 use Capell\LayoutBuilder\Console\Commands\ResyncLayoutPresetCommand;
@@ -310,6 +312,8 @@ final class LayoutBuilderServiceProvider extends AbstractPackageServiceProvider
                 PrunePublicWidgetSnapshotsCommand::class,
                 ResyncLayoutPresetCommand::class,
                 SeedLayoutBuilderScreenshotFixtureCommand::class,
+                MakeWidgetCommand::class,
+                ListWidgetsCommand::class,
             ];
             $this->commands($commands);
             if ($this->app->isBooted()) {

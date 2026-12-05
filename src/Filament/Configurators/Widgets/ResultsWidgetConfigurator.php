@@ -90,7 +90,8 @@ class ResultsWidgetConfigurator extends DefaultWidgetConfigurator
                     ->schema([
                         PageModelSelect::make('page_model'),
                         TextInput::make('limit')
-                            ->label(__('capell-layout-builder::form.limit')),
+                            ->label(__('capell-layout-builder::form.limit'))
+                            ->integer(),
                         CacheFrequencySelect::make('cache_frequency'),
                         Grid::make()
                             ->columnSpanFull()

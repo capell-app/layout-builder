@@ -15,18 +15,12 @@ use Capell\LayoutBuilder\Models\Widget;
 use Capell\LayoutBuilder\Models\WidgetAsset;
 use Capell\LayoutBuilder\Support\Assets\LayoutBuilderPublicLayoutAssetMembership;
 use Capell\LayoutBuilder\Support\Loader\LayoutLoader;
-use Illuminate\Database\Schema\Blueprint;
-use Illuminate\Support\Facades\Schema;
+use Capell\LayoutBuilder\Tests\Concerns\PreparesPublicAssetWorkspaceSchema;
 
-beforeEach(function (): void {
-    // This standalone harness omits the optional publishing workspace migration.
-    if (! Schema::hasColumn('translations', 'workspace_id')) {
-        Schema::table('translations', fn (Blueprint $table) => $table->unsignedBigInteger('workspace_id')->default(0));
-    }
-});
+uses(PreparesPublicAssetWorkspaceSchema::class);
 
 it('binds the public asset membership contract to its owning implementation', function (): void {
-    expect(get_class(resolve(PublicLayoutAssetMembership::class)))->toBe(LayoutBuilderPublicLayoutAssetMembership::class);
+    expect(resolve(PublicLayoutAssetMembership::class)::class)->toBe(LayoutBuilderPublicLayoutAssetMembership::class);
 });
 
 it('finds a current public attachment without rendering widget payloads', function (): void {
@@ -34,6 +28,7 @@ it('finds a current public attachment without rendering widget payloads', functi
     $renderer = Mockery::mock(PublicLayoutWidgetPayloadResolver::class);
     $renderer->shouldNotReceive('data');
     $renderer->shouldNotReceive('html');
+
     app()->instance(PublicLayoutWidgetPayloadResolver::class, $renderer);
     $membership = resolve(LayoutBuilderPublicLayoutAssetMembership::class);
     expect($membership->contains($fixture['section'], $fixture['page'], $fixture['layout'], $fixture['language']))->toBeTrue();
@@ -50,6 +45,7 @@ it('rejects foreign page layout language and asset identities', function (string
     } else {
         $fixture['section'] = Section::factory()->site($fixture['site'])->withTranslations($fixture['language'])->create();
     }
+
     expect(resolve(LayoutBuilderPublicLayoutAssetMembership::class)->contains($fixture['section'], $fixture['page'], $fixture['layout'], $fixture['language']))->toBeFalse();
 })->with(['page', 'layout', 'language', 'asset']);
 
@@ -62,6 +58,7 @@ it('rejects detached unpublished and disabled current attachments', function (st
     } else {
         $fixture['widget']->update(['status' => false]);
     }
+
     app()->forgetInstance(LayoutLoader::class);
     expect(resolve(LayoutBuilderPublicLayoutAssetMembership::class)->contains($fixture['section'], $fixture['page'], $fixture['layout'], $fixture['language']))->toBeFalse();
 })->with(['detached', 'unpublished', 'disabled']);
@@ -87,5 +84,5 @@ function publicLayoutMembershipFixture(): array
     $section = Section::factory()->site($site)->withTranslations($language)->create(['visible_from' => now()->subDay(), 'visible_until' => null, 'workspace_id' => 0]);
     $attachment = WidgetAsset::query()->create(['widget_id' => $widget->getKey(), 'pageable_type' => $page->getMorphClass(), 'pageable_id' => $page->getKey(), 'container' => 'main', 'occurrence' => 1, 'workspace_id' => 0, 'asset_type' => $section->getMorphClass(), 'asset_id' => $section->getKey()]);
 
-    return compact('language', 'site', 'widget', 'layout', 'page', 'section', 'attachment');
+    return ['language' => $language, 'site' => $site, 'widget' => $widget, 'layout' => $layout, 'page' => $page, 'section' => $section, 'attachment' => $attachment];
 }

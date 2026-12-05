@@ -57,6 +57,14 @@ use Workbench\App\Support\WidgetScreenshotFixtures;
 
 final class LayoutBuilderScreenshotFixturesTest extends LayoutBuilderTestCase
 {
+    #[Override]
+    protected function assertPostConditions(): void
+    {
+        parent::assertPostConditions();
+
+        $this->assertTrue(DB::connection()->getPdo()->inTransaction(), 'Screenshot fixture preparation must preserve the test transaction.');
+    }
+
     /** @return Iterator<string, array{bool}> */
     public static function publicLayoutVariants(): Iterator
     {
@@ -609,10 +617,7 @@ final class LayoutBuilderScreenshotFixturesTest extends LayoutBuilderTestCase
     public function test_widget_preparation_creates_real_pages_media_and_poll_state_idempotently(): void
     {
         Storage::fake('public');
-        $this->artisan('migrate', [
-            '--path' => dirname(__DIR__, 3) . '/widget-live-poll/database/migrations',
-            '--realpath' => true,
-        ])->assertExitCode(0);
+        $this->assertTrue(DB::connection()->getPdo()->inTransaction(), 'Widget fixture migrations must preserve the test transaction.');
         foreach (['AudioPlaylist', 'BeforeAfter', 'ContentReveal', 'Countdown', 'DataChart', 'Hotspots', 'LivePoll', 'LocationMap', 'Slideshow', 'YouTube'] as $name) {
             $provider = 'Capell\\Widget' . $name . '\\Providers\\Widget' . $name . 'ServiceProvider';
             CapellCore::forcePackageInstalled($provider::$packageName);
@@ -678,6 +683,35 @@ final class LayoutBuilderScreenshotFixturesTest extends LayoutBuilderTestCase
         $this->expectException(RuntimeException::class);
         $this->expectExceptionMessage('explicitly selected disposable application');
         resolve(PrepareWidgetScreenshotsAction::class)->handle();
+    }
+
+    #[Override]
+    public function beginDatabaseTransaction(): void
+    {
+        // Receipt-table DDL commits a MySQL transaction, so open the bookkeeping before RefreshDatabase begins it.
+        $fixture = getenv('CAPELL_SCREENSHOT_FIXTURE');
+        $path = getenv('CAPELL_SCREENSHOT_APP_PATH');
+        putenv('CAPELL_SCREENSHOT_FIXTURE=record-state');
+        putenv('CAPELL_SCREENSHOT_APP_PATH=' . base_path());
+
+        try {
+            FixtureState::boot();
+        } finally {
+            putenv($fixture === false ? 'CAPELL_SCREENSHOT_FIXTURE' : 'CAPELL_SCREENSHOT_FIXTURE=' . $fixture);
+            putenv($path === false ? 'CAPELL_SCREENSHOT_APP_PATH' : 'CAPELL_SCREENSHOT_APP_PATH=' . $path);
+        }
+
+        parent::beginDatabaseTransaction();
+    }
+
+    /** @return list<string> */
+    #[Override]
+    protected function dependencyMigrationSourceFiles(): array
+    {
+        // Widget preparation needs poll tables without committing the transaction that owns its fixture rows.
+        $files = glob(dirname(__DIR__, 3) . '/widget-live-poll/database/migrations/*.php') ?: [];
+
+        return [...parent::dependencyMigrationSourceFiles(), ...$files];
     }
 
     #[Override]

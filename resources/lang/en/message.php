@@ -247,4 +247,11 @@ return [
     'bulk_change_queued' => 'Bulk layout change queued.',
     'bulk_change_ready_to_apply' => 'Ready to apply.',
     'review_bulk_change_description' => 'Review the stored preview before approving. Blocked rows must be resolved before apply.',
+    'make_widget_name_required' => 'Name the widget with letters and digits, starting with a letter, for example: php artisan capell:make:widget PricingTable.',
+    'make_widget_created' => 'Created the widget view at :path.',
+    'make_widget_kept' => 'Kept the existing widget view at :path. Use --force to overwrite it.',
+    'make_widget_test_created' => 'Created the widget test at :path.',
+    'make_widget_test_kept' => 'Kept the existing widget test at :path. Use --force to overwrite it.',
+    'make_widget_register' => 'Register the widget by adding this to a seeder:',
+    'widgets_list_empty' => 'No Layout Builder widgets are registered yet. Create one with php artisan capell:make:widget.',
 ];

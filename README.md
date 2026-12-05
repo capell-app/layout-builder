@@ -26,7 +26,7 @@ Registries and typed Actions provide stable extension points for widget definiti
 ## Configure
 
 - **Configuration files:** `config/capell-layout-builder.php`.
-- **Commands:** `php artisan capell:layout-builder-install`, `php artisan capell:layout-builder-widget-visual-regression`, `php artisan capell:layout-builder:prune-bulk-change-runs`, `php artisan capell:layouts:bulk-change`, `php artisan capell:widget-snapshots:prune`, `php artisan layout-builder:resync-preset`.
+- **Commands:** `php artisan capell:layout-builder-install`, `php artisan capell:layout-builder-widget-visual-regression`, `php artisan capell:layout-builder:prune-bulk-change-runs`, `php artisan capell:layouts:bulk-change`, `php artisan capell:make:widget`, `php artisan capell:widget-snapshots:prune`, `php artisan capell:widgets:list`, `php artisan layout-builder:resync-preset`.
 
 ## Limits And Pitfalls
 
@@ -107,7 +107,7 @@ Source: [`BuildPublicLayoutGraphAction`](src/Actions/BuildPublicLayoutGraphActio
 - Settings: no package settings declared.
 - Queues or schedules: scheduled commands `capell:layout-builder:prune-bulk-change-runs (daily; manifest declared)`, `capell:widget-snapshots:prune (daily; manifest declared)`; queue jobs `ApplyLayoutBulkChangeRunJob`, `SyncLinkedLayoutPresetJob`.
 - Cache tags: `layout-builder`.
-- Commands: `capell:layout-builder-install`, `capell:layout-builder-widget-visual-regression`, `capell:layout-builder:prune-bulk-change-runs`, `capell:layouts:bulk-change`, `capell:widget-snapshots:prune`, `layout-builder:resync-preset`.
+- Commands: `capell:layout-builder-install`, `capell:layout-builder-widget-visual-regression`, `capell:layout-builder:prune-bulk-change-runs`, `capell:layouts:bulk-change`, `capell:make:widget`, `capell:widget-snapshots:prune`, `capell:widgets:list`, `layout-builder:resync-preset`.
 
 ## Troubleshooting
 

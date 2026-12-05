@@ -31,6 +31,7 @@ use Capell\LayoutBuilder\Models\WidgetAsset;
 use Capell\LayoutBuilder\Tests\Fixtures\LayoutBuilderNonPublishableAsset;
 use Capell\LayoutBuilder\Tests\Fixtures\LayoutBuilderNonPublishableAssetEnum;
 use Capell\LayoutBuilder\Tests\Fixtures\LayoutBuilderNonPublishableAssetForm;
+use Capell\LayoutBuilder\Tests\Fixtures\UsesContentFirstSchema;
 use Capell\Tests\Fixtures\Models\User;
 use Capell\Tests\Support\Concerns\CreatesAdminUser;
 use Capell\Tests\Support\CssDeclarations;
@@ -41,11 +42,9 @@ use Illuminate\Auth\AuthenticationException;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Database\Events\QueryExecuted;
-use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
-use Illuminate\Support\Facades\Schema as SchemaFacade;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 use Spatie\Permission\Models\Permission;
@@ -54,14 +53,13 @@ use Spatie\Permission\PermissionRegistrar;
 use Symfony\Component\Process\ExecutableFinder;
 use Symfony\Component\Process\Process;
 
-uses(CreatesAdminUser::class);
+uses(UsesContentFirstSchema::class, CreatesAdminUser::class);
 
 beforeEach(function (): void {
     test()->actingAsAdmin();
 });
 
 afterEach(function (): void {
-    SchemaFacade::dropIfExists('layout_builder_non_publishable_assets');
     resolve(PermissionRegistrar::class)->setPermissionsTeamId(null);
     resolve(PermissionRegistrar::class)->teams = false;
     resolve(PermissionRegistrar::class)->forgetCachedPermissions();
@@ -719,11 +717,6 @@ it('contributes frontend authoring regions for page layout widgets and widget as
 });
 
 it('renders the signed frontend authoring layout builder editor surface', function (): void {
-    $this->artisan('migrate', [
-        '--path' => dirname(__DIR__, 4) . '/frontend-authoring/database/migrations',
-        '--realpath' => true,
-    ])->assertExitCode(0);
-
     view()->addNamespace('capell', __DIR__ . '/../../../../frontend-authoring/resources/views');
 
     app()->instance(AdminAccessCheckerInterface::class, new readonly class implements AdminAccessCheckerInterface
@@ -930,12 +923,6 @@ it('lets content editors submit widget asset edits without layout access from th
 });
 
 it('keeps saving non publishable builder asset records through the existing path', function (): void {
-    SchemaFacade::create('layout_builder_non_publishable_assets', function (Blueprint $table): void {
-        $table->id();
-        $table->string('title');
-        $table->timestamps();
-    });
-
     CapellCore::registerAsset(new AssetData(
         name: LayoutBuilderNonPublishableAssetEnum::Nonpublishable->name,
         model: LayoutBuilderNonPublishableAsset::class,

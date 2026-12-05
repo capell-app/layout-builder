@@ -1,0 +1,10 @@
+<?php
+
+declare(strict_types=1);
+
+it('renders the {{ name }} widget', function (): void {
+    $html = view('widgets.{{ name }}', ['widget' => (object) ['name' => '{{ headline }}']])->render();
+
+    expect($html)->toContain('capell-layout-widget-{{ name }}')
+        ->toContain('{{ headline }}');
+});

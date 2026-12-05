@@ -247,4 +247,11 @@ return [
     'bulk_change_queued' => 'Layout-Massenänderung wurde in die Warteschlange gestellt.',
     'bulk_change_ready_to_apply' => 'Bereit zur Anwendung.',
     'review_bulk_change_description' => 'Prüfen Sie die gespeicherte Vorschau vor der Freigabe. Blockierte Zeilen müssen vor der Anwendung behoben werden.',
+    'make_widget_name_required' => 'Geben Sie einen Namen für das Widget aus Buchstaben und Ziffern an, der mit einem Buchstaben beginnt, zum Beispiel: php artisan capell:make:widget PricingTable.',
+    'make_widget_created' => 'Die Widget-Ansicht wurde unter :path erstellt.',
+    'make_widget_kept' => 'Die vorhandene Widget-Ansicht unter :path wurde beibehalten. Mit --force wird sie überschrieben.',
+    'make_widget_test_created' => 'Der Widget-Test wurde unter :path erstellt.',
+    'make_widget_test_kept' => 'Der vorhandene Widget-Test unter :path wurde beibehalten. Mit --force wird er überschrieben.',
+    'make_widget_register' => 'Registrieren Sie das Widget, indem Sie dies einem Seeder hinzufügen:',
+    'widgets_list_empty' => 'Es sind noch keine Layout-Builder-Widgets registriert. Erstellen Sie eines mit php artisan capell:make:widget.',
 ];

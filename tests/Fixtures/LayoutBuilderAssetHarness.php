@@ -77,6 +77,11 @@ final class LayoutBuilderAssetHarness extends LayoutBuilder
         $this->deleteRemovedWidgetAssets();
     }
 
+    public function exposeShowSharedAssetsInstead(string $containerKey, int $widgetIndex): bool
+    {
+        return $this->showSharedAssetsInstead($containerKey, $widgetIndex);
+    }
+
     public function exposeUpdateAssets(string $containerKey, int $widgetIndex): void
     {
         $this->updateAssets($containerKey, $widgetIndex);

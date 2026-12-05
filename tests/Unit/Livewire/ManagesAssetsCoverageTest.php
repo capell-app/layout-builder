@@ -143,7 +143,8 @@ it('maps filters and restores persisted widget assets for page scoped state', fu
         $widget,
     );
 
-    expect($filteredAssets->pluck('id')->all())->toBe([$globalAsset->getKey()]);
+    // The page's own asset replaces the shared one at this position, as public rendering (LayoutLoader) does.
+    expect($filteredAssets->pluck('id')->all())->toBe([$pageAsset->getKey()]);
 
     $restoredAssets = $harness->exposeSetupWidgetAssets(
         'main',

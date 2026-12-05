@@ -183,7 +183,9 @@
                 "capell:layout-builder-widget-visual-regression",
                 "capell:layout-builder:prune-bulk-change-runs",
                 "capell:layouts:bulk-change",
+                "capell:make:widget",
                 "capell:widget-snapshots:prune",
+                "capell:widgets:list",
                 "layout-builder:resync-preset"
             ],
             "commandClasses": [
@@ -191,7 +193,9 @@
                 "Capell\\LayoutBuilder\\Console\\Commands\\WidgetVisualRegressionCommand",
                 "Capell\\LayoutBuilder\\Console\\Commands\\PruneLayoutBulkChangeRunsCommand",
                 "Capell\\LayoutBuilder\\Console\\Commands\\LayoutBulkChangeCommand",
+                "Capell\\LayoutBuilder\\Console\\Commands\\MakeWidgetCommand",
                 "Capell\\LayoutBuilder\\Console\\Commands\\PrunePublicWidgetSnapshotsCommand",
+                "Capell\\LayoutBuilder\\Console\\Commands\\ListWidgetsCommand",
                 "Capell\\LayoutBuilder\\Console\\Commands\\ResyncLayoutPresetCommand"
             ],
             "excludedCommands": {
@@ -236,7 +240,9 @@
         "visualRegression": "capell:layout-builder-widget-visual-regression",
         "bulkChange": "capell:layouts:bulk-change",
         "pruneSnapshots": "capell:widget-snapshots:prune",
-        "resyncPreset": "layout-builder:resync-preset"
+        "resyncPreset": "layout-builder:resync-preset",
+        "makeWidget": "capell:make:widget",
+        "listWidgets": "capell:widgets:list"
     },
     "actions": {
         "install": "Capell\\LayoutBuilder\\Actions\\InstallLayoutBuilderPackageAction",

@@ -974,11 +974,8 @@ final class LayoutBuilderActionFactory
                     return false;
                 }
 
-                $hasPageAssets = $livewire->widgetHasPageAssets($widget);
-
-                $hasGlobalAssets = $livewire->widgetHasGlobalAssets($widget);
-
-                return ! $hasPageAssets || ! $hasGlobalAssets;
+                // A page with its own copies keeps the toggle, so it can go back to the shared assets.
+                return true;
             })
             ->requiresConfirmation()
             ->modalDescription(

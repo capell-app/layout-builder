@@ -383,7 +383,9 @@ Layout Builder is an **Available** Capell package in the **Capell Essentials** p
 - `capell:layout-builder-widget-visual-regression`
 - `capell:layout-builder:prune-bulk-change-runs`
 - `capell:layouts:bulk-change`
+- `capell:make:widget`
 - `capell:widget-snapshots:prune`
+- `capell:widgets:list`
 - `layout-builder:resync-preset`
 
 ### Manifest action API
@@ -401,6 +403,8 @@ Layout Builder is an **Available** Capell package in the **Capell Essentials** p
 
 - `InstallCommand`
 - `LayoutBulkChangeCommand`
+- `ListWidgetsCommand`
+- `MakeWidgetCommand`
 - `PruneLayoutBulkChangeRunsCommand`
 - `PrunePublicWidgetSnapshotsCommand`
 - `ResyncLayoutPresetCommand`
