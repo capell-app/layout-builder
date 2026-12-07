@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 return [
+    'page_layout_summary' => '{0} Uses layout :layout|{1} Uses layout :layout (shared with 1 other page)|[2,*] Uses layout :layout (shared with :count other pages)',
     'linked_preset_not_found' => 'Linked layout preset not found.',
     'preset_sync_queued' => 'Queued preset sync run :run.',
     'edit_widget_linked' => 'Content changes apply to every occurrence linked to this widget. Use Make independent copy on an occurrence to edit it separately.',
@@ -23,7 +24,6 @@ return [
     'clone_layout_for_page_confirmation' => 'This creates a copy of the current layout and assigns it to this page. Other pages will keep using the original layout.',
     'container_columns' => ':columns cols',
     'container_colspan_value' => ':label (:columns/12)',
-    'container_empty' => 'This container is empty.',
     'container_key_helper' => 'Letters, numbers, dashes and underscores are accepted; saved as a lowercase key with dashes.',
     'container_pasted' => 'Container :container pasted.',
     'container_reordered' => 'Container :container moved.',
@@ -79,8 +79,6 @@ return [
     'layout_cloned_for_page' => 'Layout cloned for this page.',
     'layout_does_not_match_page_site' => 'This layout cannot be assigned to that page site.',
     'layout_no_longer_assigned_to_page' => 'This page no longer uses that layout.',
-    'layout_used_by_pages_body' => '{1} Changes you make here will affect this page.|[2,*] Changes you make here will affect every page using this layout.',
-    'layout_used_by_pages_heading' => '{1} This layout is used by 1 page.|[2,*] This layout is used by :count pages.',
     'layout_preset_duplicate' => 'A layout preset with this name already exists. Choose a different name.',
     'layout_preset_invalid' => 'This layout preset no longer contains a valid container.',
     'layout_preset_name_required' => 'Name the preset before saving it.',
@@ -98,8 +96,6 @@ return [
     'starter_layouts_search_empty' => 'No starter layouts match that search.',
     'layout_canvas_empty_heading' => 'This layout is empty',
     'layout_canvas_empty_description' => 'Start with a registered layout, or add your first container.',
-    'layout_shared_with_other_pages_body' => '{1} Changes you make here will also affect that page. To change only this page, clone the layout first.|[2,*] Changes here will affect every other page using this layout. Clone it if this page needs its own version.',
-    'layout_shared_with_other_pages_heading' => '{1} This layout is shared with 1 other page.|[2,*] This layout is shared with :count other pages.',
     'layout_not_accessible' => 'This layout is not accessible.',
     'layout_not_deletable' => 'This layout cannot be deleted.',
     'layout_not_deletable_info' => 'It is still used by one or more pages.',
@@ -190,8 +186,6 @@ return [
     'static_site_queue' => 'Static site generation queued.',
     'theme_missing_heading' => 'No themes configured',
     'theme_missing_warning' => 'Create or install a theme before publishing.',
-    'page_hero_widget_missing_heading' => 'No page hero widget configured',
-    'page_hero_widget_missing_warning' => 'Add a page hero widget before publishing.',
     'theme_no_default_heading' => 'No default theme',
     'theme_no_default_warning' => 'Set a default theme for this site.',
     'theme_not_deletable' => 'This theme cannot be deleted.',
@@ -254,4 +248,10 @@ return [
     'make_widget_test_kept' => 'Kept the existing widget test at :path. Use --force to overwrite it.',
     'make_widget_register' => 'Register the widget by adding this to a seeder:',
     'widgets_list_empty' => 'No Layout Builder widgets are registered yet. Create one with php artisan capell:make:widget.',
+    'container_no_widgets_heading' => 'No widgets yet',
+    'container_no_widgets_description' => 'Add a widget to show content in this container.',
+    'container_no_widgets_read_only' => 'Widgets added to this container will appear here.',
+    'layout_shared_with_pages' => '{1} Shared with 1 other page|[2,*] Shared with :count other pages',
+    'layout_used_by_pages' => '{1} Used by 1 page|[2,*] Used by :count pages',
+    'layout_unsaved_badge' => 'Unsaved changes',
 ];

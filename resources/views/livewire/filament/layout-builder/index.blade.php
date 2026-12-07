@@ -1,5 +1,35 @@
 <div>
     <div>
+        @php
+            $showsContentEditor = $this->editorMode === \Capell\LayoutBuilder\Enums\LayoutBuilderEditorMode::ContentFirst->value && $this->canEditContent();
+        @endphp
+
+        @if ($this->canEditContent() && $this->canEditLayout())
+            <x-filament::tabs
+                class="layout-builder-editor-tabs"
+                :label="__('capell-layout-builder::button.edit_mode')"
+                data-layout-builder-surface="editor-mode"
+            >
+                <x-filament::tabs.item
+                    :active="$showsContentEditor"
+                    icon="heroicon-o-document-text"
+                    wire:click="showContentEditor"
+                    data-layout-builder-action="show-content-editor"
+                >
+                    {{ __('capell-layout-builder::generic.content') }}
+                </x-filament::tabs.item>
+
+                <x-filament::tabs.item
+                    :active="! $showsContentEditor"
+                    icon="heroicon-o-squares-2x2"
+                    wire:click="showAdvancedLayout"
+                    data-layout-builder-action="show-layout-builder"
+                >
+                    {{ __('capell-layout-builder::button.advanced_layout') }}
+                </x-filament::tabs.item>
+            </x-filament::tabs>
+        @endif
+
         @if ($this->layoutIsSharedWithOtherPages || ($this->page === null && $this->layoutIsUsedByPages))
             <aside
                 @class([
@@ -7,62 +37,42 @@
                     'layout-builder-impact-note-warning' => $this->layoutIsSharedWithOtherPages,
                 ])
                 aria-label="{{ __('capell-layout-builder::heading.layout_usage') }}"
+                data-layout-builder-surface="layout-usage"
             >
-                <span
-                    class="layout-builder-impact-note-icon"
-                    aria-hidden="true"
-                >
-                    @svg($this->layoutIsSharedWithOtherPages ? 'heroicon-o-exclamation-triangle' : 'heroicon-o-information-circle', 'h-4 w-4')
+                @svg('heroicon-o-document-duplicate', 'layout-builder-impact-note-icon')
+
+                <span class="layout-builder-impact-note-text">
+                    @if ($this->layoutIsSharedWithOtherPages)
+                        {{ trans_choice('capell-layout-builder::message.layout_shared_with_pages', $this->otherPagesUsingLayoutCount, ['count' => $this->otherPagesUsingLayoutCount]) }}
+                    @else
+                        {{ trans_choice('capell-layout-builder::message.layout_used_by_pages', $this->layoutPagesCount, ['count' => $this->layoutPagesCount]) }}
+                    @endif
                 </span>
 
-                <p>
-                    @if ($this->layoutIsSharedWithOtherPages)
-                        {{
-                            trans_choice(
-                                'capell-layout-builder::message.layout_shared_with_other_pages_heading',
-                                $this->otherPagesUsingLayoutCount,
-                                ['count' => $this->otherPagesUsingLayoutCount],
-                            )
-                        }}
-                    @else
-                        {{
-                            trans_choice(
-                                'capell-layout-builder::message.layout_used_by_pages_heading',
-                                $this->layoutPagesCount,
-                                ['count' => $this->layoutPagesCount],
-                            )
-                        }}
-                    @endif
+                <span
+                    class="layout-builder-impact-note-separator"
+                    aria-hidden="true"
+                >
+                    &middot;
+                </span>
 
-                    <x-filament::link
-                        href="{{ $this->getPagesUsingLayoutUrl() }}"
-                        class="text-primary-700 hover:text-primary-600 decoration-primary-500/40 dark:text-primary-300 dark:hover:text-primary-200 inline-flex items-center gap-1 font-medium underline underline-offset-4"
+                <x-filament::link
+                    :href="$this->getPagesUsingLayoutUrl()"
+                    size="sm"
+                    :tooltip="__('capell-layout-builder::button.view_pages_using_layout')"
+                >
+                    {{ __('capell-layout-builder::button.view_pages') }}
+                </x-filament::link>
+
+                @if ($this->cloneLayoutForPageAction->isVisible())
+                    <span
+                        class="layout-builder-impact-note-separator"
+                        aria-hidden="true"
                     >
-                        {{ __('capell-layout-builder::button.view_pages_using_layout') }}
-                    </x-filament::link>
-                    <span class="layout-builder-impact-note-detail">
-                        @if ($this->layoutIsSharedWithOtherPages)
-                            {{
-                                trans_choice(
-                                    'capell-layout-builder::message.layout_shared_with_other_pages_body',
-                                    $this->otherPagesUsingLayoutCount,
-                                )
-                            }}
-                        @else
-                            {{
-                                trans_choice(
-                                    'capell-layout-builder::message.layout_used_by_pages_body',
-                                    $this->layoutPagesCount,
-                                )
-                            }}
-                        @endif
+                        &middot;
                     </span>
-                </p>
 
-                @if ($this->layoutIsSharedWithOtherPages)
-                    <div class="layout-builder-impact-note-action">
-                        {{ $this->cloneLayoutForPageAction }}
-                    </div>
+                    {{ $this->cloneLayoutForPageAction }}
                 @endif
             </aside>
         @endif
@@ -78,7 +88,7 @@
             'scriptOnly' => true,
         ])
 
-        @if ($this->editorMode === \Capell\LayoutBuilder\Enums\LayoutBuilderEditorMode::ContentFirst->value && $this->canEditContent())
+        @if ($showsContentEditor)
             @include('capell-layout-builder::livewire.filament.layout-builder.content-first')
         @else
             @include('capell-layout-builder::livewire.filament.layout-builder.visual-editor', [

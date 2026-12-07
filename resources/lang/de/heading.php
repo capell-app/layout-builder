@@ -32,7 +32,7 @@ return [
     'media_health' => 'Medienzustand',
     'page_children' => 'Unterseiten',
     'page_not_found' => 'Seite nicht gefunden',
-    'page_siblings' => 'Weitere Seiten von :parent',
+    'page_siblings' => 'Weitere Seiten in diesem Bereich',
     'page_widget_asset' => 'Seiten-Widget-Asset: :name',
     'related_pages' => 'Verwandte Seiten',
     'settings' => 'Einstellungen',

@@ -219,7 +219,6 @@ return [
     'heading_size' => 'Überschriftengröße',
     'heading_style' => 'Überschriftenstil',
     'height' => 'Höhe',
-    'hero' => 'Seitenanfang (Hero)',
     'hero_settings' => 'Hero-Einstellungen',
     'horizontal' => 'Horizontal',
     'hide_info_banner' => 'Info-Banner ausblenden',

@@ -101,7 +101,11 @@
             actionLabels: config.actionLabels || {},
             previewStatus: config.previewStatus || 'stale',
             previewSignature: config.previewSignature || '',
+            canvasViewStorageKey: config.canvasViewStorageKey || 'capell-layout-builder:canvas-view',
+            canvasView: 'rows',
             init() {
+                this.canvasView = this.readCanvasView();
+                this.previewMenuCloseHandler = () => this.closePreviewMenus();
                 this.beforeUnloadHandler = (event) => {
                     if (!this.hasUnsavedLayoutChanges()) return;
 
@@ -116,6 +120,7 @@
                 };
                 window.addEventListener('beforeunload', this.beforeUnloadHandler);
                 document.addEventListener('livewire:navigate', this.livewireNavigateHandler);
+                document.addEventListener('click', this.previewMenuCloseHandler);
                 this.syncPanelLayout();
                 this.previewResizeObserver = new ResizeObserver(() => this.syncPanelLayout());
                 this.previewResizeObserver.observe(this.$el);
@@ -127,95 +132,113 @@
                 this.previewResizeObserver?.disconnect();
                 window.removeEventListener('beforeunload', this.beforeUnloadHandler);
                 document.removeEventListener('livewire:navigate', this.livewireNavigateHandler);
+                document.removeEventListener('click', this.previewMenuCloseHandler);
             },
             shadowStyles() {
                 return `
-                    :host { all: initial; color: #111827; font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+                    :host { all: initial; --clb-preview-surface: #fff; color: #030712; font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; font-size: 14px; line-height: 1.43; }
                     *, *::before, *::after { box-sizing: border-box; }
                     a, button, input, select, textarea, form { pointer-events: none !important; }
-                    .clb-preview-page { min-height: 100%; container-type: inline-size; background: #fff; color: #111827; }
-                    .clb-preview-main { display: grid; gap: 1rem; padding: 1.125rem; }
-                    .clb-preview-content-layout { display: grid; gap: 1rem; align-items: start; }
-                    .clb-preview-content-layout-with-sidebar { grid-template-columns: minmax(0, 1fr) minmax(13.5rem, 18rem); }
-                    .clb-preview-region { display: grid; min-width: 0; gap: .75rem; align-self: start; border-radius: .25rem; background: #f5f7f4; padding: .75rem; box-shadow: inset 0 0 0 1px rgba(82,97,91,.14); }
-                    .clb-preview-region-main { background: transparent; padding: 0; box-shadow: none; }
-                    .clb-preview-region-sidebar { background: #f8fafc; }
-                    .clb-preview-region-area { background: #f8fafc; }
-                    .clb-preview-region-label { color: #64748b; font-size: .6875rem; font-weight: 800; letter-spacing: 0; text-transform: uppercase; }
-                    .clb-preview-region-main > .clb-preview-region-label { display: none; }
-                    .clb-preview-container-list { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: .875rem; }
+                    .clb-preview-page { min-height: 100%; container-type: inline-size; border-radius: inherit; background: radial-gradient(circle, rgba(3,7,18,.07) 1px, transparent 1.2px) 0 0 / 18px 18px, var(--gray-50, #f9fafb); color: #030712; }
+                    .clb-preview-main { display: grid; gap: 1.125rem; padding: 1.375rem; }
+                    .clb-preview-content-layout { display: grid; gap: 1.125rem; align-items: start; }
+                    .clb-preview-content-layout-with-sidebar { grid-template-columns: minmax(0, 1fr) minmax(13.5rem, 18.75rem); }
+                    .clb-preview-region { display: grid; min-width: 0; gap: .625rem; align-self: start; }
+                    .clb-preview-region-heading { margin: 0; color: var(--gray-500, #6b7280); font-size: .8125rem; font-weight: 600; line-height: 1.25; }
+                    .clb-preview-container-list { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 1.125rem; }
                     .clb-preview-region-sidebar .clb-preview-container-list { grid-template-columns: minmax(0, 1fr); }
-                    .clb-preview-container { position: relative; grid-column: span var(--clb-preview-colspan) / span var(--clb-preview-colspan); min-width: 0; border-radius: .125rem; background: #fff; padding: .875rem; box-shadow: inset 0 0 0 1px rgba(82,97,91,.12); transition: background-color .15s ease, box-shadow .15s ease, outline-color .15s ease; }
+                    .clb-preview-container { position: relative; grid-column: span var(--clb-preview-colspan) / span var(--clb-preview-colspan); min-width: 0; overflow: visible; border-radius: .75rem; background: #fff; box-shadow: 0 0 0 1px rgba(3,7,18,.05), 0 1px 2px rgba(0,0,0,.04); transition: box-shadow .15s ease; }
                     .clb-preview-region-sidebar .clb-preview-container { grid-column: 1 / -1; }
-                    .clb-preview-container:hover { background: #fff; box-shadow: inset 0 0 0 1px rgba(8,119,101,.34), 0 10px 22px rgba(15,23,42,.08); }
                     :host([data-active-breakpoint="tablet"]) .clb-preview-container { grid-column: span var(--clb-preview-tablet-colspan, var(--clb-preview-colspan)) / span var(--clb-preview-tablet-colspan, var(--clb-preview-colspan)); }
                     :host([data-active-breakpoint="tablet"]) .clb-preview-content-layout-with-sidebar { grid-template-columns: minmax(0, 1fr); }
                     :host([data-active-breakpoint="mobile"]) .clb-preview-content-layout-with-sidebar { grid-template-columns: minmax(0, 1fr); }
                     :host([data-active-breakpoint="mobile"]) .clb-preview-container { grid-column: 1 / -1; }
-                    .clb-preview-container-label { display: inline-flex; margin-bottom: .625rem; border-radius: .125rem; background: #087765; padding: .1875rem .5rem; color: #f8fffb; font-size: .625rem; font-weight: 800; letter-spacing: 0; text-transform: uppercase; }
-                    .clb-preview-widgets { display: grid; gap: .75rem; }
-                    .clb-preview-widget { position: relative; overflow: hidden; border-radius: .125rem; outline: 2px solid transparent; outline-offset: 0; background: #fff; box-shadow: none; transition: outline-color .15s ease, box-shadow .15s ease, transform .15s ease; }
-                    .layout-builder-widget-preview { overflow: hidden; border-radius: .25rem; background: transparent; box-shadow: none; }
-                    .clb-preview-widget:hover { box-shadow: inset 0 0 0 1px rgba(8,119,101,.34), 0 10px 22px rgba(15,23,42,.08); transform: translateY(-1px); }
-                    .clb-preview-widget-body { display: flex; gap: .75rem; padding: .875rem; }
-                    .clb-preview-widget-icon { display: inline-flex; width: 2rem; height: 2rem; flex: 0 0 auto; align-items: center; justify-content: center; border-radius: 999px; background: #eff6ff; color: #2563eb; }
-                    .clb-preview-widget-type { margin-bottom: .25rem; color: #64748b; font-size: .72rem; font-weight: 700; letter-spacing: 0; text-transform: uppercase; }
+                    .clb-preview-container-header { display: flex; min-width: 0; align-items: center; gap: .5rem; border-top: 3px solid var(--primary-500, #f59e0b); border-bottom: 1px solid var(--gray-100, #f3f4f6); border-radius: .75rem .75rem 0 0; background: linear-gradient(var(--gray-50, #f9fafb), #fff); padding: .5625rem .75rem; }
+                    .clb-preview-container-grip { width: .625rem; height: 1rem; flex: 0 0 auto; color: var(--gray-300, #d1d5db); cursor: grab; }
+                    .clb-preview-container-title { min-width: 0; margin: 0; overflow: hidden; font-size: .8125rem; font-weight: 600; line-height: 1.25; text-overflow: ellipsis; white-space: nowrap; }
+                    .clb-preview-container-meta { flex: 0 0 auto; color: var(--gray-400, #9ca3af); font-size: .75rem; }
+                    .clb-preview-control { pointer-events: auto !important; cursor: pointer; font: inherit; }
+                    .clb-preview-control:focus-visible { outline: 2px solid var(--primary-500, #f59e0b); outline-offset: 2px; }
+                    .clb-preview-control:disabled { cursor: wait; opacity: .7; }
+                    .clb-preview-control-icon { width: 1rem; height: 1rem; flex: 0 0 auto; }
+                    .clb-preview-ghost-button { display: inline-flex; margin-left: auto; align-items: center; gap: .3125rem; border: 0; border-radius: .4375rem; background: transparent; padding: .25rem .5rem; color: var(--gray-500, #6b7280); font-size: .75rem; font-weight: 600; white-space: nowrap; }
+                    .clb-preview-ghost-button:hover { background: var(--gray-100, #f3f4f6); color: var(--gray-700, #374151); }
+                    .clb-preview-widgets { display: grid; gap: .375rem; padding: .5rem; }
+                    .clb-preview-widget { position: relative; min-width: 0; border-radius: .5625rem; background: #fff; box-shadow: inset 0 0 0 1px var(--gray-200, #e5e7eb); transition: box-shadow .15s ease; }
+                    .clb-preview-widget:hover, .clb-preview-widget:focus-within, .clb-preview-widget.is-menu-open { box-shadow: inset 0 0 0 1px var(--primary-500, #f59e0b), 0 2px 8px rgba(0,0,0,.06); }
+                    .clb-preview-row { display: flex; min-width: 0; align-items: center; gap: .625rem; padding: .625rem 5rem .625rem .75rem; }
+                    .clb-preview-row-icon { display: grid; width: 1.875rem; height: 1.875rem; flex: 0 0 auto; place-items: center; border-radius: .5rem; background: var(--gray-100, #f3f4f6); color: var(--gray-500, #6b7280); }
+                    .clb-preview-row-icon-svg { width: 1rem; height: 1rem; }
+                    .clb-preview-row-text { display: grid; min-width: 0; }
+                    .clb-preview-row-name { overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+                    .clb-preview-row-summary { overflow: hidden; color: var(--gray-500, #6b7280); font-size: .75rem; text-overflow: ellipsis; white-space: nowrap; }
+                    .clb-preview-rendered { display: none; overflow: hidden; border-radius: .5625rem; }
+                    :host([data-canvas-view="preview"]) .clb-preview-row { display: none; }
+                    :host([data-canvas-view="preview"]) .clb-preview-rendered { display: block; }
+                    .clb-preview-widget-actions { position: absolute; top: .5625rem; right: .5rem; z-index: 3; display: flex; gap: .125rem; opacity: 0; transition: opacity .15s ease; }
+                    .clb-preview-widget:hover > .clb-preview-widget-actions, .clb-preview-widget:focus-within > .clb-preview-widget-actions, .clb-preview-widget.is-selected > .clb-preview-widget-actions, .clb-preview-widget.is-menu-open > .clb-preview-widget-actions { opacity: 1; }
+                    @media (hover: none) { .clb-preview-widget-actions { opacity: 1; } }
+                    :host([data-canvas-view="preview"]) .clb-preview-widget-actions { border-radius: .5rem; background: var(--clb-preview-surface); padding: .125rem; box-shadow: 0 0 0 1px rgba(3,7,18,.06), 0 2px 6px rgba(0,0,0,.08); }
+                    .clb-preview-icon-button { display: grid; width: 1.75rem; height: 1.75rem; place-items: center; border: 0; border-radius: .4375rem; background: transparent; padding: 0; color: var(--gray-500, #6b7280); }
+                    .clb-preview-icon-button:hover, .clb-preview-icon-button[aria-expanded="true"] { background: var(--gray-100, #f3f4f6); color: var(--gray-700, #374151); }
+                    .clb-preview-menu { position: relative; }
+                    .clb-preview-menu-list { position: absolute; top: calc(100% + .25rem); right: 0; z-index: 10; display: grid; width: 10.5rem; gap: .125rem; border-radius: .625rem; background: var(--clb-preview-surface); padding: .25rem; box-shadow: 0 0 0 1px rgba(3,7,18,.05), 0 10px 24px rgba(0,0,0,.12); }
+                    .clb-preview-menu-list[hidden] { display: none; }
+                    .clb-preview-menu-item { display: flex; width: 100%; align-items: center; gap: .5rem; border: 0; border-radius: .4375rem; background: transparent; padding: .4375rem .5625rem; color: var(--gray-700, #374151); font-size: .8125rem; text-align: left; }
+                    .clb-preview-menu-item:hover, .clb-preview-menu-item:focus-visible { background: var(--gray-50, #f9fafb); }
+                    .clb-preview-menu-item-danger { color: var(--danger-600, #dc2626); }
+                    .clb-preview-empty-state { display: grid; justify-items: center; padding: 1.625rem 1rem 1.75rem; text-align: center; }
+                    .clb-preview-empty-state-icon { display: grid; width: 2.75rem; height: 2.75rem; margin-bottom: .625rem; place-items: center; border-radius: 999px; background: var(--gray-100, #f3f4f6); color: var(--gray-400, #9ca3af); }
+                    .clb-preview-empty-state-icon-svg { width: 1.375rem; height: 1.375rem; }
+                    .clb-preview-empty-state-heading { margin: 0; font-size: .875rem; font-weight: 600; }
+                    .clb-preview-empty-state-description { max-width: 20rem; margin: .25rem 0 .875rem; color: var(--gray-500, #6b7280); font-size: .8125rem; }
+                    .clb-preview-primary-button { display: inline-flex; height: 2.125rem; align-items: center; gap: .375rem; border: 0; border-radius: .5rem; background: var(--primary-600, #d97706); padding: 0 .75rem; color: #fff; font-size: .8125rem; font-weight: 600; }
+                    .clb-preview-primary-button:hover { background: var(--primary-500, #f59e0b); }
+                    .clb-preview-control.is-loading { position: relative; color: transparent; }
+                    .clb-preview-control.is-loading::after { position: absolute; inset: calc(50% - .4375rem) auto auto calc(50% - .4375rem); width: .875rem; height: .875rem; border: 2px solid rgba(107,114,128,.25); border-top-color: var(--gray-500, #6b7280); border-radius: 999px; content: ''; animation: clb-preview-spin .65s linear infinite; }
+                    @keyframes clb-preview-spin { to { transform: rotate(360deg); } }
                     .clb-preview-widget h2, .layout-builder-widget-preview h2 { margin: 0; font-size: 1rem; line-height: 1.35; font-weight: 700; letter-spacing: 0; }
                     .clb-preview-widget p { margin: .375rem 0 0; color: #475569; font-size: .875rem; line-height: 1.5; }
-                    .layout-builder-widget-preview { padding: .75rem; }
+                    .clb-preview-widget-body { display: flex; gap: .75rem; padding: .875rem; }
+                    .clb-preview-widget-icon { display: inline-flex; width: 2rem; height: 2rem; flex: 0 0 auto; align-items: center; justify-content: center; border-radius: 999px; background: var(--gray-100, #f3f4f6); color: var(--gray-500, #6b7280); }
+                    .clb-preview-widget-type { margin-bottom: .25rem; color: #64748b; font-size: .75rem; font-weight: 600; }
+                    .layout-builder-widget-preview { overflow: hidden; border-radius: .5625rem; background: transparent; box-shadow: none; padding: .75rem; }
                     .layout-widget-preview-actions, .layout-widget-assets-toggle { display: none !important; }
-                    .clb-preview-node-affordance { position: absolute; top: .625rem; right: .625rem; z-index: 2; display: inline-flex; width: 1.75rem; height: 1.75rem; align-items: center; justify-content: center; border-radius: 999px; background: rgba(15,23,42,.08); color: #475569; opacity: .72; pointer-events: none; transition: background-color .15s ease, color .15s ease, opacity .15s ease, transform .15s ease; }
-                    .clb-preview-node-affordance svg { width: 1rem; height: 1rem; }
-                    [data-clb-preview-node]:hover > .clb-preview-node-affordance,
-                    [data-clb-preview-node]:focus-visible > .clb-preview-node-affordance,
-                    [data-clb-preview-node].is-selected > .clb-preview-node-affordance { background: rgba(8,119,101,.14); color: #087765; opacity: 1; transform: scale(1.05); }
-                    .clb-preview-empty { width: 100%; border-radius: .25rem; background: rgba(255,255,255,.7); padding: .75rem; color: #71717a; text-align: center; }
+                    .clb-preview-fallback { padding: .75rem; color: var(--gray-500, #6b7280); }
+                    .clb-preview-empty { width: 100%; border-radius: .75rem; background: rgba(255,255,255,.7); padding: .75rem; color: #71717a; text-align: center; }
                     .clb-preview-empty-page { grid-column: 1 / -1; }
                     [data-clb-preview-node] { cursor: pointer; pointer-events: auto; }
-                    [data-clb-preview-node]:hover, [data-clb-preview-node]:focus-visible { outline: 1px solid rgba(8,119,101,.42); outline-offset: 2px; }
-                    [data-clb-preview-node].is-selected { border-radius: 0 !important; outline: 2px solid #087765; outline-offset: 0; box-shadow: 0 8px 18px rgba(15,23,42,.06); }
-                    [data-clb-preview-node].is-selected :where(.layout-builder-widget-preview) { border-radius: 0 !important; }
-                    @keyframes clb-preview-spin { to { transform: rotate(360deg); } }
-                    .clb-preview-insert { position: relative; z-index: 15; display: flex; min-height: 1rem; align-items: center; justify-content: center; opacity: 0; transition: opacity .15s ease; }
-                    .clb-preview-insert::before { position: absolute; left: .25rem; right: .25rem; height: 1px; background: rgba(8, 119, 101, .45); content: ''; }
-                    .clb-preview-insert:hover, .clb-preview-insert:focus-within { opacity: 1; }
-                    .clb-preview-insert-button { position: relative; z-index: 1; display: inline-flex; width: 1.5rem; height: 1.5rem; align-items: center; justify-content: center; border: 1px solid rgba(8, 119, 101, .34); border-radius: 999px; background: #fff; color: #087765; cursor: pointer; pointer-events: auto !important; box-shadow: 0 4px 12px rgba(15, 23, 42, .12); }
-                    .clb-preview-insert-button:hover, .clb-preview-insert-button:focus-visible { border-color: rgba(8, 119, 101, .58); outline: none; }
-                    .clb-preview-insert-button:disabled { cursor: wait; opacity: .82; }
-                    .clb-preview-insert-button.is-loading { color: transparent; }
-                    .clb-preview-insert-button.is-loading::after { position: absolute; inset: .38rem; border: 2px solid rgba(37, 99, 235, .25); border-top-color: #2563eb; border-radius: 999px; content: ''; animation: clb-preview-spin .65s linear infinite; }
-                    .clb-preview-container-insert { grid-column: 1 / -1; margin-block: -.375rem; }
-                    .clb-preview-widgets > .clb-preview-insert { margin-block: -.4375rem; }
+                    [data-clb-preview-node]:focus-visible { outline: 2px solid var(--primary-500, #f59e0b); outline-offset: 2px; }
+                    .clb-preview-container.is-selected { box-shadow: 0 0 0 2px var(--primary-500, #f59e0b), 0 8px 18px rgba(15,23,42,.06); }
+                    .clb-preview-widget.is-selected { box-shadow: inset 0 0 0 2px var(--primary-500, #f59e0b), 0 2px 8px rgba(0,0,0,.06); }
                     @container(max-width: 58rem) { .clb-preview-content-layout-with-sidebar { grid-template-columns: minmax(0, 1fr); } }
                     @media (max-width: 720px) { .clb-preview-content-layout-with-sidebar { grid-template-columns: minmax(0, 1fr); } .clb-preview-container { grid-column: 1 / -1; } }
-                    :host-context(.dark) { color: #e2e8f0; }
+                    :host-context(.dark) { --clb-preview-surface: #1f2937; color: #e2e8f0; }
                     :host-context(.dark) .clb-preview-page { background: #111827; color: #f8fafc; }
-                    :host-context(.dark) .clb-preview-region { background: #1f2937; box-shadow: none; }
-                    :host-context(.dark) .clb-preview-region-main { background: transparent; }
-                    :host-context(.dark) .clb-preview-region-sidebar,
-                    :host-context(.dark) .clb-preview-region-area { background: #1e293b; }
-                    :host-context(.dark) .clb-preview-region-label { color: #94a3b8; }
-                    :host-context(.dark) .clb-preview-container { background: #111827; box-shadow: inset 0 0 0 1px rgba(148,163,184,.2); }
-                    :host-context(.dark) .clb-preview-container:hover { background: #1e293b; box-shadow: inset 0 0 0 1px rgba(94,234,212,.52), 0 10px 22px rgba(0,0,0,.28); }
-                    :host-context(.dark) .clb-preview-container-label { background: #0f766e; color: #ccfbf1; }
-                    :host-context(.dark) .clb-preview-widget { background: #1e293b; box-shadow: none; }
-                    :host-context(.dark) .clb-preview-widget:hover { box-shadow: inset 0 0 0 1px rgba(94,234,212,.52), 0 10px 22px rgba(0,0,0,.28); }
-                    :host-context(.dark) .clb-preview-widget-icon { background: #1e3a8a; color: #bfdbfe; }
+                    :host-context(.dark) .clb-preview-page { background-image: radial-gradient(circle, rgba(255,255,255,.06) 1px, transparent 1.2px); background-size: 18px 18px; }
+                    :host-context(.dark) .clb-preview-region-heading { color: #9ca3af; }
+                    :host-context(.dark) .clb-preview-container { background: #111827; box-shadow: 0 0 0 1px rgba(255,255,255,.1); }
+                    :host-context(.dark) .clb-preview-container-header { border-bottom-color: rgba(255,255,255,.08); background: linear-gradient(rgba(255,255,255,.04), rgba(255,255,255,0)); }
+                    :host-context(.dark) .clb-preview-container-grip { color: #4b5563; }
+                    :host-context(.dark) .clb-preview-container-meta { color: #6b7280; }
+                    :host-context(.dark) .clb-preview-ghost-button { color: #9ca3af; }
+                    :host-context(.dark) .clb-preview-ghost-button:hover, :host-context(.dark) .clb-preview-icon-button:hover, :host-context(.dark) .clb-preview-icon-button[aria-expanded="true"] { background: rgba(255,255,255,.08); color: #f3f4f6; }
+                    :host-context(.dark) .clb-preview-widget { background: #1e293b; box-shadow: inset 0 0 0 1px rgba(255,255,255,.1); }
+                    :host-context(.dark) .clb-preview-widget:hover, :host-context(.dark) .clb-preview-widget:focus-within, :host-context(.dark) .clb-preview-widget.is-menu-open { box-shadow: inset 0 0 0 1px var(--primary-400, #fbbf24), 0 2px 8px rgba(0,0,0,.28); }
+                    :host-context(.dark) .clb-preview-row-icon, :host-context(.dark) .clb-preview-empty-state-icon, :host-context(.dark) .clb-preview-widget-icon { background: rgba(255,255,255,.08); color: #9ca3af; }
+                    :host-context(.dark) .clb-preview-row-summary, :host-context(.dark) .clb-preview-empty-state-description, :host-context(.dark) .clb-preview-icon-button { color: #9ca3af; }
+                    :host-context(.dark) .clb-preview-menu-list { box-shadow: 0 0 0 1px rgba(255,255,255,.1), 0 10px 24px rgba(0,0,0,.4); }
+                    :host-context(.dark) .clb-preview-menu-item { color: #e5e7eb; }
+                    :host-context(.dark) .clb-preview-menu-item:hover, :host-context(.dark) .clb-preview-menu-item:focus-visible { background: rgba(255,255,255,.06); }
+                    :host-context(.dark) .clb-preview-menu-item-danger { color: #f87171; }
                     :host-context(.dark) .clb-preview-widget-type { color: #94a3b8; }
                     :host-context(.dark) .clb-preview-widget p { color: #cbd5e1; }
                     :host-context(.dark) a { color: #7dd3fc; text-decoration-color: rgba(125,211,252,.56); }
                     :host-context(.dark) a:hover,
                     :host-context(.dark) a:focus-visible { color: #bae6fd; text-decoration-color: #bae6fd; }
                     :host-context(.dark) .clb-preview-empty { background: rgba(255,255,255,.06); color: #cbd5e1; }
-                    :host-context(.dark) .clb-preview-node-affordance { background: rgba(255,255,255,.1); color: #cbd5e1; }
-                    :host-context(.dark) [data-clb-preview-node]:hover > .clb-preview-node-affordance,
-                    :host-context(.dark) [data-clb-preview-node]:focus-visible > .clb-preview-node-affordance,
-                    :host-context(.dark) [data-clb-preview-node].is-selected > .clb-preview-node-affordance { background: rgba(94,234,212,.18); color: #5eead4; }
-                    :host-context(.dark) [data-clb-preview-node]:hover,
-                    :host-context(.dark) [data-clb-preview-node]:focus-visible { outline-color: rgba(94,234,212,.62); }
-                    :host-context(.dark) [data-clb-preview-node].is-selected { outline-color: #5eead4; box-shadow: 0 8px 18px rgba(0,0,0,.28); }
-                    :host-context(.dark) .clb-preview-insert::before { background: rgba(94,234,212,.48); }
-                    :host-context(.dark) .clb-preview-insert-button { border-color: rgba(94,234,212,.46); background: #1e293b; color: #5eead4; box-shadow: 0 4px 12px rgba(0,0,0,.28); }
+                    :host-context(.dark) .clb-preview-container.is-selected { box-shadow: 0 0 0 2px var(--primary-400, #fbbf24), 0 8px 18px rgba(0,0,0,.28); }
+                    :host-context(.dark) .clb-preview-widget.is-selected { box-shadow: inset 0 0 0 2px var(--primary-400, #fbbf24), 0 2px 8px rgba(0,0,0,.28); }
                 `;
             },
             syncPanelLayout() {
@@ -241,6 +264,7 @@
                 const html = template ? template.innerHTML : '';
 
                 host.dataset.activeBreakpoint = this.activeBreakpoint;
+                host.dataset.canvasView = this.canvasView;
                 root.innerHTML = `<style>${this.shadowStyles()}</style>${html}`;
                 root.querySelectorAll('[data-clb-preview-node]').forEach((node) => {
                     if (node.dataset.clbPreviewNode === this.selectedNode) {
@@ -249,7 +273,6 @@
 
                     if (node.dataset.clbPreviewNodeType === 'container') {
                         this.preparePreviewContainerNode(node);
-                        this.attachWidgetInsertControls(node);
                     }
 
                     if (node.dataset.clbPreviewNodeType === 'widget') {
@@ -267,10 +290,17 @@
 
                         event.preventDefault();
                         event.stopPropagation();
+                        this.closePreviewMenus();
                         this.selectPreviewNode(node.dataset.clbPreviewNode, node);
                     });
                 });
-                this.attachContainerInsertControls(root);
+                root.querySelectorAll('[data-clb-preview-action]').forEach((control) => {
+                    control.addEventListener('click', (event) => {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        this.handlePreviewControl(control);
+                    });
+                });
             },
             syncPreviewPayload() {
                 this.previewWidgetActions = this.parsePreviewPayload(
@@ -297,27 +327,6 @@
                     return fallback;
                 }
             },
-            icon(name) {
-                if (name === 'plus') {
-                    return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 5v14"/><path d="M5 12h14"/></svg>';
-                }
-
-                if (name === 'click') {
-                    return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M8.25 4.5v8.25l2.25-2.25 1.5 1.5 1.5-1.5 1.5 1.5 1.5-1.5v5.25a4.5 4.5 0 0 1-4.5 4.5h-1.125a4.5 4.5 0 0 1-4.5-4.5V9.75a2.25 2.25 0 0 1 2.25-2.25v-3Z"/><path d="M8.25 12.75 6 10.5"/></svg>';
-                }
-
-                return '';
-            },
-            addPreviewNodeAffordance(node) {
-                if (node.querySelector(':scope > .clb-preview-node-affordance')) return;
-
-                const affordance = document.createElement('span');
-                affordance.className = 'clb-preview-node-affordance';
-                affordance.dataset.layoutBuilderAffordance = 'clickable';
-                affordance.setAttribute('aria-hidden', 'true');
-                affordance.innerHTML = this.icon('click');
-                node.append(affordance);
-            },
             preparePreviewContainerNode(node) {
                 const action = this.previewContainerActions[node.dataset.clbPreviewNode];
                 const label = action?.label
@@ -327,7 +336,6 @@
                 node.tabIndex = 0;
                 node.setAttribute('role', 'button');
                 node.setAttribute('aria-label', label);
-                this.addPreviewNodeAffordance(node);
                 node.addEventListener('keydown', (event) => {
                     if (!['Enter', ' '].includes(event.key)) return;
                     if (event.target !== node) return;
@@ -344,7 +352,6 @@
                 node.tabIndex = 0;
                 node.setAttribute('role', 'button');
                 node.setAttribute('aria-label', label);
-                this.addPreviewNodeAffordance(node);
                 node.addEventListener('keydown', (event) => {
                     if (!['Enter', ' '].includes(event.key)) return;
                     if (event.target !== node) return;
@@ -354,126 +361,106 @@
                     this.selectPreviewNode(node.dataset.clbPreviewNode, node);
                 });
             },
-            attachWidgetInsertControls(containerNode) {
-                const action = this.previewContainerActions[containerNode.dataset.clbPreviewNode];
+            handlePreviewControl(control) {
+                const controlAction = control.dataset.clbPreviewAction;
+                const node = control.closest('[data-clb-preview-node]');
+                const handle = node?.dataset.clbPreviewNode;
 
-                if (!action?.canEditLayout) return;
+                if (controlAction === 'menu') {
+                    this.togglePreviewMenu(control);
 
-                const widgets = containerNode.querySelector('.clb-preview-widgets');
+                    return null;
+                }
 
-                if (!widgets) return;
+                this.closePreviewMenus();
 
-                const widgetNodes = Array.from(widgets.querySelectorAll(':scope > .clb-preview-widget'));
+                if (controlAction === 'add-widget') {
+                    const containerAction = this.previewContainerActions[handle];
 
-                widgetNodes.forEach((widgetNode, index) => {
-                    widgets.insertBefore(
-                        this.makeInsertControl(this.actionLabels.addWidgetHere, (trigger) =>
-                            this.runPreviewAction(
-                                'addWidget',
-                                {
-                                    ...action,
-                                    widgetIndex: 0,
-                                    position: index,
-                                },
-                                {},
-                                trigger,
-                            ),
-                        ),
-                        widgetNode,
-                    );
-                });
+                    if (!containerAction?.canEditLayout) return null;
 
-                widgets.appendChild(
-                    this.makeInsertControl(this.actionLabels.addWidgetHere, (trigger) =>
-                        this.runPreviewAction(
-                            'addWidget',
-                            {
-                                ...action,
-                                widgetIndex: 0,
-                                position: widgetNodes.length,
-                            },
-                            {},
-                            trigger,
-                        ),
-                    ),
-                );
+                    return this.runPreviewAction('addWidget', { containerKey: containerAction.containerKey }, {}, control);
+                }
+
+                const widgetAction = this.previewWidgetActions[handle];
+
+                if (!widgetAction) return null;
+
+                if (controlAction === 'edit') {
+                    return this.openWidgetEditor(handle);
+                }
+
+                if (!widgetAction.canEditLayout) return null;
+
+                if (controlAction === 'clone') {
+                    return this.runPreviewAction('duplicateWidget', widgetAction, {}, control);
+                }
+
+                if (controlAction === 'delete') {
+                    return this.runPreviewAction('removeWidget', widgetAction, {}, control);
+                }
+
+                return null;
             },
-            attachContainerInsertControls(root) {
-                root.querySelectorAll('[data-clb-preview-container-list]').forEach((containerList) => {
-                    const containerNodes = Array.from(containerList.querySelectorAll(':scope > .clb-preview-container'));
+            togglePreviewMenu(trigger) {
+                const menu = trigger.parentElement?.querySelector('[role="menu"]');
 
-                    containerNodes.forEach((containerNode) => {
-                        const position = Number.parseInt(containerNode.dataset.clbPreviewContainerPosition || '0', 10);
+                if (!menu) return;
 
-                        containerList.insertBefore(
-                            this.makeInsertControl(
-                                this.actionLabels.addContainerHere,
-                                (trigger) =>
-                                    this.runPreviewAction(
-                                        'addContainer',
-                                        {
-                                            type: 'container',
-                                            containerKey: '',
-                                            widgetIndex: 0,
-                                            position,
-                                        },
-                                        {},
-                                        trigger,
-                                    ),
-                                'clb-preview-container-insert',
-                            ),
-                            containerNode,
-                        );
-                    });
+                const opening = menu.hidden;
 
-                    const lastPosition =
-                        Math.max(
-                            -1,
-                            ...containerNodes.map((containerNode) =>
-                                Number.parseInt(containerNode.dataset.clbPreviewContainerPosition || '0', 10),
-                            ),
-                        ) + 1;
+                this.closePreviewMenus();
 
-                    containerList.appendChild(
-                        this.makeInsertControl(
-                            this.actionLabels.addContainerHere,
-                            (trigger) =>
-                                this.runPreviewAction(
-                                    'addContainer',
-                                    {
-                                        type: 'container',
-                                        containerKey: '',
-                                        widgetIndex: 0,
-                                        position: lastPosition,
-                                    },
-                                    {},
-                                    trigger,
-                                ),
-                            'clb-preview-container-insert',
-                        ),
-                    );
-                });
+                if (!opening) return;
+
+                menu.hidden = false;
+                trigger.setAttribute('aria-expanded', 'true');
+                trigger.closest('[data-clb-preview-node]')?.classList.add('is-menu-open');
+                menu.querySelector('[role="menuitem"]')?.focus();
             },
-            makeInsertControl(label, callback, className = '') {
-                const control = document.createElement('div');
-                control.className = `clb-preview-insert ${className}`.trim();
-                const actionName = className.includes('clb-preview-container-insert') ? 'add-container' : 'add-widget';
-                control.innerHTML = `<button type="button" class="clb-preview-insert-button" data-layout-builder-action="${actionName}" title="${this.escapeHtml(label)}" aria-label="${this.escapeHtml(label)}">${this.icon('plus')}</button>`;
-                control.querySelector('button').addEventListener('click', (event) => {
-                    event.preventDefault();
-                    event.stopPropagation();
-                    callback(event.currentTarget);
-                });
+            closePreviewMenus() {
+                const root = this.$refs.previewHost?.shadowRoot;
 
-                return control;
+                if (!root) return false;
+
+                let closed = false;
+
+                root.querySelectorAll('.clb-preview-menu-list[role="menu"]').forEach((menu) => {
+                    if (!menu.hidden) closed = true;
+
+                    menu.hidden = true;
+                });
+                root.querySelectorAll('[data-clb-preview-action="menu"]').forEach((trigger) => {
+                    trigger.setAttribute('aria-expanded', 'false');
+                });
+                root.querySelectorAll('.is-menu-open').forEach((node) => node.classList.remove('is-menu-open'));
+
+                return closed;
             },
-            escapeHtml(value) {
-                return String(value || '')
-                    .replace(/&/g, '&amp;')
-                    .replace(/</g, '&lt;')
-                    .replace(/>/g, '&gt;')
-                    .replace(/"/g, '&quot;')
-                    .replace(/'/g, '&#039;');
+            readCanvasView() {
+                try {
+                    const stored = window.localStorage?.getItem(this.canvasViewStorageKey);
+
+                    return stored === 'preview' ? 'preview' : 'rows';
+                } catch (error) {
+                    return 'rows';
+                }
+            },
+            setCanvasView(view) {
+                this.canvasView = view === 'preview' ? 'preview' : 'rows';
+
+                try {
+                    window.localStorage?.setItem(this.canvasViewStorageKey, this.canvasView);
+                } catch (error) {
+                    // Storage can be unavailable in private windows; the choice then lasts for this visit only.
+                }
+
+                if (this.$refs.previewHost) {
+                    this.$refs.previewHost.dataset.canvasView = this.canvasView;
+                }
+            },
+            toggleCanvasView() {
+                this.setCanvasView(this.canvasView === 'preview' ? 'rows' : 'preview');
             },
             markSelectedPreviewNode() {
                 const root = this.$refs.previewHost?.shadowRoot;
@@ -520,9 +507,6 @@
             },
             activeBreakpointMinCanvasWidth() {
                 return '0';
-            },
-            activeBreakpointLabel() {
-                return this.actionLabels[this.activeBreakpoint] || this.activeBreakpoint;
             },
             shouldStackContainersForActiveBreakpoint() {
                 return this.activeBreakpoint !== 'desktop';
@@ -676,6 +660,8 @@
                 });
             },
             handleEscape() {
+                if (this.closePreviewMenus()) return;
+
                 if (this.treeOpen) {
                     this.closeTree();
 
@@ -690,9 +676,6 @@
             },
             hasUnsavedLayoutChanges() {
                 return Boolean(this.$wire.layoutModified);
-            },
-            returnToContentEditor() {
-                this.$wire.$call('showContentEditor');
             },
             refreshPreview(trigger = null) {
                 this.previewStatus = 'refreshing';

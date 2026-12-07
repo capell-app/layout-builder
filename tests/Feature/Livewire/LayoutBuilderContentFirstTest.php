@@ -151,7 +151,7 @@ it('uses the loaded layout page count for shared layout context', function (): v
         'pageClass' => Page::class,
     ])
         ->assertSet('layout.pages_count', 3)
-        ->assertSee(trans_choice('capell-layout-builder::message.layout_shared_with_other_pages_heading', 2, ['count' => 2]))
+        ->assertSee(trans_choice('capell-layout-builder::message.layout_shared_with_pages', 2, ['count' => 2]))
         ->assertElementExists('.layout-builder-impact-note-warning');
 
     expect($currentPageCountQueries)->toBeEmpty();

@@ -55,7 +55,7 @@
                 },
                 {
                     "type": "click",
-                    "selector": "[x-on\\:click=\"returnToContentEditor()\"]"
+                    "selector": "[data-layout-builder-action=\"show-content-editor\"]"
                 }
             ],
             "targetType": "admin-surface",

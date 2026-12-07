@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 return [
+    'page_layout_summary' => '{0} Verwendet Layout :layout|{1} Verwendet Layout :layout (mit 1 weiteren Seite geteilt)|[2,*] Verwendet Layout :layout (mit :count weiteren Seiten geteilt)',
     'linked_preset_not_found' => 'Das verknüpfte Layout-Preset wurde nicht gefunden.',
     'preset_sync_queued' => 'Preset-Synchronisierung :run wurde in die Warteschlange gestellt.',
     'edit_widget_linked' => 'Inhaltsänderungen gelten für jedes mit diesem Widget verknüpfte Vorkommen. Verwenden Sie bei einem Vorkommen „Unabhängige Kopie erstellen“, um es separat zu bearbeiten.',
@@ -23,7 +24,6 @@ return [
     'clone_layout_for_page_confirmation' => 'Dadurch wird eine Kopie des aktuellen Layouts erstellt und dieser Seite zugewiesen. Andere Seiten verwenden weiterhin das ursprüngliche Layout.',
     'container_columns' => ':columns Spalten',
     'container_colspan_value' => ':label (:columns/12)',
-    'container_empty' => 'Dieser Container ist leer.',
     'container_key_helper' => 'Buchstaben, Zahlen, Bindestriche und Unterstriche sind zulässig; der Schlüssel wird in Kleinbuchstaben mit Bindestrichen gespeichert.',
     'container_pasted' => 'Container :container wurde eingefügt.',
     'container_reordered' => 'Container :container wurde verschoben.',
@@ -79,8 +79,6 @@ return [
     'layout_cloned_for_page' => 'Layout wurde für diese Seite geklont.',
     'layout_does_not_match_page_site' => 'Dieses Layout kann der Website dieser Seite nicht zugewiesen werden.',
     'layout_no_longer_assigned_to_page' => 'Diese Seite verwendet dieses Layout nicht mehr.',
-    'layout_used_by_pages_body' => '{1} Änderungen, die Sie hier vornehmen, wirken sich auf diese Seite aus.|[2,*] Änderungen, die Sie hier vornehmen, wirken sich auf jede Seite aus, die dieses Layout verwendet.',
-    'layout_used_by_pages_heading' => '{1} Dieses Layout wird von 1 Seite verwendet.|[2,*] Dieses Layout wird von :count Seiten verwendet.',
     'layout_preset_duplicate' => 'Ein Layout-Preset mit diesem Namen existiert bereits. Wählen Sie einen anderen Namen.',
     'layout_preset_invalid' => 'Dieses Layout-Preset enthält keinen gültigen Container mehr.',
     'layout_preset_name_required' => 'Benennen Sie das Preset, bevor Sie es speichern.',
@@ -98,8 +96,6 @@ return [
     'starter_layouts_search_empty' => 'Keine Start-Layouts entsprechen dieser Suche.',
     'layout_canvas_empty_heading' => 'Dieses Layout ist leer',
     'layout_canvas_empty_description' => 'Beginnen Sie mit einem registrierten Layout oder fügen Sie Ihren ersten Container hinzu.',
-    'layout_shared_with_other_pages_body' => '{1} Änderungen, die Sie hier vornehmen, wirken sich auch auf diese Seite aus. Um nur diese Seite zu ändern, klonen Sie zuerst das Layout.|[2,*] Änderungen hier wirken sich auf jede andere Seite aus, die dieses Layout verwendet. Klonen Sie es, wenn diese Seite eine eigene Version benötigt.',
-    'layout_shared_with_other_pages_heading' => '{1} Dieses Layout wird mit 1 weiteren Seite geteilt.|[2,*] Dieses Layout wird mit :count weiteren Seiten geteilt.',
     'layout_not_accessible' => 'Auf dieses Layout kann nicht zugegriffen werden.',
     'layout_not_deletable' => 'Dieses Layout kann nicht gelöscht werden.',
     'layout_not_deletable_info' => 'Es wird noch von einer oder mehreren Seiten verwendet.',
@@ -190,8 +186,6 @@ return [
     'static_site_queue' => 'Generierung der statischen Website wurde in die Warteschlange gestellt.',
     'theme_missing_heading' => 'Keine Themes konfiguriert',
     'theme_missing_warning' => 'Erstellen oder installieren Sie ein Theme, bevor Sie veröffentlichen.',
-    'page_hero_widget_missing_heading' => 'Kein Seiten-Hero-Widget konfiguriert',
-    'page_hero_widget_missing_warning' => 'Fügen Sie ein Seiten-Hero-Widget hinzu, bevor Sie veröffentlichen.',
     'theme_no_default_heading' => 'Kein Standard-Theme',
     'theme_no_default_warning' => 'Legen Sie ein Standard-Theme für diese Website fest.',
     'theme_not_deletable' => 'Dieses Theme kann nicht gelöscht werden.',
@@ -254,4 +248,10 @@ return [
     'make_widget_test_kept' => 'Der vorhandene Widget-Test unter :path wurde beibehalten. Mit --force wird er überschrieben.',
     'make_widget_register' => 'Registrieren Sie das Widget, indem Sie dies einem Seeder hinzufügen:',
     'widgets_list_empty' => 'Es sind noch keine Layout-Builder-Widgets registriert. Erstellen Sie eines mit php artisan capell:make:widget.',
+    'container_no_widgets_heading' => 'Noch keine Widgets',
+    'container_no_widgets_description' => 'Fügen Sie ein Widget hinzu, um Inhalte in diesem Container anzuzeigen.',
+    'container_no_widgets_read_only' => 'Widgets, die diesem Container hinzugefügt werden, erscheinen hier.',
+    'layout_shared_with_pages' => '{1} Mit 1 weiteren Seite geteilt|[2,*] Mit :count weiteren Seiten geteilt',
+    'layout_used_by_pages' => '{1} Von 1 Seite verwendet|[2,*] Von :count Seiten verwendet',
+    'layout_unsaved_badge' => 'Nicht gespeichert',
 ];

@@ -32,7 +32,7 @@ return [
     'media_health' => 'Media Health',
     'page_children' => 'Child Pages',
     'page_not_found' => 'Page Not Found',
-    'page_siblings' => "Other :parent's Pages",
+    'page_siblings' => 'Other pages in this section',
     'page_widget_asset' => 'Page Widget Asset: :name',
     'related_pages' => 'Related Pages',
     'settings' => 'Settings',

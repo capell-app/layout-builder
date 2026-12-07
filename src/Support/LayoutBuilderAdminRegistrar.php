@@ -16,7 +16,6 @@ use Capell\Core\Contracts\Extensions\RegistersExtensionAsset;
 use Capell\LayoutBuilder\Contracts\LayoutContentGroupContributor;
 use Capell\LayoutBuilder\Enums\ConfiguratorTypeEnum;
 use Capell\LayoutBuilder\Filament\Configurators\Types\WidgetTypeConfigurator;
-use Capell\LayoutBuilder\Filament\Extenders\Page\HeroPageSchemaExtender;
 use Capell\LayoutBuilder\Filament\Resources\LayoutBuilderResource;
 use Capell\LayoutBuilder\Filament\Resources\LayoutPresets\LayoutPresetResource;
 use Capell\LayoutBuilder\Filament\Resources\Layouts\Schemas\Extenders\LayoutSchemaExtender;
@@ -174,7 +173,6 @@ final class LayoutBuilderAdminRegistrar implements ExtensionContribution, Regist
     private function registerSchemaExtenders(): void
     {
         $this->registerSchemaExtender(SchemaExtenderEnum::Page->value, PageSchemaExtender::class);
-        $this->registerSchemaExtender(SchemaExtenderEnum::Page->value, HeroPageSchemaExtender::class);
         $this->registerSchemaExtender(SchemaExtenderEnum::Layout->value, LayoutSchemaExtender::class);
     }
 

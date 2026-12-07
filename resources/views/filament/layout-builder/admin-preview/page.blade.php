@@ -56,6 +56,8 @@
             'entries' => $entries->values(),
         ])
         ->values();
+
+    $showRegionHeadings = $contentRegions->count() + $otherRegions->count() > 1;
 @endphp
 
 <div
@@ -79,9 +81,11 @@
                         class="clb-preview-region clb-preview-region-{{ $region['kind'] }}"
                         data-clb-preview-area="{{ $region['area'] }}"
                     >
-                        <div class="clb-preview-region-label">
-                            {{ $region['label'] }}
-                        </div>
+                        @if ($showRegionHeadings)
+                            <h2 class="clb-preview-region-heading">
+                                {{ $region['label'] }}
+                            </h2>
+                        @endif
 
                         <div
                             class="clb-preview-container-list"
@@ -100,9 +104,11 @@
                     class="clb-preview-region clb-preview-region-area"
                     data-clb-preview-area="{{ $region['area'] }}"
                 >
-                    <div class="clb-preview-region-label">
-                        {{ $region['label'] }}
-                    </div>
+                    @if ($showRegionHeadings)
+                        <h2 class="clb-preview-region-heading">
+                            {{ $region['label'] }}
+                        </h2>
+                    @endif
 
                     <div
                         class="clb-preview-container-list"

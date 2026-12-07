@@ -1,5 +1,6 @@
 @php
     use Capell\LayoutBuilder\Enums\LayoutBreakpoint;
+    use Filament\Facades\Filament;
     use Illuminate\Support\Js;
 @endphp
 
@@ -14,15 +15,12 @@
                 actionLabels:
                     {{
                         Js::from([
-                            'addWidgetHere' => __('capell-layout-builder::button.add_widget_here'),
-                            'addContainerHere' => __('capell-layout-builder::button.add_container_here'),
                             'area' => __('capell-layout-builder::form.area'),
                             'assets' => __('capell-layout-builder::heading.assets'),
                             'appearance' => __('capell-layout-builder::generic.appearance'),
                             'canvas' => __('capell-layout-builder::generic.canvas'),
                             'container' => __('capell-layout-builder::button.container'),
                             'content' => __('capell-layout-builder::generic.content'),
-                            'desktop' => __('capell-layout-builder::button.desktop'),
                             'widgetSettings' => __('capell-layout-builder::button.edit_layout_widget'),
                             'controls' => __('capell-layout-builder::button.controls'),
                             'duplicateContainer' => __('capell-layout-builder::button.duplicate_container'),
@@ -36,18 +34,17 @@
                             'properties' => __('capell-layout-builder::generic.properties'),
                             'removeContainer' => __('capell-layout-builder::button.remove_container'),
                             'remove' => __('capell-layout-builder::button.remove_widget'),
-                            'tablet' => __('capell-layout-builder::button.tablet'),
                             'treeSearchResult' => __('capell-layout-builder::message.layout_tree_search_result'),
                             'treeSearchResults' => __('capell-layout-builder::message.layout_tree_search_results'),
                             'type' => __('capell-layout-builder::generic.type'),
                             'unsavedNavigationWarning' => __('capell-layout-builder::message.layout_unsaved_navigation_warning'),
-                            'mobile' => __('capell-layout-builder::button.mobile'),
                             'widget' => __('capell-layout-builder::button.widget'),
                             'widgets' => __('capell-layout-builder::generic.widgets'),
                             'width' => __('capell-layout-builder::generic.width'),
                         ])
                     }},
                 previewSignature: {{ Js::from($this->visualPreviewSignature) }},
+                canvasViewStorageKey: {{ Js::from('capell-layout-builder:canvas-view:' . (Filament::auth()->id() ?? 'guest')) }},
             })"
 >
     <section
@@ -65,54 +62,41 @@
             class="layout-builder-visual-toolbar"
             data-layout-builder-surface="toolbar"
         >
-            <div class="layout-builder-visual-toolbar-start">
-                <button
-                    type="button"
-                    class="layout-builder-panel-toggle"
-                    title="{{ __('capell-layout-builder::heading.layout_structure') }}"
-                    x-ref="treeToggle"
-                    x-on:click="compactPanels ? openTree($event.currentTarget) : toggleTreeCollapsed()"
-                    x-bind:aria-pressed="! treeCollapsed"
-                >
-                    @svg('heroicon-o-bars-3-bottom-left', 'h-4 w-4')
-                    <span class="sr-only">
-                        {{ __('capell-layout-builder::heading.layout_structure') }}
-                    </span>
-                </button>
+            <div
+                class="layout-builder-breakpoint-controls layout-builder-command-group"
+                role="group"
+                aria-label="{{ __('capell-layout-builder::button.preview_device') }}"
+                data-layout-builder-surface="breakpoint-controls"
+            >
+                <div class="layout-builder-breakpoint-segment">
+                    @foreach (LayoutBreakpoint::cases() as $shortcutIndex => $breakpoint)
+                        @php
+                            $breakpointLabel = __('capell-layout-builder::button.' . $breakpoint->value);
+                            $shortcutKey = (string) ($shortcutIndex + 1);
+                        @endphp
 
-                @if ($this->layoutModified)
-                    <span
-                        class="layout-builder-editor-status layout-builder-editor-status-unsaved"
-                    >
-                        @svg('heroicon-o-exclamation-circle', 'h-3.5 w-3.5')
-                        {{ __('capell-layout-builder::message.layout_unsaved') }}
-                    </span>
-                @endif
+                        <button
+                            type="button"
+                            class="layout-builder-breakpoint-button"
+                            data-layout-builder-action="preview-{{ $breakpoint->value }}"
+                            x-on:click="setActiveBreakpointPreview(@js($breakpoint->value))"
+                            x-bind:aria-pressed="activeBreakpoint === @js($breakpoint->value)"
+                            title="{{ $breakpointLabel }} - {{ $shortcutKey }}"
+                        >
+                            @svg(match ($breakpoint) {
+                                LayoutBreakpoint::Desktop => 'heroicon-o-computer-desktop',
+                                LayoutBreakpoint::Tablet => 'heroicon-o-device-tablet',
+                                LayoutBreakpoint::Mobile => 'heroicon-o-device-phone-mobile',
+                            }, 'h-4 w-4')
+                            <span class="layout-builder-breakpoint-label">
+                                {{ $breakpointLabel }}
+                            </span>
+                        </button>
+                    @endforeach
+                </div>
             </div>
 
             <div class="layout-builder-visual-actions">
-                <div
-                    class="layout-builder-editor-mode-toggle"
-                    role="group"
-                    aria-label="{{ __('capell-layout-builder::button.edit_mode') }}"
-                    data-layout-builder-surface="editor-mode"
-                >
-                    <button
-                        type="button"
-                        class="layout-builder-editor-mode-button"
-                        x-on:click="returnToContentEditor()"
-                    >
-                        {{ __('capell-layout-builder::generic.content') }}
-                    </button>
-                    <button
-                        type="button"
-                        class="layout-builder-editor-mode-button layout-builder-editor-mode-button-active"
-                        aria-pressed="true"
-                    >
-                        {{ __('capell-layout-builder::button.advanced_layout') }}
-                    </button>
-                </div>
-
                 <div
                     x-show="actionLoading"
                     x-cloak
@@ -124,53 +108,52 @@
                     </span>
                 </div>
 
-                <div
-                    class="layout-builder-breakpoint-controls layout-builder-command-group"
-                    role="group"
-                    aria-label="{{ __('capell-layout-builder::button.preview_breakpoint') }}"
-                    data-layout-builder-surface="breakpoint-controls"
+                <button
+                    type="button"
+                    class="layout-builder-toolbar-button"
+                    data-layout-builder-action="toggle-canvas-preview"
+                    title="{{ __('capell-layout-builder::button.canvas_preview_tooltip') }}"
+                    x-on:click="toggleCanvasView()"
+                    x-bind:aria-pressed="canvasView === 'preview' ? 'true' : 'false'"
                 >
-                    <div class="layout-builder-breakpoint-segment">
-                        @foreach (LayoutBreakpoint::cases() as $shortcutIndex => $breakpoint)
-                            @php
-                            $breakpointLabel = __('capell-layout-builder::button.' . $breakpoint->value);
-                            $shortcutKey = (string) ($shortcutIndex + 1);
-                        @endphp
-
-                            <button
-                                type="button"
-                                class="layout-builder-breakpoint-button"
-                                data-layout-builder-action="preview-{{ $breakpoint->value }}"
-                                x-on:click="setActiveBreakpointPreview(@js($breakpoint->value))"
-                                x-bind:aria-pressed="activeBreakpoint === @js($breakpoint->value)"
-                                title="{{ $breakpointLabel }} - {{ $shortcutKey }}"
-                            >
-                                @svg(match ($breakpoint) {
-                                LayoutBreakpoint::Desktop => 'heroicon-o-computer-desktop',
-                                LayoutBreakpoint::Tablet => 'heroicon-o-device-tablet',
-                                LayoutBreakpoint::Mobile => 'heroicon-o-device-phone-mobile',
-                            }, 'h-4 w-4')
-                                <span class="layout-builder-breakpoint-label">
-                                    {{ $breakpointLabel }}
-                                </span>
-                            </button>
-                        @endforeach
-                    </div>
-                </div>
+                    @svg('heroicon-o-eye', 'h-4 w-4')
+                    <span
+                        >{{ __('capell-layout-builder::button.preview') }}</span
+                    >
+                </button>
 
                 <div
-                    class="layout-builder-toolbar-divider"
-                    aria-hidden="true"
-                ></div>
-
-                <div
-                    class="layout-builder-history-actions layout-builder-command-group"
+                    class="layout-builder-history-actions"
                     role="group"
                     aria-label="{{ __('capell-layout-builder::button.layout_history') }}"
                     data-layout-builder-surface="history-actions"
                 >
                     {{ $this->undoLayoutMutationAction }} {{ $this->redoLayoutMutationAction }}
                 </div>
+
+                <button
+                    type="button"
+                    class="layout-builder-panel-toggle layout-builder-toolbar-button"
+                    title="{{ __('capell-layout-builder::heading.layout_structure') }}"
+                    data-layout-builder-action="toggle-structure"
+                    x-ref="treeToggle"
+                    x-on:click="compactPanels ? openTree($event.currentTarget) : toggleTreeCollapsed()"
+                    x-bind:aria-pressed="compactPanels ? (treeOpen ? 'true' : 'false') : (treeCollapsed ? 'false' : 'true')"
+                >
+                    @svg('heroicon-o-bars-3-bottom-left', 'h-4 w-4')
+                    <span
+                        >{{ __('capell-layout-builder::button.structure') }}</span
+                    >
+                </button>
+
+                @if ($this->layoutModified)
+                    <span
+                        class="layout-builder-editor-status layout-builder-editor-status-unsaved"
+                        title="{{ __('capell-layout-builder::message.layout_unsaved') }}"
+                    >
+                        {{ __('capell-layout-builder::message.layout_unsaved_badge') }}
+                    </span>
+                @endif
 
                 <div class="layout-builder-command-save">
                     @if ($this->saveLayoutAction->isVisible())
@@ -207,16 +190,6 @@
                 '--layout-builder-preview-min-width': activeBreakpointMinCanvasWidth(),
             }"
             >
-                <div
-                    class="layout-builder-preview-context"
-                    aria-live="polite"
-                >
-                    <span
-                        >{{ __('capell-layout-builder::button.preview_breakpoint') }}</span
-                    >
-                    <strong x-text="activeBreakpointLabel()"></strong>
-                </div>
-
                 <div
                     class="layout-builder-preview-status-overlay"
                     x-show="previewStatus !== 'current'"

@@ -102,10 +102,9 @@ final class LayoutBuilderActionFactory
         return Action::make('cloneLayoutForPage')
             ->label(__('capell-layout-builder::button.clone'))
             ->tooltip(__('capell-layout-builder::button.clone_layout_for_page'))
-            ->icon('heroicon-o-square-2-stack')
             ->color('primary')
             ->size(Size::Small)
-            ->button()
+            ->link()
             ->modalWidth(Width::ScreenSmall)
             ->requiresConfirmation()
             ->modalDescription(__('capell-layout-builder::message.clone_layout_for_page_confirmation'))
@@ -132,7 +131,7 @@ final class LayoutBuilderActionFactory
             ->icon('heroicon-o-arrow-uturn-left')
             ->color('gray')
             ->size(Size::Small)
-            ->link()
+            ->iconButton()
             ->extraAttributes(['data-layout-builder-action' => 'undo'])
             ->visible(fn (): bool => $this->livewire->layoutUndoSnapshots !== [])
             ->action(fn (): null => $this->livewire->undoLayoutMutation());
@@ -146,7 +145,7 @@ final class LayoutBuilderActionFactory
             ->icon('heroicon-o-arrow-uturn-right')
             ->color('gray')
             ->size(Size::Small)
-            ->link()
+            ->iconButton()
             ->extraAttributes(['data-layout-builder-action' => 'redo'])
             ->visible(fn (): bool => $this->livewire->layoutRedoSnapshots !== [])
             ->action(fn (): null => $this->livewire->redoLayoutMutation());
@@ -237,12 +236,11 @@ final class LayoutBuilderActionFactory
                     ['key' => (string) str($arguments['containerKey'])->title()],
                 ),
             )
-            ->modalDescription(
-                fn (array $arguments, LayoutBuilder $livewire): string => __(
-                    'capell-layout-builder::message.update_linked_container_confirmation',
-                    ['count' => $livewire->linkedPresetUsageCount($arguments['containerKey'])],
-                ),
-            )
+            ->modalDescription(function (array $arguments, LayoutBuilder $livewire): string {
+                $count = $livewire->linkedPresetUsageCount($arguments['containerKey']);
+
+                return trans_choice('capell-layout-builder::message.update_linked_container_confirmation', $count, ['count' => $count]);
+            })
             ->modalSubmitActionLabel(fn (Action $action): string => $this->labelText($action->getLabel()))
             ->schema(
                 static fn (LayoutBuilder $livewire, Schema $schema, array $arguments): Schema => $schema->operation('editOption')

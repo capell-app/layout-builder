@@ -6,12 +6,13 @@ namespace Capell\LayoutBuilder\Filament\Resources\LayoutPresets;
 
 use BackedEnum;
 use Capell\Admin\Enums\NavigationGroupEnum;
+use Capell\Admin\Support\SiteScope;
 use Capell\LayoutBuilder\Filament\Resources\LayoutPresets\Pages\ListLayoutPresets;
 use Capell\LayoutBuilder\Models\LayoutPreset;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
-use Filament\Tables;
+use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Override;
@@ -41,12 +42,12 @@ final class LayoutPresetResource extends Resource
     {
         return $table
             ->columns([
-                Tables\Columns\TextColumn::make('name')->searchable()->sortable(),
-                Tables\Columns\TextColumn::make('mode')->badge(),
-                Tables\Columns\TextColumn::make('category')->toggleable(),
-                Tables\Columns\TextColumn::make('revision')->label(__('capell-layout-builder::table.revision'))->sortable(),
-                Tables\Columns\TextColumn::make('usages_count')->counts('usages')->label(__('capell-layout-builder::table.usage_count')),
-                Tables\Columns\TextColumn::make('updated_at')->since()->sortable(),
+                TextColumn::make('name')->searchable()->sortable(),
+                TextColumn::make('mode')->badge(),
+                TextColumn::make('category')->toggleable(),
+                TextColumn::make('revision')->label(__('capell-layout-builder::table.revision'))->sortable(),
+                TextColumn::make('usages_count')->counts('usages')->label(__('capell-layout-builder::table.usage_count')),
+                TextColumn::make('updated_at')->since()->sortable(),
             ])
             ->defaultSort('updated_at', 'desc');
     }
@@ -54,7 +55,7 @@ final class LayoutPresetResource extends Resource
     #[Override]
     public static function getEloquentQuery(): Builder
     {
-        return parent::getEloquentQuery()->with('site');
+        return SiteScope::applyForCurrentActor(parent::getEloquentQuery(), denyWhenMissingActor: true)->with('site');
     }
 
     #[Override]

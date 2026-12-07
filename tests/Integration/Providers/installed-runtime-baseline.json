@@ -5,7 +5,7 @@
         "default": {
             "source": {
                 "ref": "HEAD",
-                "commit": "14902033dc81ac884d4df4deb876b55850b10d0a",
+                "commit": "49fb25b638f62ecf32a407719cebcb5fa4f430dd",
                 "providers": {
                     "LayoutBuilderServiceProvider.php": "853320ac7ab7cc74e0136de0d12f413a3163040cc1c8513dc36f027b5a4bea29",
                     "Providers/AbstractFoundationWidgetServiceProvider.php": "4b8f10bf74dd1b821c7e81558fc3df8a0f0bbba4ee0551446657233441679cf8",
@@ -337,16 +337,6 @@
                             }
                         ],
                         "shared": false
-                    },
-                    "Capell\\LayoutBuilder\\Filament\\Extenders\\Page\\HeroPageSchemaExtender": {
-                        "concrete": [
-                            "<package>/src/Support/LayoutBuilderAdminRegistrar.php",
-                            "Capell\\LayoutBuilder\\Support\\LayoutBuilderAdminRegistrar():object bound=Capell\\LayoutBuilder\\Support\\LayoutBuilderAdminRegistrar source=ec81f8385fd40a28361f1840199e2b0d",
-                            {
-                                "class": "Capell\\LayoutBuilder\\Filament\\Extenders\\Page\\HeroPageSchemaExtender"
-                            }
-                        ],
-                        "shared": true
                     },
                     "Capell\\LayoutBuilder\\Filament\\Resources\\Layouts\\Schemas\\Extenders\\LayoutSchemaExtender": {
                         "concrete": [
@@ -4130,8 +4120,7 @@
                         "Capell\\LayoutBuilder\\Support\\Rollback\\LayoutWidgetsPageStateContributor"
                     ],
                     "capell.page_schema.extenders": [
-                        "Capell\\LayoutBuilder\\Filament\\Resources\\Pages\\Schemas\\Extenders\\PageSchemaExtender",
-                        "Capell\\LayoutBuilder\\Filament\\Extenders\\Page\\HeroPageSchemaExtender"
+                        "Capell\\LayoutBuilder\\Filament\\Resources\\Pages\\Schemas\\Extenders\\PageSchemaExtender"
                     ]
                 },
                 "tagged-consumers-removed": {
@@ -4156,8 +4145,7 @@
                         "Capell\\LayoutBuilder\\Support\\Rollback\\LayoutWidgetsPageStateContributor"
                     ],
                     "capell.page_schema.extenders": [
-                        "Capell\\LayoutBuilder\\Filament\\Resources\\Pages\\Schemas\\Extenders\\PageSchemaExtender",
-                        "Capell\\LayoutBuilder\\Filament\\Extenders\\Page\\HeroPageSchemaExtender"
+                        "Capell\\LayoutBuilder\\Filament\\Resources\\Pages\\Schemas\\Extenders\\PageSchemaExtender"
                     ]
                 },
                 "tags-removed": {
@@ -4372,7 +4360,7 @@
         "foundation-theme": {
             "source": {
                 "ref": "HEAD",
-                "commit": "14902033dc81ac884d4df4deb876b55850b10d0a",
+                "commit": "49fb25b638f62ecf32a407719cebcb5fa4f430dd",
                 "providers": {
                     "LayoutBuilderServiceProvider.php": "853320ac7ab7cc74e0136de0d12f413a3163040cc1c8513dc36f027b5a4bea29",
                     "Providers/AbstractFoundationWidgetServiceProvider.php": "4b8f10bf74dd1b821c7e81558fc3df8a0f0bbba4ee0551446657233441679cf8",
@@ -4704,16 +4692,6 @@
                             }
                         ],
                         "shared": false
-                    },
-                    "Capell\\LayoutBuilder\\Filament\\Extenders\\Page\\HeroPageSchemaExtender": {
-                        "concrete": [
-                            "<package>/src/Support/LayoutBuilderAdminRegistrar.php",
-                            "Capell\\LayoutBuilder\\Support\\LayoutBuilderAdminRegistrar():object bound=Capell\\LayoutBuilder\\Support\\LayoutBuilderAdminRegistrar source=ec81f8385fd40a28361f1840199e2b0d",
-                            {
-                                "class": "Capell\\LayoutBuilder\\Filament\\Extenders\\Page\\HeroPageSchemaExtender"
-                            }
-                        ],
-                        "shared": true
                     },
                     "Capell\\LayoutBuilder\\Filament\\Resources\\Layouts\\Schemas\\Extenders\\LayoutSchemaExtender": {
                         "concrete": [
@@ -8985,8 +8963,7 @@
                         "Capell\\LayoutBuilder\\Support\\Rollback\\LayoutWidgetsPageStateContributor"
                     ],
                     "capell.page_schema.extenders": [
-                        "Capell\\LayoutBuilder\\Filament\\Resources\\Pages\\Schemas\\Extenders\\PageSchemaExtender",
-                        "Capell\\LayoutBuilder\\Filament\\Extenders\\Page\\HeroPageSchemaExtender"
+                        "Capell\\LayoutBuilder\\Filament\\Resources\\Pages\\Schemas\\Extenders\\PageSchemaExtender"
                     ]
                 },
                 "tagged-consumers-removed": {
@@ -9017,8 +8994,7 @@
                         "Capell\\LayoutBuilder\\Support\\Rollback\\LayoutWidgetsPageStateContributor"
                     ],
                     "capell.page_schema.extenders": [
-                        "Capell\\LayoutBuilder\\Filament\\Resources\\Pages\\Schemas\\Extenders\\PageSchemaExtender",
-                        "Capell\\LayoutBuilder\\Filament\\Extenders\\Page\\HeroPageSchemaExtender"
+                        "Capell\\LayoutBuilder\\Filament\\Resources\\Pages\\Schemas\\Extenders\\PageSchemaExtender"
                     ]
                 },
                 "tags-removed": {

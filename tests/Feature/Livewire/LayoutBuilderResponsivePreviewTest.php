@@ -59,7 +59,7 @@ it('keeps the layout builder workspace and shadow preview dark with the admin th
     expect($adminStyles)
         ->toMatch('/\.dark\s+\.layout-builder-visual-canvas\s*\{\s*background\s*:\s*rgb\(\s*15\s*,\s*23\s*,\s*42\s*\);\s*\}/')
         ->toMatch('/\.dark\s+\.layout-builder-shadow-preview\s*\{\s*background\s*:\s*rgb\(\s*17\s*,\s*24\s*,\s*39\s*\);/')
-        ->toContain('.layout-builder-preview-context')
+        ->not->toContain('.layout-builder-preview-context')
         ->toMatch('/@container\s*\(\s*max\-width\s*:\s*72rem\s*\)\s*/')
         ->toMatch('/min\-width\s*:\s*5\.75rem/')
         ->toMatch('/\.layout-builder-breakpoint-button\s*\{\s*min-width: 5\.75rem;\s*width: auto;\s*height: var\(--layout-builder-hit-target\);\s*padding-inline: 0\.625rem;\s*\}/')
@@ -78,7 +78,7 @@ it('keeps the layout builder workspace and shadow preview dark with the admin th
     $component->call('insertContainerAtPosition', 0)->assertHasNoErrors();
     $document = new RenderedHtml($component->html());
 
-    expect($document->count('//*[contains(concat(" ", normalize-space(@class), " "), " layout-builder-editor-status-unsaved ")]/following::*[contains(concat(" ", normalize-space(@class), " "), " layout-builder-visual-actions ")]'))->toBe(1);
+    expect($document->count('//*[contains(concat(" ", normalize-space(@class), " "), " layout-builder-visual-actions ")]/*[contains(concat(" ", normalize-space(@class), " "), " layout-builder-editor-status-unsaved ")]/following-sibling::*[1][contains(concat(" ", normalize-space(@class), " "), " layout-builder-command-save ")]'))->toBe(1);
 
 });
 

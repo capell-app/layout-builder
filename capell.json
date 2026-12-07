@@ -50,18 +50,21 @@
     "contributes": [
         {
             "type": "admin-resource",
+            "label": "Layouts",
             "class": "Capell\\LayoutBuilder\\Support\\LayoutBuilderAdminRegistrar",
             "resourceClass": "Capell\\LayoutBuilder\\Filament\\Resources\\LayoutBuilderResource",
             "group": "Layout"
         },
         {
             "type": "admin-resource",
+            "label": "Widgets",
             "class": "Capell\\LayoutBuilder\\Support\\LayoutBuilderAdminRegistrar",
             "resourceClass": "Capell\\LayoutBuilder\\Filament\\Resources\\Widgets\\WidgetResource",
             "group": "Widget"
         },
         {
             "type": "admin-resource",
+            "label": "Layout Presets",
             "class": "Capell\\LayoutBuilder\\Support\\LayoutBuilderAdminRegistrar",
             "resourceClass": "Capell\\LayoutBuilder\\Filament\\Resources\\LayoutPresets\\LayoutPresetResource",
             "group": "Layout"
@@ -81,12 +84,6 @@
             "type": "schema-extender",
             "class": "Capell\\LayoutBuilder\\Support\\LayoutBuilderAdminRegistrar",
             "extenderClass": "Capell\\LayoutBuilder\\Filament\\Resources\\Pages\\Schemas\\Extenders\\PageSchemaExtender",
-            "tag": "Page"
-        },
-        {
-            "type": "schema-extender",
-            "class": "Capell\\LayoutBuilder\\Support\\LayoutBuilderAdminRegistrar",
-            "extenderClass": "Capell\\LayoutBuilder\\Filament\\Extenders\\Page\\HeroPageSchemaExtender",
             "tag": "Page"
         },
         {
@@ -214,6 +211,9 @@
             }
         }
     ],
+    "uninstall": {
+        "dataBehaviour": "keeps"
+    },
     "database": {
         "migrations": true,
         "settings": false,

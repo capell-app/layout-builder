@@ -239,7 +239,7 @@
                         </button>
                     @empty
                         <div class="layout-builder-tree-empty">
-                            {{ __('capell-layout-builder::message.container_empty') }}
+                            {{ __('capell-layout-builder::message.container_no_widgets_heading') }}
                         </div>
                     @endforelse
                 </div>

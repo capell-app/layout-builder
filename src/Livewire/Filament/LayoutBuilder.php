@@ -7,6 +7,7 @@ namespace Capell\LayoutBuilder\Livewire\Filament;
 use Capell\Admin\Enums\ResourceEnum;
 use Capell\Admin\Filament\Contracts\HasPageResource;
 use Capell\Admin\Support\AdminSurfaceLookup;
+use Capell\Admin\Support\SiteScope;
 use Capell\Core\Actions\GetResourceFromBlueprintAction;
 use Capell\Core\Contracts\Pageable;
 use Capell\Core\Models\Contracts\Blueprintable;
@@ -923,19 +924,6 @@ class LayoutBuilder extends Component implements HasActions, HasForms, HasPageRe
         return $this->linkedPresetLink($containerKey) !== null;
     }
 
-    public function linkedPresetForContainer(string $containerKey): ?LayoutPreset
-    {
-        $link = $this->linkedPresetLink($containerKey);
-
-        if ($link === null) {
-            return null;
-        }
-
-        $preset = LayoutPreset::query()->find($link->presetId);
-
-        return $preset instanceof LayoutPreset && $preset->mode === LayoutPresetMode::Linked ? $preset : null;
-    }
-
     public function detachContainerFromPreset(string $containerKey): void
     {
         $this->assertCanUpdateLayout();
@@ -1147,6 +1135,23 @@ class LayoutBuilder extends Component implements HasActions, HasForms, HasPageRe
     }
 
     /**
+     * The container's link is browser-editable state, so this stays private and only resolves presets on sites the
+     * admin can access: otherwise a tampered link would return another site's preset.
+     */
+    private function linkedPresetForContainer(string $containerKey): ?LayoutPreset
+    {
+        $link = $this->linkedPresetLink($containerKey);
+
+        if ($link === null) {
+            return null;
+        }
+
+        $preset = SiteScope::applyForCurrentActor(LayoutPreset::query())->find($link->presetId);
+
+        return $preset instanceof LayoutPreset && $preset->mode === LayoutPresetMode::Linked ? $preset : null;
+    }
+
+    /**
      * @param  array<string, mixed>  $pageFormState
      */
     private function prepareVisualPreview(array $pageFormState = []): AdminLayoutPreviewData
@@ -1173,6 +1178,12 @@ class LayoutBuilder extends Component implements HasActions, HasForms, HasPageRe
                 assets: $assets,
                 page: $this->page,
                 pageFormState: $pageFormState,
+                canEditLayout: $this->canEditLayout(),
+                // A container linked to a preset changes only after it is detached.
+                lockedContainerKeys: array_values(array_filter(
+                    array_map(strval(...), array_keys($containers)),
+                    $this->containerIsLinkedToPreset(...),
+                )),
             );
             $this->visualPreview = $preview;
         } catch (Throwable $throwable) {

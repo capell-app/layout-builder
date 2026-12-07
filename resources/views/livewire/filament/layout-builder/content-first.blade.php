@@ -85,26 +85,13 @@
     aria-labelledby="layout-content-editor-heading"
     data-layout-builder-surface="content-editor"
 >
-    <div class="mb-5 flex flex-wrap items-start justify-between gap-3">
-        <div>
-            <h2
-                id="layout-content-editor-heading"
-                class="text-base font-semibold text-gray-950 dark:text-white"
-            >
-                {{ __('capell-layout-builder::generic.content_first_editor') }}
-            </h2>
-        </div>
-
-        @if ($this->canEditLayout())
-            <x-filament::button
-                color="gray"
-                icon="heroicon-o-adjustments-horizontal"
-                size="sm"
-                wire:click="showAdvancedLayout"
-            >
-                {{ __('capell-layout-builder::button.advanced_layout') }}
-            </x-filament::button>
-        @endif
+    <div class="mb-5">
+        <h2
+            id="layout-content-editor-heading"
+            class="text-base font-semibold text-gray-950 dark:text-white"
+        >
+            {{ __('capell-layout-builder::generic.content_first_editor') }}
+        </h2>
     </div>
 
     @if ($inventory->itemCount === 0)

@@ -24,9 +24,9 @@ The default editor mode is Content first. Integrators can change it with `CAPELL
 
 ## Screens and access
 
-- **Websites -> Widgets** creates and edits reusable widget records and shows which layouts use them.
-- **Websites -> Layouts** manages layout records, container/widget assignments, generated previews, and guided bulk changes.
-- **Websites -> Layout Presets** is a list-only catalogue showing each preset's copy/linked mode, category, revision, and usage count. Create and insert presets from the Layout Builder itself.
+- **Design > Widgets** creates and edits reusable widget records and shows which layouts use them.
+- **Design > Layouts** manages layout records, container/widget assignments, generated previews, and guided bulk changes.
+- **Design > Layout Presets** is a list-only catalogue showing each preset's copy/linked mode, category, revision, and usage count. Create and insert presets from the Layout Builder itself.
 
 Editors receive view and content-edit access by default. Structural layout changes, preset management, replication/deletion, reordering, and bulk mutation require the corresponding Layout permissions. The builder also checks the selected page, Layout, Site, and preset policy; an assigned-site administrator cannot apply a preset from another site. A global administrator may work across sites when their permissions allow it.
 

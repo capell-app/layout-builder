@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Capell\LayoutBuilder\Tests\Feature;
 
+use Capell\Admin\Filament\Resources\Pages\Pages\EditPage;
 use Capell\Core\Actions\SetupPageUrlsAction;
 use Capell\Core\Enums\ContentStructure;
 use Capell\Core\Facades\CapellCore;
@@ -35,6 +36,7 @@ use Capell\WidgetLivePoll\Models\Poll;
 use Capell\WidgetLocationMap\Data\LocationMapInputData;
 use Capell\WidgetSlideshow\Data\SlideshowInputData;
 use Capell\WidgetYouTube\Data\YouTubeInputData;
+use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
 use Illuminate\Contracts\Auth\Factory;
 use Illuminate\Contracts\Config\Repository;
@@ -370,12 +372,20 @@ final class LayoutBuilderScreenshotFixturesTest extends LayoutBuilderTestCase
             ->get('/screenshot-fixtures/layout-builder-admin-editor')
             ->assertRedirect('/admin/pages/' . $key . '/edit');
 
+        // The Layout tab opens on a one-line summary; the builder mounts only after Edit widgets.
         $this->get('/admin/pages/' . $key . '/edit')
             ->assertOk()
-            ->assertSee('data-layout-builder-surface="visual-editor"', false)
-            ->assertSee('class="layout-builder-visual-toolbar"', false)
-            ->assertSee('data-layout-builder-tree-item="main"', false)
-            ->assertSee('data-layout-builder-tree-item="sidebar"', false);
+            ->assertSee('Uses layout ' . $page->layout?->name, false)
+            ->assertSee('editPageWidgets', false)
+            ->assertDontSee('data-layout-builder-surface="visual-editor"', false);
+
+        Livewire::test(EditPage::class, ['record' => $key])
+            ->callAction(TestAction::make('editPageWidgets')->schemaComponent('page-layout-actions', schema: 'form'))
+            ->assertSchemaStateSet(['layout_builder_open' => true])
+            ->assertSeeHtml('data-layout-builder-surface="visual-editor"')
+            ->assertSeeHtml('class="layout-builder-visual-toolbar"')
+            ->assertSeeHtml('data-layout-builder-tree-item="main"')
+            ->assertSeeHtml('data-layout-builder-tree-item="sidebar"');
 
         $this->assertTrue($site->default);
     }

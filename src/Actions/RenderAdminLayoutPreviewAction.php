@@ -7,6 +7,7 @@ namespace Capell\LayoutBuilder\Actions;
 use Capell\Core\Contracts\Pageable;
 use Capell\Core\Models\Translation;
 use Capell\LayoutBuilder\Data\AdminLayoutPreviewData;
+use Capell\LayoutBuilder\Data\AdminWidgetPreviewData;
 use Capell\LayoutBuilder\Models\Widget;
 use Illuminate\Contracts\View\Factory;
 use Illuminate\Database\Eloquent\Model;
@@ -19,7 +20,7 @@ use Lorisleiva\Actions\Concerns\AsObject;
 use Throwable;
 
 /**
- * @method static AdminLayoutPreviewData run(array<string, array<string, mixed>> $containers, array<string, array<int, Widget>> $containerWidgets, array<string, array<int, array<int, array<string, mixed>>>> $assets, ?Pageable $page, array<string, mixed> $pageFormState = [])
+ * @method static AdminLayoutPreviewData run(array<string, array<string, mixed>> $containers, array<string, array<int, Widget>> $containerWidgets, array<string, array<int, array<int, array<string, mixed>>>> $assets, ?Pageable $page, array<string, mixed> $pageFormState = [], bool $canEditLayout = true, list<string> $lockedContainerKeys = [])
  */
 final class RenderAdminLayoutPreviewAction
 {
@@ -31,6 +32,7 @@ final class RenderAdminLayoutPreviewAction
      * @param  array<string, array<int, Widget>>  $containerWidgets
      * @param  array<string, array<int, array<int, array<string, mixed>>>>  $assets
      * @param  array<string, mixed>  $pageFormState
+     * @param  array<int, string>  $lockedContainerKeys
      */
     public function handle(
         array $containers,
@@ -38,6 +40,8 @@ final class RenderAdminLayoutPreviewAction
         array $assets,
         ?Pageable $page,
         array $pageFormState = [],
+        bool $canEditLayout = true,
+        array $lockedContainerKeys = [],
     ): AdminLayoutPreviewData {
         $previewPage = $this->previewPage($page, $pageFormState);
         $nodeMap = [];
@@ -47,10 +51,12 @@ final class RenderAdminLayoutPreviewAction
             'containerWidgets' => $containerWidgets,
             'assets' => $assets,
             'page' => $previewPage,
+            'canEditLayout' => $canEditLayout,
+            'lockedContainerKeys' => $lockedContainerKeys,
             'nodeMap' => &$nodeMap,
             'handleForContainer' => fn (string $containerKey): string => $this->handleForContainer($containerKey, $nodeMap),
             'handleForWidget' => fn (string $containerKey, int $widgetIndex): string => $this->handleForWidget($containerKey, $widgetIndex, $nodeMap),
-            'renderWidgetPreview' => fn (Widget $widget, array $containerWidget, string $containerKey, int $widgetIndex): HtmlString => $this->renderWidgetPreview(
+            'resolveWidgetPreviewData' => fn (Widget $widget, array $containerWidget, string $containerKey, int $widgetIndex): AdminWidgetPreviewData => $this->resolveWidgetPreviewData(
                 widget: $widget,
                 containerWidget: $containerWidget,
                 containerKey: $containerKey,
@@ -58,12 +64,20 @@ final class RenderAdminLayoutPreviewAction
                 assets: $assets,
                 page: $previewPage,
             ),
+            'renderWidgetPreview' => fn (AdminWidgetPreviewData $previewData, Widget $widget, array $containerWidget, string $containerKey, int $widgetIndex): HtmlString => $this->renderWidgetPreview(
+                previewData: $previewData,
+                widget: $widget,
+                containerWidget: $containerWidget,
+                containerKey: $containerKey,
+                widgetIndex: $widgetIndex,
+            ),
         ])->render();
 
         return new AdminLayoutPreviewData(
             html: $html,
             signature: hash('sha256', json_encode([
                 'containers' => $containers,
+                'canEditLayout' => $canEditLayout,
                 'assets' => $this->assetSignature($assets),
                 'page' => $pageFormState,
             ], JSON_THROW_ON_ERROR)),
@@ -104,22 +118,33 @@ final class RenderAdminLayoutPreviewAction
      * @param  array<string, array<int, array<int, array<string, mixed>>>>  $assets
      * @param  array<string, mixed>  $containerWidget
      */
-    private function renderWidgetPreview(
+    private function resolveWidgetPreviewData(
         Widget $widget,
         array $containerWidget,
         string $containerKey,
         int $widgetIndex,
         array $assets,
         ?Pageable $page,
-    ): HtmlString {
-        $previewData = ResolveAdminWidgetPreviewDataAction::run(
+    ): AdminWidgetPreviewData {
+        return ResolveAdminWidgetPreviewDataAction::run(
             widget: $widget,
             containerWidget: $containerWidget,
             page: $page,
             assetCount: count($assets[$containerKey][$widgetIndex] ?? []),
             hasPageAssets: $this->hasPageAssets($assets[$containerKey][$widgetIndex] ?? []),
         );
+    }
 
+    /**
+     * @param  array<string, mixed>  $containerWidget
+     */
+    private function renderWidgetPreview(
+        AdminWidgetPreviewData $previewData,
+        Widget $widget,
+        array $containerWidget,
+        string $containerKey,
+        int $widgetIndex,
+    ): HtmlString {
         try {
             $view = $this->previewView($previewData->view);
 

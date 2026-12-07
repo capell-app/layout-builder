@@ -906,15 +906,16 @@ it('covers layout builder public editor helpers and action factory private branc
 it('drives layout editor action closures through a page editing workflow', function (): void {
     Gate::before(static fn (mixed $user = null): bool => true);
 
-    app()->instance(RenderAdminLayoutPreviewAction::class, new class
+    $previewFake = new class
     {
         /**
          * @param  array<array-key, mixed>  $containers
          * @param  array<array-key, mixed>  $containerWidgets
          * @param  array<array-key, mixed>  $assets
          * @param  array<array-key, mixed>  $pageFormState
+         * @param  list<string>  $lockedContainerKeys
          */
-        public function handle(array $containers, array $containerWidgets, array $assets, mixed $page, array $pageFormState = []): AdminLayoutPreviewData
+        public function handle(array $containers, array $containerWidgets, array $assets, mixed $page, array $pageFormState = [], bool $canEditLayout = true, array $lockedContainerKeys = []): AdminLayoutPreviewData
         {
             expect($containers)->toHaveKey('main')
                 ->and($pageFormState['title'] ?? null)->toBe('Preview title');
@@ -928,7 +929,18 @@ it('drives layout editor action closures through a page editing workflow', funct
                 ],
             );
         }
-    });
+    };
+
+    // The builder calls the action with named arguments and turns any error into an empty preview,
+    // so a fake missing a new parameter would fail quietly; keep its parameters in step with the action.
+    $parameterNames = static fn (ReflectionMethod $method): array => array_map(
+        static fn (ReflectionParameter $parameter): string => $parameter->getName(),
+        $method->getParameters(),
+    );
+    expect($parameterNames(new ReflectionMethod($previewFake, 'handle')))
+        ->toBe($parameterNames(new ReflectionMethod(RenderAdminLayoutPreviewAction::class, 'handle')));
+
+    app()->instance(RenderAdminLayoutPreviewAction::class, $previewFake);
 
     $site = Site::factory()->default()->create();
     $layout = Layout::factory()->create([

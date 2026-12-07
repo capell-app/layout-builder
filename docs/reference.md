@@ -78,7 +78,6 @@ Layout Builder is an **Available** Capell package in the **Capell Essentials** p
 - `LayoutTab`
 - `MarginSelect`
 - `PaddingSelect`
-- `HeroEditor`
 - `LayoutTab`
 - `PageModelSelect`
 - `ResponsiveLayoutPatternSchema`
@@ -135,7 +134,6 @@ Layout Builder is an **Available** Capell package in the **Capell Essentials** p
 - `RegisteredAssetWidgetAssetForm`
 - `ResultsWidgetConfigurator`
 - `SystemWidgetConfigurator`
-- `HeroPageSchemaExtender`
 - `LayoutBuilderResource`
 - `LayoutPresetResource`
 - `ListLayoutPresets`

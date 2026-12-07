@@ -71,3 +71,21 @@ it('preserves existing component metadata while backfilling missing safe default
         ->and($widgetMeta['container'] ?? null)->toBe('full')
         ->and($widgetMeta['padding'] ?? null)->toBe(['sm']);
 });
+
+it('seeds widget titles a visitor can read, with no unreplaced placeholder', function (string $locale): void {
+    app()->setLocale($locale);
+    $language = Language::factory()->create(['code' => $locale]);
+    Widget::query()->delete();
+
+    InstallLayoutBuilderWidgetCatalogAction::run(collect([$language]), extraWidgets: true);
+
+    // Seeded titles are printed as stored, so a `:name` token would reach the page as written.
+    $titles = Widget::query()->get()
+        ->flatMap(fn (Widget $widget): array => $widget->translations()->pluck('title')->all())
+        ->filter(fn (mixed $title): bool => is_string($title) && preg_match('/:[a-z_]+/i', $title) === 1)
+        ->values()
+        ->all();
+
+    expect(Widget::query()->count())->toBeGreaterThan(0)
+        ->and($titles)->toBe([]);
+})->with(['en', 'de']);
