@@ -1,0 +1,13 @@
+{
+    "whyItMatters": {
+        "developers": {
+            "text": "Registries and typed Actions provide stable extension points for widget definitions, layout widgets, presets, and public render data.",
+            "evidence": [
+                "src/Support/LayoutWidgets/LayoutWidgetRegistry.php",
+                "src/Support/WidgetExtensions/WidgetExtensionRegistry.php",
+                "src/Actions/BuildPublicLayoutGraphAction.php",
+                "tests/Integration/PublicLayoutGraphActionTest.php"
+            ]
+        }
+    }
+}
