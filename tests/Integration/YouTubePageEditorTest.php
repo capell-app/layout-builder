@@ -7,9 +7,9 @@ use Capell\Admin\Support\Widgets\WidgetDiscovery;
 use Capell\Core\Enums\ContentStructure;
 use Capell\Core\Facades\CapellCore;
 use Capell\Core\Models\Page;
+use Capell\ExtraWidgets\Tests\Support\ExtraWidgetProviders;
 use Capell\Tests\Support\Concerns\CreatesAdminUser;
 use Capell\WidgetYouTube\Filament\YouTubeWidget;
-use Capell\WidgetYouTube\Providers\WidgetYouTubeServiceProvider;
 use Filament\Forms\Components\Field;
 use Filament\Forms\Components\FileUpload;
 use Filament\Schemas\Schema;
@@ -43,8 +43,8 @@ function youtubeEditorFieldPath(Testable $editor, string $field): string
 }
 
 beforeEach(function (): void {
-    CapellCore::forcePackageInstalled('capell-app/widget-youtube');
-    $this->app->register(WidgetYouTubeServiceProvider::class);
+    CapellCore::forcePackageInstalled('capell-app/extra-widgets');
+    ExtraWidgetProviders::register($this->app);
     resolve(WidgetDiscovery::class)->registerAuthoritative(YouTubeWidget::class);
     config()->set('filament.default_filesystem_disk', 'public');
     Storage::fake('public');
@@ -78,7 +78,7 @@ it('rejects unsupported values with the package message and preserves the saved 
     $editor = Livewire::test(EditPage::class, ['record' => $this->page->getRouteKey()]);
     $path = youtubeEditorFieldPath($editor, 'videoId');
     $editor->set($path, $value)->call('save')
-        ->assertHasErrors([$path => __('capell-widget-youtube::widget.invalid_url')]);
+        ->assertHasErrors([$path => __('capell-extra-widgets::youtube.invalid_url')]);
 
     expect($this->page->translations()->sole()->content[0]['data']['videoId'])->toBe('aqz-KE-bpKQ');
 })->with(['https://vimeo.com/123456789', 'https://youtube.com/watch?v=broken', 'broken', 'aqz-KE-bpKQ-extra', 'javascript:alert(1)']);

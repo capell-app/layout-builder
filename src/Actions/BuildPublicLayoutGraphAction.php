@@ -15,6 +15,7 @@ use Capell\LayoutBuilder\Data\PublicLayoutGraphData;
 use Capell\LayoutBuilder\Data\PublicLayoutWidgetData;
 use Capell\LayoutBuilder\Models\Widget;
 use Capell\LayoutBuilder\Support\CapellLayoutManager;
+use Capell\LayoutBuilder\Support\LayoutContainerVisibility;
 use Capell\LayoutBuilder\Support\LayoutWidgetData;
 use Capell\LayoutBuilder\Support\Loader\LayoutLoader;
 use Illuminate\Support\Str;
@@ -34,8 +35,9 @@ class BuildPublicLayoutGraphAction
      */
     public function handle(Layout $layout, Page $page, Language $language, array $containers = [], bool $includeHtml = false): PublicLayoutGraphData
     {
-        $layoutContainers = $layout->getAttribute('containers');
-        $layoutContainers = is_array($layoutContainers) ? $layoutContainers : [];
+        // A hidden container is not part of the public graph at all, so neither
+        // a full graph nor a single-container fragment request can reach it.
+        $layoutContainers = LayoutContainerVisibility::visible($layout->getAttribute('containers'));
 
         $page->setRelation('layout', $layout);
         $this->hydrateSiteRelation($layout, $page);

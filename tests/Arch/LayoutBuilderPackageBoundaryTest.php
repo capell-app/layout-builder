@@ -64,9 +64,9 @@ it('keeps optional package integrations behind explicit gates', function (): voi
         'src/Support/Creator/TypeCreator.php',
         'src/Bridges/FrontendAuthoring/',
         'src/Bridges/HtmlCache/',
+        'src/ContentSections/Bridges/',
     ];
     $optionalImports = [
-        'use Capell\\ContentSections\\',
         'use Capell\\FrontendAuthoring\\',
         'use Capell\\HtmlCache\\',
         'use Capell\\PublishingStudio\\',
@@ -78,7 +78,6 @@ it('keeps optional package integrations behind explicit gates', function (): voi
         'WorkspaceContext::class',
         'WorkspaceRegistry::class',
         'ClearCachedUrlsForModelAction::class',
-        'Section::class',
         'EditableRegionEditorSurface::class',
         'EditorSurfaceRegistry::class',
     ];

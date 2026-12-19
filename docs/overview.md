@@ -6,7 +6,7 @@ An editor opens a page and drags a call to action into the spot where it should 
 
 Inside a page there is a content editor, where you change text and images in place, and a layout view, where you add, move and remove widgets. Your permissions decide which you get, and a role that edits layouts may need access to Widgets as well. Widget changes, including adding and removing, can be undone before you Save Layout. Edits to a widget's own content save at once. Several pages can share one layout, and a shared layout links to the pages that use it, so you can see what an edit will touch.
 
-To swap a widget across many layouts, choose Move or replace widgets on the Layouts list. Runs that reach 50 layouts or 250 pages wait for background jobs, which your developer or host keeps running, and smaller runs apply at once. You see a preview first, and nothing changes until you approve it.
+To swap a widget across many layouts, choose Move or replace widgets on the Layouts list. Runs that reach 50 layouts or 250 pages wait for background jobs, so those need a queue worker, and smaller runs apply at once. You see a preview first, and nothing changes until you approve it.
 
 ## What it does
 
@@ -14,7 +14,7 @@ Layout Builder assembles public pages from reusable Widgets arranged in named La
 
 ## When to choose Layout Builder
 
-Use Layout Builder when the changing thing is page composition: which widgets appear in named areas and how those areas are arranged. Use [Content Sections](../../content-sections/README.md) when editors need to maintain a reusable, published section selected by several pages. Use [Structured Content Library](../../structured-content-library/README.md) for typed records such as testimonials, team members, services, and FAQs that pages can reuse. Those packages can be composed through Layout Builder. For a site with only a few fixed templates and no need for widget composition, the application's existing Laravel templates may be sufficient.
+Use Layout Builder when the changing thing is page composition: which widgets appear in named areas and how those areas are arranged. Use a reusable section, which Layout Builder includes, when editors need to maintain one published section selected by several pages. Use [Structured Content Library](../../structured-content-library/README.md) for typed records such as testimonials, team members, services, and FAQs that pages can reuse. Those packages can be composed through Layout Builder. For a site with only a few fixed templates and no need for widget composition, the application's existing Laravel templates may be sufficient.
 
 ## Installation and setup
 

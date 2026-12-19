@@ -226,7 +226,6 @@ return [
     'language_setup' => 'Auto setup default site languages?',
     'languages' => 'Languages',
     'layout' => 'Layout',
-    'layout_editable' => 'Is the layout editable?',
     'layout_file' => 'Layout File',
     'layout_settings' => 'Layout Settings',
     'layout_widget_configurator' => 'Layout Widget Configurator',

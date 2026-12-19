@@ -59,6 +59,7 @@ use Capell\LayoutBuilder\Tests\Fixtures\LayoutBuilderResidualFailingPreviewRende
 use Capell\LayoutBuilder\Tests\Fixtures\LayoutBuilderResidualFrontendContextForLoadedLayout;
 use Capell\LayoutBuilder\Tests\Fixtures\LayoutBuilderResidualModalTableSelect;
 use Capell\LayoutBuilder\Tests\Fixtures\LayoutBuilderResidualSuccessfulPreviewRenderer;
+use Capell\Tests\Support\Concerns\CreatesAdminUser;
 use Capell\Tests\Support\Filament\AdminSurfaceAssertions;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Repeater;
@@ -71,6 +72,8 @@ use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
+
+uses(CreatesAdminUser::class);
 
 /**
  * @param  array<string, mixed>  $data
@@ -648,6 +651,9 @@ it('adds validated page assets through the editor selection workflow', function 
 });
 
 it('synchronizes global widget assets by updating kept records and deleting removed records', function (): void {
+    // Deleting an asset every site shares needs an actor allowed to change the shared widget.
+    test()->actingAsAdmin();
+
     $widget = Widget::factory()->create([
         'key' => 'global-assets-widget',
         'admin' => ['asset_types' => ['page']],

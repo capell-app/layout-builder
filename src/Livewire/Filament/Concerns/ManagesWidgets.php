@@ -61,6 +61,10 @@ trait ManagesWidgets
     {
         $this->assertCanUpdateLayout();
 
+        if ($this->refuseReorderOfHeldPage()) {
+            return;
+        }
+
         $this->ensureLoaded();
 
         [$originalContainer, $originalIndex] = explode('.', $containerWidgetIndex);

@@ -2,4 +2,4 @@ An editor opens a page and drags a call to action into the spot where it should 
 
 Inside a page there is a content editor, where you change text and images in place, and a layout view, where you add, move and remove widgets. Your permissions decide which you get, and a role that edits layouts may need access to Widgets as well. Widget changes, including adding and removing, can be undone before you Save Layout. Edits to a widget's own content save at once. Several pages can share one layout, and a shared layout links to the pages that use it, so you can see what an edit will touch.
 
-To swap a widget across many layouts, choose Move or replace widgets on the Layouts list. Runs that reach 50 layouts or 250 pages wait for background jobs, which your developer or host keeps running, and smaller runs apply at once. You see a preview first, and nothing changes until you approve it.
+To swap a widget across many layouts, choose Move or replace widgets on the Layouts list. Runs that reach 50 layouts or 250 pages wait for background jobs, so those need a queue worker, and smaller runs apply at once. You see a preview first, and nothing changes until you approve it.

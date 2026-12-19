@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Capell\LayoutBuilder\Actions;
 
+use Capell\ContentSections\Actions\InstallContentSectionsPackageAction;
 use Capell\Core\Actions\Install\PublishPackageMigrationsAction;
 use Capell\Core\Actions\Install\RunMigrationsAction;
 use Capell\Core\Contracts\PackageLifecycleAction;
@@ -25,6 +26,7 @@ final class InstallLayoutBuilderPackageAction implements PackageLifecycleAction
 
         PublishPackageMigrationsAction::run(new Collection([$package->name => $package]), $reporter, true, false);
         RunMigrationsAction::run($reporter);
+        InstallContentSectionsPackageAction::run($package, $arguments, $reporter);
         PublishLayoutBuilderAdminAssetsAction::run();
 
         $reporter->report('Capell Layout Builder installed successfully.');

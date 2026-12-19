@@ -24,7 +24,8 @@
                 ))
                 ->filter();
 
-            if ($layoutWidgets->isEmpty()) {
+            // The visual editor canvas keeps empty sections, so a widget can be dropped into them.
+            if ($layoutWidgets->isEmpty() && ! resolve(\Capell\LayoutBuilder\Support\Canvas\LayoutCanvasRenderScope::class)->isActive()) {
                 continue;
             }
 

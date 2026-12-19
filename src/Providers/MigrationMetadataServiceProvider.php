@@ -17,6 +17,7 @@ final class MigrationMetadataServiceProvider extends ServiceProvider
         $this->callAfterResolving(MigrationRootRegistry::class, static function (MigrationRootRegistry $registry): void {
             $registry->register('capell-app/layout-builder', __DIR__ . '/../../database/migrations', [
                 '2026_05_10_190841_02_create_widgets_table' => 'widgets',
+                '2026_05_10_190844_01_create_sections_table' => 'sections',
                 '2026_05_10_190841_03_create_widget_assets_table' => 'widget_assets',
                 '2026_05_10_190841_04_create_widget_widgets_table' => 'widget_widgets',
                 '2026_05_10_190841_06_create_layout_presets_table' => 'layout_presets',

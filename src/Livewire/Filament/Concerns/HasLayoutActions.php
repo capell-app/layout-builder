@@ -15,6 +15,11 @@ trait HasLayoutActions
         return $this->layoutBuilderActionFactory()->saveLayoutAction();
     }
 
+    public function takeOverContentLockAction(): Action
+    {
+        return $this->layoutBuilderActionFactory()->takeOverContentLockAction();
+    }
+
     public function duplicateLayoutAction(): Action
     {
         return $this->layoutBuilderActionFactory()->duplicateLayoutAction();

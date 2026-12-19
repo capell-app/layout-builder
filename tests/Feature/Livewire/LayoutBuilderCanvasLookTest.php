@@ -63,8 +63,7 @@ it('renders each widget as a compact row with edit, clone and delete actions', f
         ->and($document->count('//*[' . canvasLookClass('clb-preview-region-heading') . ']'))->toBe(2)
         ->and($document->count('//*[' . canvasLookClass('clb-preview-region-label') . ' or ' . canvasLookClass('clb-preview-container-label') . ']'))->toBe(0)
         ->and($component->html())
-        ->not->toContain('clb-preview-node-affordance')
-        ->not->toContain('clb-preview-insert');
+        ->not->toContain('clb-preview-node-affordance');
 });
 
 it('shows a filament style empty state with an add widget button in an empty container', function (): void {
@@ -96,23 +95,9 @@ it('renders one toolbar row with a preview toggle, history, a labelled structure
         ->and($document->count($actions . '/button[@data-layout-builder-action="toggle-canvas-preview"][normalize-space()="' . __('capell-layout-builder::button.preview') . '"]'))->toBe(1)
         ->and($document->count($actions . '/button[@data-layout-builder-action="toggle-canvas-preview"]/following-sibling::*[1][@data-layout-builder-surface="history-actions"]'))->toBe(1)
         ->and($document->count($actions . '/button[' . canvasLookClass('layout-builder-panel-toggle') . '][@x-ref="treeToggle"][@title="Layout structure"][normalize-space()="' . __('capell-layout-builder::button.structure') . '"]'))->toBe(1)
-        ->and($document->count($actions . '/*[' . canvasLookClass('layout-builder-editor-status-unsaved') . '][normalize-space()="' . __('capell-layout-builder::message.layout_unsaved_badge') . '"]/following-sibling::*[1][' . canvasLookClass('layout-builder-command-save') . ']'))->toBe(1)
+        ->and($document->count($actions . '/*[' . canvasLookClass('layout-builder-editor-status-unsaved') . '][normalize-space()="' . __('capell-layout-builder::message.layout_unsaved_badge') . '"]/following-sibling::*[' . canvasLookClass('layout-builder-command-save') . ']'))->toBe(1)
         ->and($document->count('//*[' . canvasLookClass('layout-builder-preview-context') . ']'))->toBe(0)
-        ->and($document->count('//nav[' . canvasLookClass('fi-tabs') . '][@data-layout-builder-surface="editor-mode"]/*[' . canvasLookClass('fi-tabs-item') . ']'))->toBe(2)
-        ->and($document->count('//nav[@data-layout-builder-surface="editor-mode"]/*[' . canvasLookClass('fi-active') . '][@*[name()="wire:click"]="showAdvancedLayout"]'))->toBe(1)
-        ->and($document->count('//nav[@data-layout-builder-surface="editor-mode"]/*[@*[name()="wire:click"]="showContentEditor"][not(' . canvasLookClass('fi-active') . ')]'))->toBe(1);
-});
-
-it('shows the content and layout builder switch as tabs in the content editor', function (): void {
-    config()->set('capell-layout-builder.editor_mode.default', 'content_first');
-
-    $component = Livewire::test(LayoutBuilder::class, ['layout' => canvasLookLayout()])
-        ->call('showContentEditor')
-        ->assertSet('editorMode', 'content_first');
-    $document = new RenderedHtml($component->html());
-
-    expect($document->count('//nav[@data-layout-builder-surface="editor-mode"]/*[' . canvasLookClass('fi-active') . '][@*[name()="wire:click"]="showContentEditor"]'))->toBe(1)
-        ->and($document->count('//*[@data-layout-builder-surface="content-editor"]//*[@*[name()="wire:click"]="showAdvancedLayout"]'))->toBe(0);
+        ->and($document->count('//*[@data-layout-builder-surface="editor-mode"]'))->toBe(0);
 });
 
 it('summarises a shared layout in one line with view pages and clone links', function (): void {
@@ -212,6 +197,7 @@ it('routes canvas row actions to the existing editor actions and remembers the p
         async $call(action, ...args) { calls.push([action, ...args]); },
         async mountAction(name, args) { mounted.push({name, args}); },
     };
+    window.Alpine = {evaluate: () => editor.$wire};
     editor.previewContainerActions = {container: {type: 'container', containerKey: 'sidebar', position: 3, widgetCount: 0, canEditLayout: true}};
     editor.previewWidgetActions = {widget: {type: 'widget', containerKey: 'main', widgetIndex: 2, label: 'Hero banner', canEditLayout: true}};
     const control = (action, node) => {
@@ -240,11 +226,9 @@ it('routes canvas row actions to the existing editor actions and remembers the p
             ['name' => 'addWidget', 'args' => ['containerKey' => 'sidebar']],
             ['name' => 'editWidget', 'args' => ['containerKey' => 'main', 'widgetIndex' => 2]],
             ['name' => 'duplicateWidget', 'args' => ['containerKey' => 'main', 'widgetIndex' => 2]],
+            ['name' => 'removeWidget', 'args' => ['containerKey' => 'main', 'widgetIndex' => 2]],
         ],
-        'calls' => [
-            ['removeWidget', 'main', 2],
-            ['refreshVisualPreview'],
-        ],
+        'calls' => [],
         'selectedAfterEdit' => 'widget',
     ]);
 });

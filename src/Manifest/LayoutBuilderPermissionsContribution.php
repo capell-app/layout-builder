@@ -59,6 +59,7 @@ final class LayoutBuilderPermissionsContribution implements DeclaresPermissions,
         $subjects = [
             LayoutBuilderPermissionRegistrar::SUBJECT => LayoutBuilderPermissionRegistrar::LAYOUT_ABILITIES,
             LayoutBuilderPermissionRegistrar::WIDGET_SUBJECT => LayoutBuilderPermissionRegistrar::WIDGET_ABILITIES,
+            LayoutBuilderPermissionRegistrar::SECTION_SUBJECT => LayoutBuilderPermissionRegistrar::SECTION_ABILITIES,
         ];
         $permissions = [];
         // The manifest's default roles go with each key, so Core gives them to a default role

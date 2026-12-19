@@ -13,6 +13,7 @@ use Capell\Core\Facades\CapellCore;
 use Capell\Core\Models\Blueprint;
 use Capell\Core\Models\Layout;
 use Capell\Core\Models\Site;
+use Capell\Core\Models\Translation;
 use Capell\LayoutBuilder\Bridges\HtmlCache\LayoutBuilderHtmlCacheBridge;
 use Capell\LayoutBuilder\Enums\ConfiguratorTypeEnum;
 use Capell\LayoutBuilder\Exceptions\MissingWidgetAssetException;
@@ -34,12 +35,14 @@ use Filament\Schemas\Schema;
 use Filament\Support\Enums\IconSize;
 use Filament\Support\Enums\Size;
 use Filament\Support\Enums\Width;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Foundation\Auth\User as AuthenticatedUser;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\HtmlString;
 use RuntimeException;
@@ -69,8 +72,7 @@ final class LayoutBuilderActionFactory
             ->color('primary')
             ->size(Size::Small)
             ->button()
-            // In the admin page editor the page's own Save also saves the layout, so one Save covers both.
-            ->visible(fn (): bool => ! $this->livewire->savedByPageForm)
+            ->disabled(fn (): bool => $this->livewire->pageIsHeldBySomeoneElse)
             ->action(function (Action $action, LayoutBuilder $livewire): void {
                 if (! $livewire->saveLayout(withNotifications: true)) {
                     $action->failure();
@@ -79,6 +81,21 @@ final class LayoutBuilderActionFactory
                 }
 
                 $action->success();
+            });
+    }
+
+    public function takeOverContentLockAction(): Action
+    {
+        return Action::make('take-over-content-lock')
+            ->label(__('capell-admin::button.take_over_content_lock'))
+            ->icon('heroicon-o-lock-open')
+            ->color('warning')
+            ->requiresConfirmation()
+            ->modalHeading(__('capell-admin::button.take_over_content_lock'))
+            ->modalDescription(__('capell-admin::message.content_lock_takeover_confirmation'))
+            ->visible(fn (): bool => $this->livewire->pageIsHeldBySomeoneElse)
+            ->action(function (LayoutBuilder $livewire): void {
+                $livewire->takeOverPageLock();
             });
     }
 
@@ -111,7 +128,8 @@ final class LayoutBuilderActionFactory
             ->modalWidth(Width::ScreenSmall)
             ->requiresConfirmation()
             ->modalDescription(__('capell-layout-builder::message.clone_layout_for_page_confirmation'))
-            ->visible(fn (): bool => $this->livewire->layoutIsSharedWithOtherPages() && $this->livewire->canEditLayout())
+            // The page form switches the page to the copy; the full-screen editor has no page form to do that.
+            ->visible(fn (): bool => ! $this->livewire->fullScreen && $this->livewire->layoutIsSharedWithOtherPages() && $this->livewire->canEditLayout())
             ->action(function (Action $action, LayoutBuilder $livewire): void {
                 $this->duplicateLayout();
 
@@ -533,6 +551,8 @@ final class LayoutBuilderActionFactory
                         }),
                 ),
             )
+            // Filament saves the form's relationships while reading its state, before the action runs.
+            ->beforeFormValidated(fn (Widget $record) => $this->livewire->assertCanChangeSharedWidget($record))
             ->action(function (Action $action, Widget $record, Schema $schema, array $data): void {
                 $this->saveWidgetForm(configurator: $schema, record: $record, data: $data);
 
@@ -850,6 +870,8 @@ final class LayoutBuilderActionFactory
             ])
             ->record(fn (array $arguments): WidgetAsset => $this->resolveEditableWidgetAsset($arguments))
             ->disabled(fn (WidgetAsset $record): bool => ! $record->exists)
+            // Filament saves the content record while reading the form's state, before the action runs.
+            ->beforeFormValidated(fn (WidgetAsset $record, array $arguments) => $this->assertCanChangeWidgetAssetContent($record, $arguments))
             ->action(
                 fn (WidgetAsset $record, array $data, LayoutBuilder $livewire, array $arguments, Action $action, Schema $schema) => $this->applyWidgetAssetUpdate(
                     record: $record,
@@ -1040,6 +1062,44 @@ final class LayoutBuilderActionFactory
 
                 $action->success();
             });
+    }
+
+    public function saveWidgetHeading(Widget $record, string $heading): bool
+    {
+        $this->livewire->assertCanUpdateLayout();
+        $this->livewire->assertCanChangeSharedWidget($record);
+
+        $translation = $record->translation;
+
+        if (! $translation instanceof Translation) {
+            return false;
+        }
+
+        $translation->update(['title' => $heading]);
+
+        $this->clearCachedPagesForWidget($record);
+        $this->notifyFrontendAuthoringSaved();
+
+        return true;
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $data
+     */
+    public function saveWidgetForm(Schema $configurator, Widget $record, array $data): void
+    {
+        $this->livewire->assertCanUpdateLayout();
+
+        $this->livewire->ensureLoaded();
+
+        $this->livewire->assertCanChangeSharedWidget($record);
+
+        $configurator->saveRelationships();
+
+        $record->update($data);
+
+        $this->clearCachedPagesForWidget($record);
+        $this->notifyFrontendAuthoringSaved();
     }
 
     private function labelText(Htmlable|string|null $label): string
@@ -1403,6 +1463,32 @@ final class LayoutBuilderActionFactory
 
     /**
      * @param  array<array-key, mixed>  $arguments
+     */
+    private function assertCanChangeWidgetAssetContent(WidgetAsset $record, array $arguments): void
+    {
+        $containerKey = $arguments['containerKey'] ?? null;
+        $widgetIndex = $arguments['widgetIndex'] ?? null;
+
+        throw_unless(is_string($containerKey) && is_numeric($widgetIndex), AuthorizationException::class);
+
+        $widget = $this->livewire->getContainerWidget($containerKey, (int) $widgetIndex);
+
+        // A page's copy of a shared asset points at the same content record as the shared row.
+        $sharedOwnerIds = WidgetAsset::query()
+            ->whereNull(['pageable_type', 'pageable_id'])
+            ->where('asset_type', $record->asset_type)
+            ->where('asset_id', $record->asset_id)
+            ->pluck('widget_id')
+            ->when($record->pageable_id === null, fn (Collection $ids): Collection => $ids->push($widget->getKey()))
+            ->all();
+
+        foreach (Widget::query()->whereKey($sharedOwnerIds)->get() as $sharedOwner) {
+            $this->livewire->assertCanChangeSharedWidget($sharedOwner);
+        }
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $arguments
      * @param  array<array-key, mixed>  $data
      */
     private function applyWidgetAssetUpdate(WidgetAsset $record, array $data, LayoutBuilder $livewire, array $arguments, Action $action, Schema $configurator): void
@@ -1424,6 +1510,7 @@ final class LayoutBuilderActionFactory
         }
 
         $widget = $this->livewire->getContainerWidget($arguments['containerKey'], $arguments['widgetIndex']);
+
         $canUpdatePersistedRecord = $record->workspace_id === $this->livewire->getCurrentWidgetAssetWorkspaceId($widget);
         $assetDrafted = $this->saveDraftableAssetFromWidgetAsset($record, $data, $canUpdatePersistedRecord);
 
@@ -1806,23 +1893,6 @@ final class LayoutBuilderActionFactory
                     },
                 ),
         ];
-    }
-
-    /**
-     * @param  array<array-key, mixed>  $data
-     */
-    private function saveWidgetForm(Schema $configurator, Widget $record, array $data): void
-    {
-        $this->livewire->assertCanUpdateLayout();
-
-        $this->livewire->ensureLoaded();
-
-        $configurator->saveRelationships();
-
-        $record->update($data);
-
-        $this->clearCachedPagesForWidget($record);
-        $this->notifyFrontendAuthoringSaved();
     }
 
     private function clearCachedPagesForWidget(Widget $record): void

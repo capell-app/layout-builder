@@ -15,7 +15,7 @@ class AfterRecordSaved implements EventSubscriber
             return;
         }
 
-        if (is_a($context, 'Capell\\Admin\\Filament\\Resources\\Pages\\Pages\\EditPage') || is_a($context, 'Capell\\Admin\\Filament\\Resources\\Layouts\\Pages\\EditLayout')) {
+        if (is_a($context, 'Capell\\Admin\\Filament\\Resources\\Layouts\\Pages\\EditLayout')) {
             $context->dispatch('save-layout', withNotifications: true)->to(LivewireComponentsEnum::LayoutBuilder->value);
         }
     }

@@ -1,6 +1,7 @@
 @php
     use Capell\LayoutBuilder\Enums\LayoutBreakpoint;
     use Capell\LayoutBuilder\Models\Widget;
+    use Capell\LayoutBuilder\Support\LayoutContainerVisibility;
     use Capell\LayoutBuilder\Support\WidgetExtensions\WidgetExtensionRegistry;
     use Illuminate\Support\Str;
 
@@ -18,6 +19,7 @@
         ->implode('; ');
     $widgets = is_array($container['widgets'] ?? null) ? $container['widgets'] : [];
     $widgetCount = count($widgets);
+    $isHidden = LayoutContainerVisibility::isHidden($container);
     // A container linked to a preset changes only after it is detached, so it offers no edits.
     $canEditLayout = (bool) ($canEditLayout ?? true) && ! in_array($containerKey, $lockedContainerKeys ?? [], true);
     $addWidgetLabel = __('capell-layout-builder::button.canvas_add_widget');
@@ -34,13 +36,26 @@
 @endphp
 
 <section
-    class="clb-preview-container"
+    @class(['clb-preview-container', 'is-hidden' => $isHidden])
     style="--clb-preview-colspan: {{ $colspan }}; {{ $responsiveStyles }}"
     data-clb-preview-container-position="{{ $entry['position'] }}"
     data-clb-preview-node="{{ $containerHandle }}"
     data-clb-preview-node-type="container"
     aria-label="{{ __('capell-layout-builder::button.select_container', ['container' => $containerTitle]) }}"
 >
+    @foreach (array_filter(['before' => ($insertable ?? false) ? $entry['position'] : null, 'after' => ($insertableAfter ?? false) ? $entry['position'] + 1 : null], is_int(...)) as $insertEdge => $insertPosition)
+        <button
+            type="button"
+            class="clb-preview-control clb-preview-insert clb-preview-insert-{{ $insertEdge }}"
+            data-clb-preview-action="insert-container"
+            data-clb-preview-position="{{ $insertPosition }}"
+            title="{{ __('capell-layout-builder::button.add_container') }}"
+            aria-label="{{ __('capell-layout-builder::button.' . ($insertEdge === 'before' ? 'canvas_add_section_before' : 'canvas_add_section_after'), ['container' => $containerTitle]) }}"
+        >
+            @svg('heroicon-m-plus', 'clb-preview-control-icon')
+        </button>
+    @endforeach
+
     <header class="clb-preview-container-header">
         <svg
             class="clb-preview-container-grip"
@@ -82,6 +97,16 @@
 
         <h3 class="clb-preview-container-title">{{ $containerTitle }}</h3>
 
+        @if ($isHidden)
+            <span
+                class="clb-preview-hidden-badge"
+                data-clb-preview-hidden-marker
+                title="{{ __('capell-layout-builder::message.container_hidden_from_visitors') }}"
+            >
+                {{ __('capell-layout-builder::generic.hidden') }}
+            </span>
+        @endif
+
         <span class="clb-preview-container-meta">
             {{ trans_choice('capell-layout-builder::message.layout_tree_widget_count', $widgetCount, ['count' => $widgetCount]) }}
         </span>
@@ -97,6 +122,35 @@
                 @svg('heroicon-m-plus', 'clb-preview-control-icon')
                 <span>{{ $addWidgetLabel }}</span>
             </button>
+        @endif
+
+        @if ($canEditLayout)
+            <div
+                class="clb-preview-section-bar"
+                role="group"
+                aria-label="{{ __('capell-layout-builder::button.container_actions', ['container' => $containerTitle]) }}"
+            >
+                @foreach ([
+                    'move-up' => ['heroicon-o-arrow-up', __('capell-layout-builder::button.move_up')],
+                    'move-down' => ['heroicon-o-arrow-down', __('capell-layout-builder::button.move_down')],
+                    'duplicate-container' => ['heroicon-o-square-2-stack', __('capell-layout-builder::button.duplicate_container')],
+                    'toggle-hidden' => [$isHidden ? 'heroicon-o-eye' : 'heroicon-o-eye-slash', $isHidden ? __('capell-layout-builder::button.show_container') : __('capell-layout-builder::button.hide_container')],
+                    'delete-container' => ['heroicon-o-trash', __('capell-layout-builder::button.remove_container')],
+                ] as $barAction => [$barIcon, $barLabel])
+                    <button
+                        type="button"
+                        @class([
+                            'clb-preview-control clb-preview-icon-button',
+                            'clb-preview-icon-button-danger' => $barAction === 'delete-container',
+                        ])
+                        data-clb-preview-action="{{ $barAction }}"
+                        title="{{ $barLabel }}"
+                        aria-label="{{ $barLabel }}"
+                    >
+                        @svg($barIcon, 'clb-preview-control-icon')
+                    </button>
+                @endforeach
+            </div>
         @endif
     </header>
 
@@ -125,6 +179,12 @@
                         : collect([$previewData->excerpt, $previewData->title !== $previewData->label ? $previewData->title : null, $previewData->typeLabel])
                             ->map(fn (?string $text): string => trim(strip_tags((string) $text)))
                             ->first(fn (string $text): bool => $text !== '');
+                    $storedHeading = $canEditLayout && $widget instanceof Widget && $previewData !== null && ! $previewData->usesPageContent
+                        ? $widget->translation?->title
+                        : null;
+                    $typeableHeading = is_string($storedHeading) && trim($storedHeading) !== '' && $storedHeading === strip_tags($storedHeading)
+                        ? $storedHeading
+                        : null;
                 @endphp
 
                 <article
@@ -145,7 +205,15 @@
                                 class="clb-preview-row-name"
                                 >{{ $widgetName }}</strong
                             >
-                            @if (filled($widgetSummary))
+                            @if ($typeableHeading !== null)
+                                <span
+                                    class="clb-preview-row-heading"
+                                    data-clb-preview-heading="{{ $widget->getKey() }}"
+                                    title="{{ __('capell-layout-builder::message.canvas_heading_hint') }}"
+                                    >{{ $typeableHeading }}</span
+                                >
+                            @endif
+                            @if (filled($widgetSummary) && $widgetSummary !== $typeableHeading)
                                 <small class="clb-preview-row-summary">
                                     {{ Str::limit($widgetSummary, 140) }}
                                 </small>
@@ -244,6 +312,18 @@
                                     </button>
 
                                     @if ($canEditLayout)
+                                        @foreach (['move-up' => ['heroicon-o-arrow-up', __('capell-layout-builder::button.move_up')], 'move-down' => ['heroicon-o-arrow-down', __('capell-layout-builder::button.move_down')]] as $moveAction => [$moveIcon, $moveLabel])
+                                            <button
+                                                type="button"
+                                                role="menuitem"
+                                                class="clb-preview-control clb-preview-menu-item"
+                                                data-clb-preview-action="{{ $moveAction }}"
+                                            >
+                                                @svg($moveIcon, 'clb-preview-control-icon')
+                                                <span>{{ $moveLabel }}</span>
+                                            </button>
+                                        @endforeach
+
                                         <button
                                             type="button"
                                             role="menuitem"

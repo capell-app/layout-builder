@@ -12,36 +12,50 @@
     "license": "MIT",
     "require": {
         "php": "^8.4",
-        "capell-app/admin": "^1.0.92",
-        "capell-app/block-library": "^1.0",
-        "capell-app/core": "^1.0.92",
+        "capell-app/admin": "^1.0.96",
+        "capell-app/core": "^1.0.95",
         "capell-app/frontend": "^1.0.79"
     },
     "suggest": {
         "capell-app/ai-orchestrator": "Adds AI-assisted layout planning through AI Orchestrator.",
-        "capell-app/content-sections": "Allows reusable content sections in layouts.",
         "capell-app/filament-peek": "Keeps unsaved layout changes visible in Filament Peek previews.",
         "capell-app/frontend-authoring": "Adds authenticated in-page layout authoring.",
         "capell-app/html-cache": "Clears cached pages that show a widget when the widget changes.",
         "capell-app/navigation": "Adds navigation widgets and demo navigation menus.",
         "capell-app/publishing-studio": "Connects layout snapshots to publishing workflows.",
         "capell-app/structured-content-library": "Allows structured content records in layouts.",
-        "capell-app/theme-foundation": "Provides shared Blade rendering for installed layouts."
+        "capell-app/theme-foundation": "Provides shared Blade rendering for installed layouts.",
+        "capell-app/public-actions": "Enables CMS action buttons that submit reusable public actions."
     },
     "autoload": {
         "psr-4": {
+            "Capell\\BlockLibrary\\": "src/BlockLibrary/",
+            "Capell\\ContentSections\\": "src/ContentSections/",
+            "Capell\\ContentSections\\Database\\Factories\\": "database/factories/ContentSections/",
+            "Capell\\Hero\\": "src/Hero/",
             "Capell\\LayoutBuilder\\": "src/"
         }
     },
     "autoload-dev": {
         "psr-4": {
-            "Capell\\LayoutBuilder\\Tests\\": "tests/"
+            "Capell\\BlockLibrary\\Tests\\Fixtures\\": "tests/Fixtures/BlockLibrary/",
+            "Capell\\LayoutBuilder\\Tests\\": "tests/",
+            "Capell\\ContentSections\\Tests\\Fixtures\\": "tests/Fixtures/ContentSections/",
+            "Capell\\ContentSections\\Tests\\Support\\": "tests/Support/ContentSections/"
         }
+    },
+    "replace": {
+        "capell-app/block-library": "self.version",
+        "capell-app/hero": "self.version",
+        "capell-app/content-sections": "self.version"
     },
     "extra": {
         "laravel": {
             "providers": [
-                "Capell\\LayoutBuilder\\LayoutBuilderServiceProvider"
+                "Capell\\LayoutBuilder\\LayoutBuilderServiceProvider",
+                "Capell\\Hero\\Providers\\HeroServiceProvider",
+                "Capell\\ContentSections\\Providers\\ContentSectionsServiceProvider",
+                "Capell\\BlockLibrary\\Providers\\BlockLibraryServiceProvider"
             ]
         },
         "branch-alias": {

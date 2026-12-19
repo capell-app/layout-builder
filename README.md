@@ -6,11 +6,11 @@ An editor opens a page and drags a call to action into the spot where it should 
 
 Inside a page there is a content editor, where you change text and images in place, and a layout view, where you add, move and remove widgets. Your permissions decide which you get, and a role that edits layouts may need access to Widgets as well. Widget changes, including adding and removing, can be undone before you Save Layout. Edits to a widget's own content save at once. Several pages can share one layout, and a shared layout links to the pages that use it, so you can see what an edit will touch.
 
-To swap a widget across many layouts, choose Move or replace widgets on the Layouts list. Runs that reach 50 layouts or 250 pages wait for background jobs, which your developer or host keeps running, and smaller runs apply at once. You see a preview first, and nothing changes until you approve it.
+To swap a widget across many layouts, choose Move or replace widgets on the Layouts list. Runs that reach 50 layouts or 250 pages wait for background jobs, so those need a queue worker, and smaller runs apply at once. You see a preview first, and nothing changes until you approve it.
 
 - **Price and availability:** Check current availability and price on the [Capell Marketplace listing](https://capell.app/marketplace/extensions/layout-builder).
 - **Licence:** Published under MIT in `composer.json`.
-- **Requires:** `PHP ^8.4`, `capell-app/admin ^1.0.92`, `capell-app/block-library ^1.0`, `capell-app/core ^1.0.92`, `capell-app/frontend ^1.0.79`.
+- **Requires:** `PHP ^8.4`, `capell-app/admin ^1.0.96`, `capell-app/core ^1.0.95`, `capell-app/frontend ^1.0.79`.
 - **Install:** `composer require capell-app/layout-builder`.
 
 ## Quick Start
@@ -25,16 +25,16 @@ Registries and typed Actions provide stable extension points for widget definiti
 
 ## Configure
 
-- **Configuration files:** `config/capell-layout-builder.php`.
-- **Commands:** `php artisan capell:layout-builder-install`, `php artisan capell:layout-builder-widget-visual-regression`, `php artisan capell:layout-builder:prune-bulk-change-runs`, `php artisan capell:layouts:bulk-change`, `php artisan capell:make:widget`, `php artisan capell:widget-snapshots:prune`, `php artisan capell:widgets:list`, `php artisan layout-builder:resync-preset`.
+- **Configuration files:** `config/capell-content-sections.php`, `config/capell-hero.php`, `config/capell-layout-builder.php`.
+- **Commands:** `php artisan capell:blocks:list`, `php artisan capell:hero-setup`, `php artisan capell:layout-builder-install`, `php artisan capell:layout-builder-widget-visual-regression`, `php artisan capell:layout-builder:prune-bulk-change-runs`, `php artisan capell:layouts:bulk-change`, `php artisan capell:make:widget`, `php artisan capell:widget-snapshots:prune`, `php artisan capell:widgets:list`, `php artisan content-sections:invalidate-due-caches`, `php artisan layout-builder:resync-preset`.
 
 ## Limits And Pitfalls
 
-- Install the required Capell packages at the versions in `composer.json`: `capell-app/admin ^1.0.92`, `capell-app/block-library ^1.0`, `capell-app/core ^1.0.92`, `capell-app/frontend ^1.0.79`.
+- Install the required Capell packages at the versions in `composer.json`: `capell-app/admin ^1.0.96`, `capell-app/core ^1.0.95`, `capell-app/frontend ^1.0.79`.
 - Run migrations before opening package resources or public routes.
-- Keep the host Laravel scheduler running so package-registered schedules can execute: `capell:layout-builder:prune-bulk-change-runs (daily; manifest declared)`, `capell:widget-snapshots:prune (daily; manifest declared)`.
+- Keep the host Laravel scheduler running so package-registered schedules can execute: `capell:layout-builder:prune-bulk-change-runs (daily; manifest declared)`, `capell:widget-snapshots:prune (daily; manifest declared)`, `content-sections:invalidate-due-caches (everyMinute; manifest declared)`.
 - Keep public Blade and cached HTML free of authoring markers, model IDs, permissions, signed editor URLs, and lazy database queries.
-- Custom write integrations must preserve invalidation for `layout-builder` cache tags.
+- Custom write integrations must preserve invalidation for `layout-builder`, `content-sections` cache tags.
 
 ## Screens And Workflow
 
@@ -86,28 +86,28 @@ Source: [`BuildPublicLayoutGraphAction`](src/Actions/BuildPublicLayoutGraphActio
 ## Works With
 
 - [Ai Orchestrator](../ai-orchestrator/README.md): optional integration backed by the interop evidence map.
-- [Content Sections](../content-sections/README.md): optional integration backed by the interop evidence map.
 - [Filament Peek](../filament-peek/README.md): optional integration backed by the interop evidence map.
 - [Frontend Authoring](../frontend-authoring/README.md): optional integration backed by the interop evidence map.
 - [Html Cache](../html-cache/README.md): optional integration backed by the interop evidence map.
 - [Navigation](../navigation/README.md): optional integration backed by the interop evidence map.
+- [Public Actions](../public-actions/README.md): optional integration backed by the interop evidence map.
 - [Publishing Studio](../publishing-studio/README.md): optional integration backed by the interop evidence map.
 - [Structured Content Library](../structured-content-library/README.md): optional integration backed by the interop evidence map.
 - [Theme Foundation](../theme-foundation/README.md): optional integration backed by the interop evidence map.
 
 ## Install Impact
 
-- Required packages: `capell-app/core`, `capell-app/admin`, `capell-app/block-library`, `capell-app/frontend`.
-- Admin navigation: declares `admin-resource: LayoutBuilderAdminRegistrar`; each Filament page or resource controls its own navigation visibility.
-- Admin/editor extensions: `configurator: LayoutBuilderAdminRegistrar`, `schema-extender: LayoutBuilderAdminRegistrar`.
-- Permissions: `ViewAny:Layout`, `View:Layout`, `Create:Layout`, `EditContent:Layout`, `EditLayout:Layout`, `Update:Layout`, `Delete:Layout`, `DeleteAny:Layout`, `Restore:Layout`, `ForceDelete:Layout`, `Replicate:Layout`, `Reorder:Layout`, `BulkMutate:Layout`, `ViewAny:Widget`, `View:Widget`, `Create:Widget`, `Update:Widget`, `Delete:Widget`, `DeleteAny:Widget`, `Restore:Widget`, `RestoreAny:Widget`, `ForceDelete:Widget`, `ForceDeleteAny:Widget`, `Replicate:Widget`, `Reorder:Widget`; permission contributions: `Capell\LayoutBuilder\Manifest\LayoutBuilderPermissionsContribution`; access also governed by package policies: `LayoutPresetPolicy`, `WidgetPolicy`.
-- Public routes: registers `LayoutBuilderRoutesContribution`.
+- Required packages: `capell-app/core`, `capell-app/admin`, `capell-app/frontend`.
+- Admin navigation: declares `admin-resource: ContentSectionsPackageContribution`, `admin-resource: LayoutBuilderAdminRegistrar`; each Filament page or resource controls its own navigation visibility.
+- Admin/editor extensions: `configurator: ContentSectionsPackageContribution`, `configurator: LayoutBuilderAdminRegistrar`, `schema-extender: ContentSectionsSchemaExtendersContribution`, `schema-extender: LayoutBuilderAdminRegistrar`.
+- Permissions: `ViewAny:Layout`, `View:Layout`, `Create:Layout`, `EditContent:Layout`, `EditLayout:Layout`, `Update:Layout`, `Delete:Layout`, `DeleteAny:Layout`, `Restore:Layout`, `ForceDelete:Layout`, `Replicate:Layout`, `Reorder:Layout`, `BulkMutate:Layout`, `ViewAny:Widget`, `View:Widget`, `Create:Widget`, `Update:Widget`, `Delete:Widget`, `DeleteAny:Widget`, `Restore:Widget`, `RestoreAny:Widget`, `ForceDelete:Widget`, `ForceDeleteAny:Widget`, `Replicate:Widget`, `Reorder:Widget`, `ViewAny:Section`, `View:Section`, `Create:Section`, `Update:Section`, `Delete:Section`, `DeleteAny:Section`, `Restore:Section`, `RestoreAny:Section`, `ForceDelete:Section`, `ForceDeleteAny:Section`, `Replicate:Section`, `Reorder:Section`; permission contributions: `Capell\LayoutBuilder\Manifest\LayoutBuilderPermissionsContribution`; access also governed by package policies: `LayoutPresetPolicy`, `WidgetPolicy`.
+- Public routes: registers `LayoutBuilderRoutesContribution`, `ContentSectionsRoutesContribution`, `PublicSectionFragmentsRoutesContribution`.
 - Database changes: package migrations are declared.
-- Config: `config/capell-layout-builder.php`.
+- Config: `config/capell-content-sections.php`, `config/capell-hero.php`, `config/capell-layout-builder.php`.
 - Settings: no package settings declared.
-- Queues or schedules: scheduled commands `capell:layout-builder:prune-bulk-change-runs (daily; manifest declared)`, `capell:widget-snapshots:prune (daily; manifest declared)`; queue jobs `ApplyLayoutBulkChangeRunJob`, `SyncLinkedLayoutPresetJob`.
-- Cache tags: `layout-builder`.
-- Commands: `capell:layout-builder-install`, `capell:layout-builder-widget-visual-regression`, `capell:layout-builder:prune-bulk-change-runs`, `capell:layouts:bulk-change`, `capell:make:widget`, `capell:widget-snapshots:prune`, `capell:widgets:list`, `layout-builder:resync-preset`.
+- Queues or schedules: scheduled commands `capell:layout-builder:prune-bulk-change-runs (daily; manifest declared)`, `capell:widget-snapshots:prune (daily; manifest declared)`, `content-sections:invalidate-due-caches (everyMinute; manifest declared)`; queue jobs `ApplyLayoutBulkChangeRunJob`, `SyncLinkedLayoutPresetJob`.
+- Cache tags: `layout-builder`, `content-sections`.
+- Commands: `capell:blocks:list`, `capell:hero-setup`, `capell:layout-builder-install`, `capell:layout-builder-widget-visual-regression`, `capell:layout-builder:prune-bulk-change-runs`, `capell:layouts:bulk-change`, `capell:make:widget`, `capell:widget-snapshots:prune`, `capell:widgets:list`, `content-sections:invalidate-due-caches`, `layout-builder:resync-preset`.
 
 ## Troubleshooting
 
@@ -130,13 +130,13 @@ Read [CHANGELOG.md](CHANGELOG.md) before upgrading.
 - [Overview](docs/overview.md)
 - [Worked extension examples](docs/extension-contracts.md)
 - [Admin guide](docs/admin-guide.md)
-- Configuration files: [`config/capell-layout-builder.php`](config/capell-layout-builder.php).
+- Configuration files: [`config/capell-content-sections.php`](config/capell-content-sections.php), [`config/capell-hero.php`](config/capell-hero.php), [`config/capell-layout-builder.php`](config/capell-layout-builder.php).
 - [Troubleshooting](#troubleshooting)
 - [Developer reference](docs/reference.md)
 - [Marketplace assets](docs/assets/marketplace/)
 - [Capell content language plan](../../docs/CONTENT_LANGUAGE_PLAN.md)
 - [Capell documentation design system](../../docs/DESIGN_SYSTEM.md)
 - [Capell and package ERD notes](../../docs/erd/capell-and-package-erds.md)
-- Related packages: [Block Library](../block-library/README.md), [AI Orchestrator](../ai-orchestrator/README.md), [Content Sections](../content-sections/README.md), [Filament Peek](../filament-peek/README.md), [Frontend Authoring](../frontend-authoring/README.md), [HTML Cache](../html-cache/README.md), [Navigation](../navigation/README.md), [Publishing Studio](../publishing-studio/README.md), [Structured Content Library](../structured-content-library/README.md), [Foundation Theme](../theme-foundation/README.md).
+- Related packages: [AI Orchestrator](../ai-orchestrator/README.md), [Filament Peek](../filament-peek/README.md), [Frontend Authoring](../frontend-authoring/README.md), [HTML Cache](../html-cache/README.md), [Navigation](../navigation/README.md), [Public Actions](../public-actions/README.md), [Publishing Studio](../publishing-studio/README.md), [Structured Content Library](../structured-content-library/README.md), [Foundation Theme](../theme-foundation/README.md).
 
 <!-- prettier-ignore-end -->

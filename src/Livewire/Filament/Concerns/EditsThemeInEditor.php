@@ -1,0 +1,243 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Capell\LayoutBuilder\Livewire\Filament\Concerns;
+
+use BackedEnum;
+use Capell\Admin\Enums\ThemeStudioCardDensityEnum;
+use Capell\Admin\Enums\ThemeStudioHeadingScaleEnum;
+use Capell\Admin\Enums\ThemeStudioOverlayTreatmentEnum;
+use Capell\Admin\Enums\ThemeStudioRadiusEnum;
+use Capell\Admin\Filament\Pages\SettingsPage;
+use Capell\Core\Events\FrontendSurrogateKeysInvalidated;
+use Capell\Core\Models\Page;
+use Capell\Core\Models\Site;
+use Capell\Core\Models\Theme;
+use Capell\LayoutBuilder\Support\Themes\EditorThemeProfile;
+use Filament\Actions\Action;
+use Filament\Forms\Components\ColorPicker;
+use Filament\Forms\Components\Field;
+use Filament\Forms\Components\ToggleButtons;
+use Filament\Notifications\Notification;
+use Filament\Schemas\Schema;
+use Filament\Support\Enums\Size;
+use Illuminate\Auth\Access\AuthorizationException;
+use Livewire\Attributes\Computed;
+use Livewire\Attributes\Locked;
+
+/**
+ * The site's colours and presentation defaults, edited in a rail beside the canvas, which shows them before they are
+ * saved. They apply to every page, so only someone who may open Settings gets the rail, and it is read-only with the
+ * rest of the editor while someone else holds the page.
+ */
+trait EditsThemeInEditor
+{
+    /** @var array<array-key, mixed>|null */
+    public ?array $themeData = null;
+
+    #[Locked]
+    public bool $themeRailOpen = false;
+
+    /** The canvas was rendered before the last save, so it still needs the saved values sent to it. */
+    #[Locked]
+    public bool $themeSavedHere = false;
+
+    public function themeSettingsAction(): Action
+    {
+        return Action::make('themeSettings')
+            ->label(__('capell-layout-builder::button.theme'))
+            ->icon('heroicon-o-swatch')
+            ->color('gray')
+            ->size(Size::Small)
+            ->button()
+            ->visible(fn (): bool => SettingsPage::canAccess())
+            ->disabled(fn (): bool => $this->pageIsHeldBySomeoneElse)
+            ->extraAttributes(fn (): array => [
+                'aria-expanded' => $this->themeRailOpen ? 'true' : 'false',
+                'data-layout-builder-action' => 'theme',
+            ])
+            ->action(fn () => $this->openThemeRail());
+    }
+
+    public function openThemeRail(): void
+    {
+        $this->assertCanEditTheme();
+
+        if ($this->themeRailOpen) {
+            return;
+        }
+
+        $this->themeRailOpen = true;
+        // Filament built this form at the start of the request, while the rail was closed and it had no fields.
+        $this->cacheSchema('themeForm');
+        $this->themeForm->fill($this->savedThemeValues());
+    }
+
+    public function closeThemeRail(): void
+    {
+        $this->themeRailOpen = false;
+        $this->themeData = null;
+        $this->resetValidation();
+    }
+
+    public function themeForm(Schema $schema): Schema
+    {
+        $schema->statePath('themeData');
+
+        if (! $this->themeRailOpen) {
+            return $schema->components([]);
+        }
+
+        $colours = [
+            'primaryColor' => __('capell-admin::form.theme_studio_primary_color'),
+            'accentColor' => __('capell-admin::form.theme_studio_accent_color'),
+            'neutralColor' => __('capell-admin::form.theme_studio_neutral_color'),
+            'surfaceColor' => __('capell-admin::form.theme_studio_surface_color'),
+            'foregroundColor' => __('capell-admin::form.theme_studio_foreground_color'),
+        ];
+        $choices = [
+            'radius' => [__('capell-admin::form.theme_studio_radius'), ThemeStudioRadiusEnum::class],
+            'headingScale' => [__('capell-admin::form.theme_studio_heading_scale'), ThemeStudioHeadingScaleEnum::class],
+            'cardDensity' => [__('capell-admin::form.theme_studio_card_density'), ThemeStudioCardDensityEnum::class],
+            'overlayTreatment' => [__('capell-admin::form.theme_studio_overlay_treatment'), ThemeStudioOverlayTreatmentEnum::class],
+        ];
+        $fields = [];
+
+        foreach ($colours as $key => $label) {
+            $fields[] = ColorPicker::make($key)
+                ->label($label)
+                ->regex(EditorThemeProfile::COLOUR_PATTERN)
+                ->live(debounce: 250)
+                // The picker sends a dragged colour at once but holds a typed one until it closes.
+                ->extraInputAttributes(['x-on:input.debounce.500ms' => 'commitState()']);
+        }
+
+        foreach ($choices as $key => [$label, $options]) {
+            $fields[] = ToggleButtons::make($key)->label($label)->enum($options)->options($options)->inline()->live();
+        }
+
+        $decidedElsewhere = resolve(EditorThemeProfile::class)->decidedElsewhere($this->editorTheme(), $this->editorSite());
+
+        return $schema->columns(1)->components(array_map(static function (Field $field) use ($decidedElsewhere): Field {
+            $owner = $decidedElsewhere[$field->getName()] ?? null;
+
+            return $field->required()->disabled($owner !== null)->helperText(match ($owner) {
+                'site' => (string) __('capell-layout-builder::message.theme_set_in_site_branding'),
+                'theme' => (string) __('capell-layout-builder::message.theme_set_on_themes_screen'),
+                default => null,
+            });
+        }, $fields));
+    }
+
+    public function saveTheme(): void
+    {
+        $this->assertCanEditTheme();
+
+        if (! $this->themeRailOpen) {
+            return;
+        }
+
+        if ($this->pageIsHeldBySomeoneElse) {
+            $this->refuseThemeSave(__('capell-layout-builder::message.theme_page_locked'));
+
+            return;
+        }
+
+        $themes = resolve(EditorThemeProfile::class);
+        $theme = $this->editorTheme();
+        $site = $this->editorSite();
+        $profile = $themes->withUnsaved($this->plainThemeValues($this->themeForm->getState()), $theme, $site);
+        $issues = $themes->issues($profile);
+
+        if ($issues !== []) {
+            $this->refuseThemeSave(implode(PHP_EOL, $issues));
+
+            return;
+        }
+
+        $themes->save($profile, $theme, $site);
+        $this->themeSavedHere = true;
+        unset($this->themePreviewCss, $this->themeModified);
+
+        event(new FrontendSurrogateKeysInvalidated(array_values(Site::query()
+            ->pluck('id')
+            ->map(static fn (mixed $siteId): string => 'site-' . (is_scalar($siteId) ? $siteId : ''))
+            ->all())));
+
+        Notification::make()->title(__('capell-layout-builder::message.theme_saved'))->success()->send();
+    }
+
+    /**
+     * The theme's CSS variables for the canvas: the rail's unsaved values while it is open, the saved ones once this
+     * editor has saved, and nothing when the canvas is already right.
+     */
+    #[Computed]
+    public function themePreviewCss(): string
+    {
+        if ((! $this->themeRailOpen && ! $this->themeSavedHere) || ! SettingsPage::canAccess()) {
+            return '';
+        }
+
+        $themes = resolve(EditorThemeProfile::class);
+
+        return $themes->css($themes->withUnsaved($this->plainThemeValues($this->themeData ?? []), $this->editorTheme(), $this->editorSite()));
+    }
+
+    #[Computed]
+    public function themeModified(): bool
+    {
+        return $this->themeRailOpen
+            && array_diff_assoc($this->savedThemeValues(), $this->plainThemeValues($this->themeData ?? [])) !== [];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function savedThemeValues(): array
+    {
+        $themes = resolve(EditorThemeProfile::class);
+
+        return $themes->values($themes->current($this->editorTheme(), $this->editorSite()));
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $values
+     * @return array<array-key, string>
+     */
+    private function plainThemeValues(array $values): array
+    {
+        return array_filter(
+            array_map(static fn (mixed $value): mixed => $value instanceof BackedEnum ? $value->value : $value, $values),
+            is_string(...),
+        );
+    }
+
+    private function refuseThemeSave(string $reason): void
+    {
+        Notification::make()
+            ->title(__('capell-layout-builder::message.theme_not_saved'))
+            ->body($reason)
+            ->danger()
+            ->send();
+    }
+
+    private function assertCanEditTheme(): void
+    {
+        throw_unless(SettingsPage::canAccess(), AuthorizationException::class);
+    }
+
+    private function editorSite(): ?Site
+    {
+        $site = $this->page instanceof Page ? $this->page->site : $this->site;
+
+        return $site instanceof Site ? $site : null;
+    }
+
+    private function editorTheme(): ?Theme
+    {
+        $theme = $this->editorSite()?->theme;
+
+        return $theme instanceof Theme ? $theme : null;
+    }
+}

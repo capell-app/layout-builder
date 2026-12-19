@@ -7,6 +7,9 @@ namespace Capell\LayoutBuilder;
 use Capell\Admin\Contracts\Extenders\NewPageFormExtender;
 use Capell\Admin\Contracts\Widgets\ContentWidgetStateProcessor;
 use Capell\Admin\Facades\CapellAdmin;
+use Capell\Admin\Http\Middleware\EnforceLockdownAdminAccess;
+use Capell\Admin\Http\Middleware\SetSitePermissionScope;
+use Capell\Admin\Support\AdminRouteProvenance;
 use Capell\Admin\Support\AdminRuntimeActivator;
 use Capell\BlockLibrary\Support\DefaultBlockCatalog;
 use Capell\Core\Actions\Install\RegisterCommandsInCurrentProcessAction;
@@ -62,6 +65,7 @@ use Capell\LayoutBuilder\Enums\LayoutTypeEnum;
 use Capell\LayoutBuilder\Enums\LayoutWidgetTarget;
 use Capell\LayoutBuilder\Filament\Extenders\LayoutBuilderNewPageFormExtender;
 use Capell\LayoutBuilder\Fragments\LayoutBuilderFragmentUrlResolver;
+use Capell\LayoutBuilder\Http\Controllers\LayoutCanvasController;
 use Capell\LayoutBuilder\Http\Controllers\LazyLayoutWidgetController;
 use Capell\LayoutBuilder\Http\Controllers\PublicFragmentController;
 use Capell\LayoutBuilder\Http\Middleware\ThrottlePublicLayoutRequests;
@@ -75,6 +79,7 @@ use Capell\LayoutBuilder\Support\Assets\LayoutBuilderPublicLayoutAssetMembership
 use Capell\LayoutBuilder\Support\Assets\PageContentLayoutWidgetResourceUsageContributor;
 use Capell\LayoutBuilder\Support\BuilderBlockPublicRenderDataContributor;
 use Capell\LayoutBuilder\Support\BuilderBlockWidgetsComposer;
+use Capell\LayoutBuilder\Support\Canvas\LayoutCanvasRenderScope;
 use Capell\LayoutBuilder\Support\CapellLayoutBuilderManager;
 use Capell\LayoutBuilder\Support\ContentGraph\Extractors\LayoutWidgetContentGraphExtractor;
 use Capell\LayoutBuilder\Support\ContentGraph\Extractors\PageWidgetExtensionContentGraphExtractor;
@@ -105,6 +110,7 @@ use Capell\LayoutBuilder\Support\WidgetPresentationPublicLayoutWidgetPayloadCont
 use Capell\LayoutBuilder\Support\WidgetSnapshots\CurrentWidgetSnapshotLocatorCipher;
 use Capell\LayoutBuilder\Support\WidgetSnapshots\PrebuiltWidgetInteractionLocatorResolver;
 use Capell\LayoutBuilder\Support\WidgetSnapshots\WidgetSnapshotWorkflowSubscriber;
+use Filament\Http\Middleware\Authenticate;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Http\Events\RequestHandled;
 use Illuminate\Routing\Router;
@@ -136,6 +142,10 @@ final class LayoutBuilderServiceProvider extends AbstractPackageServiceProvider
     #[Override]
     public function packageRegistered(): void
     {
+        // Installed-runtime hooks of this package's providers can run while Filament builds the panel,
+        // before this provider boots. A key read before its namespace exists caches an empty group
+        // for the whole process, so the namespace is registered here rather than only at boot.
+        $this->loadTranslationsFrom(__DIR__ . '/../resources/lang', self::$name);
         $this->app->singleton(LayoutAreaRegistry::class, fn (): LayoutAreaRegistry => new LayoutAreaRegistry);
         $this->app->singleton(LayoutWidgetRegistry::class, fn (): LayoutWidgetRegistry => new LayoutWidgetRegistry);
         $this->app->singleton(WidgetExtensionDefinitionAdapter::class);
@@ -223,6 +233,13 @@ final class LayoutBuilderServiceProvider extends AbstractPackageServiceProvider
     #[Override]
     protected function bootInstalledRuntime(): void
     {
+        // The visual editor's Theme panel is where these are edited, so Admin leaves them out of Settings.
+        $editedElsewhere = (array) config('capell-admin.settings.groups_edited_elsewhere', []);
+
+        if (! in_array('theme_studio', $editedElsewhere, true)) {
+            config()->set('capell-admin.settings.groups_edited_elsewhere', [...$editedElsewhere, 'theme_studio']);
+        }
+
         // Installed-runtime boot runs on a fresh installed boot and after a late install alike.
         $this->app->make(CapabilityRegistry::class)->provide(LayoutWidgetHost::class, LayoutBuilderWidgetHost::class);
         $this->registerAiOrchestratorBridge();
@@ -247,6 +264,7 @@ final class LayoutBuilderServiceProvider extends AbstractPackageServiceProvider
             $this->app->singleton(LayoutBuilderNewPageFormExtender::class);
             $this->app->tag([LayoutBuilderNewPageFormExtender::class], NewPageFormExtender::TAG);
         }
+
         CapellCore::subscriberManager()->subscribe(WidgetSnapshotWorkflowSubscriber::class);
         Event::listen(PageSaved::class, [MaintainPublicWidgetSnapshotsListener::class, 'handleSaved']);
         Event::listen(PageDeleted::class, [MaintainPublicWidgetSnapshotsListener::class, 'handleDeleted']);
@@ -284,6 +302,7 @@ final class LayoutBuilderServiceProvider extends AbstractPackageServiceProvider
         }
 
         RouteGroupIsolation::run($this->app->make(Router::class), function (): void {
+            $this->registerCanvasRoute();
             $this->registerPublicFragmentRoute();
             $this->registerLazyLayoutWidgetRoute();
         });
@@ -347,6 +366,18 @@ final class LayoutBuilderServiceProvider extends AbstractPackageServiceProvider
         $registry->registerDefinition(LayoutWidgetDefinitionData::frontendInertia('content', 'Capell/Widgets/Content'));
         $registry->registerDefinition(LayoutWidgetDefinitionData::frontendInertia('image', 'Capell/Widgets/Image'));
         $registry->registerDefinition(LayoutWidgetDefinitionData::frontendInertia('title', 'Capell/Widgets/Title'));
+    }
+
+    private function registerCanvasRoute(): void
+    {
+        $this->app->scopedIf(LayoutCanvasRenderScope::class);
+
+        AdminRouteProvenance::entrypoint(static function (): void {
+            Route::get('layout-builder/canvas/{token}', LayoutCanvasController::class)
+                ->middleware(['web', Authenticate::class, EnforceLockdownAdminAccess::class, SetSitePermissionScope::class])
+                ->where('token', '[A-Za-z0-9]+')
+                ->name('capell-layout-builder.canvas');
+        });
     }
 
     private function registerPublicFragmentRoute(): void

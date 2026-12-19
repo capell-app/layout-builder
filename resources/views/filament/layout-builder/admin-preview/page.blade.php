@@ -92,7 +92,12 @@
                             data-clb-preview-container-list
                         >
                             @foreach ($region['entries'] as $entry)
-                                @include('capell-layout-builder::filament.layout-builder.admin-preview.container', ['entry' => $entry])
+                                @include('capell-layout-builder::filament.layout-builder.admin-preview.container', [
+                                    'entry' => $entry,
+                                    // New sections are created in the main area, so only that region offers "+".
+                                    'insertable' => $region['kind'] === 'main' && ($canEditLayout ?? true),
+                                    'insertableAfter' => $region['kind'] === 'main' && ($canEditLayout ?? true) && $loop->last,
+                                ])
                             @endforeach
                         </div>
                     </section>

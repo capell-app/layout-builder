@@ -45,7 +45,13 @@ it('keeps manifest permissions traceable to the registrar', function (): void {
         true,
     );
 
-    expect($manifest['permissions'] ?? [])->toEqualCanonicalizing(
+    // Section permissions come from the section resource; the registrar owns the rest.
+    $registrarOwned = array_values(array_filter(
+        (array) ($manifest['permissions'] ?? []),
+        static fn (mixed $permission): bool => ! is_string($permission) || ! str_ends_with($permission, ':Section'),
+    ));
+
+    expect($registrarOwned)->toEqualCanonicalizing(
         LayoutBuilderPermissionRegistrar::permissionsForRole('administrator'),
     );
 });

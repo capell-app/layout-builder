@@ -98,9 +98,19 @@
         ]
     },
     "create_sections_table": {
-        "names": [],
+        "names": [
+            "2026_05_10_190844_01_create_sections_table"
+        ],
         "sha256": [
-            "5d1d3c730720ff9221ea7ead3faa0ff2424ab34b3aaaec50e6d7dc95193c58d9"
+            "18c50f3db621244c580b2fd66889270384ba466e4c56ad92695b68d7f0c8170b",
+            "395a97cb86e8079e9da51079beafd021ced405cd697ea43e32e7c02cac699051",
+            "3ac87f3add02ea988dbc106eedb03a2c2088e8c66bfd99409ff7e43e8ef5b01e",
+            "5d1d3c730720ff9221ea7ead3faa0ff2424ab34b3aaaec50e6d7dc95193c58d9",
+            "762d18d3d0b5a27714f174dae3f7b7992414a3e390b5312788a6ddf8030df849",
+            "88e16cf70d29ea156a1cac1a6828fc8ed36411e1ceeab479c53406a93de33498",
+            "8f984c85e34f524769bed28570a63d2564272c968bbfd2d6d6e0c62ef161ab7f",
+            "c5ac2120bf1c300173b4e7338311164b3fb854ee552d1d8230cfc6acd0349c99",
+            "f978c5152459dd5c6372bf3855a743fd8eb79f95c909f4b41066868ae248f50c"
         ]
     },
     "create_widget_assets_table": {

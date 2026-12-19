@@ -23,5 +23,6 @@ return [
     'subjects' => [
         'Layout' => 'Layouts',
         'Widget' => 'Widgets',
+        'Section' => 'Abschnitte',
     ],
 ];

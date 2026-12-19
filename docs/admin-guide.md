@@ -12,12 +12,32 @@ This guide is for editors who build pages and owners deciding how to use widgets
 4. Save the page. Saving a page is supported from both controls; if a save is refused, read the message on screen and check your permissions before retrying.
 5. If the Layout is shared, a change to it reaches every page that uses it. Open the other affected Pages and check them before you finish.
 
+### How to open the full-screen visual editor
+
+1. Open the page in the admin.
+2. In the **Layout** tab, select **Visual editor** beside the layout's name. It is also in the page's **More** menu. It shows when the page has a layout, the page type's form offers the layout, and you may change the layout.
+3. To start at one part of the page, select a container or widget in the **Outline** below the layout's name instead. The editor opens with it chosen.
+4. The layout opens across the whole window, without the admin menu. Arrange it, then select **Save Layout**.
+5. Select **Back to page** to return to the page's fields. If you have unsaved layout changes, you are asked before leaving.
+
+### How to choose what a page form shows
+
+1. Open **Blueprints** under Design and edit the page type.
+2. In the **Frontend** tab, set **Page form shows**:
+    - **Title and content**: the page's title and content field only. There is no **Visual editor** button or **Outline**.
+    - **Title, content and layout**: the content field, the **Visual editor** button and the **Outline**. This is the default.
+    - **Title and layout**: the **Visual editor** button and the **Outline**, without the content field. Use it for a page type built only from widgets.
+3. Save the page type.
+4. To change it for one page, open the page and set **Page form shows** in its **Layout** tab. Leave it empty to use the page type's choice.
+
+The choice changes the page form only: the page looks the same on the site in every case.
+
 ### How to add a widget to a page
 
-1. Open the page you want to edit in the admin.
-2. From the widget panel, drag a widget (for example a text block, image, or button) onto your page.
+1. Open the page in the admin and select **Visual editor**.
+2. From the widget panel, drag a widget (for example a text block, image, or button) onto your page, or select **Add widget** at the end of a container.
 3. Drop it where you want it to appear.
-4. Save the page.
+4. Select **Save Layout**.
 
 ![Edit a layout and its widget containers.](screenshots/layout-builder-editor-main-sidebar.png)
 
@@ -25,17 +45,17 @@ This guide is for editors who build pages and owners deciding how to use widgets
 
 1. Click the widget on the page.
 2. Change its text, swap its image, or pick a colour in the panel that opens.
-3. Save the page.
+3. Select **Save Layout**.
 
 ### How to reorder widgets
 
-1. In the page editor, drag a widget up or down.
+1. In the visual editor, drag a widget up or down.
 2. Drop it in its new position.
-3. Save the page. The new order shows on the live site.
+3. Select **Save Layout**. The new order shows on the live site.
 
 ### How to tune a layout container
 
-1. Open the page editor and select the container that holds the widgets you want to adjust.
+1. In the visual editor, select the container that holds the widgets you want to adjust.
 2. Open **Layout & appearance**. Set width and alignment, then use:
     - **Spacing** for the gap between widgets inside the container.
     - **Padding** for space between the container edge and its widgets.
@@ -46,15 +66,23 @@ This guide is for editors who build pages and owners deciding how to use widgets
 6. Open **Theme settings · {Theme name}** for controls supplied by the active theme. The swatch icon and description identify these as theme-owned values for this container only.
 7. Use **Reset theme settings** to clear only this container's values for the active theme. Confirm the action, then save the container normally. Core settings and values saved for other themes are left in place.
 8. Open **Advanced** for column position, responsive visibility, tag, HTML class, column overrides, and legacy margin. Margin is outside the container; keep it for existing layouts, but prefer spacing and padding for new visual changes.
-9. Save the page.
+9. Select **Save Layout**.
 
 ![Recognise and reset the active theme's container-local settings.](screenshots/layout-builder-edit-container-theme-settings.png)
+
+### How to hide a container from visitors
+
+1. Open the layout editor and select the container.
+2. Choose **Hide container** in the panel beside the canvas, or open the container's **Actions** menu on the canvas and choose it there.
+3. Select **Save Layout**. Visitors no longer see the container or its widgets. It stays in the editor, dimmed and marked **Hidden**, with its widgets and settings kept.
+4. To bring it back, choose **Show container** and save again. Undo also reverses either change before you save.
+5. A container kept in step with a linked preset cannot be hidden. Use **Detach preset** first.
 
 ### How to upload an image or file for a widget
 
 1. Click the widget, then the image or file field.
 2. Upload a new file, or pick one you have used before.
-3. Save the page.
+3. Select **Save Layout**.
 
 ### How to manage reusable widgets
 
@@ -101,7 +129,7 @@ This guide is for editors who build pages and owners deciding how to use widgets
 
 | Role       | First useful screen                                   |
 | ---------- | ----------------------------------------------------- |
-| Editor     | The page editor: add and arrange widgets              |
+| Editor     | The visual editor: add and arrange widgets            |
 | Site owner | The **Widgets** list: see the reusable widgets in use |
 
 ## Troubleshooting for editors

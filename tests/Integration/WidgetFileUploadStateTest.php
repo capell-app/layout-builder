@@ -10,15 +10,14 @@ use Capell\Admin\Support\Widgets\WidgetDiscovery;
 use Capell\Core\Enums\ContentStructure;
 use Capell\Core\Facades\CapellCore;
 use Capell\Core\Models\Page;
+use Capell\ExtraWidgets\Tests\Support\ExtraWidgetProviders;
 use Capell\LayoutBuilder\Tests\Fixtures\LayoutBuilderStatefulSchemaHarness;
 use Capell\Tests\Support\Concerns\CreatesAdminUser;
 use Capell\WidgetAudioPlaylist\Filament\AudioPlaylistWidget;
 use Capell\WidgetBeforeAfter\Filament\BeforeAfterWidget;
 use Capell\WidgetHotspots\Filament\HotspotsWidget;
-use Capell\WidgetHotspots\Providers\WidgetHotspotsServiceProvider;
 use Capell\WidgetSlideshow\Filament\SlideshowWidget;
 use Capell\WidgetYouTube\Filament\YouTubeWidget;
-use Capell\WidgetYouTube\Providers\WidgetYouTubeServiceProvider;
 use Dom\HTMLDocument;
 use Filament\Forms\Components\Field;
 use Filament\Forms\Components\FileUpload;
@@ -88,8 +87,8 @@ function widgetUploadTestDisk(): LocalFilesystemAdapter
 }
 
 beforeEach(function (): void {
-    CapellCore::forcePackageInstalled('capell-app/widget-hotspots');
-    $this->app->register(WidgetHotspotsServiceProvider::class);
+    CapellCore::forcePackageInstalled('capell-app/extra-widgets');
+    ExtraWidgetProviders::register($this->app);
     Storage::set('public', widgetUploadTestDisk());
     config()->set('filament.default_filesystem_disk', 'public');
     Storage::disk('public')->put('widget-screenshots/workspace.jpg', UploadedFile::fake()->image('workspace.jpg')->getContent());
@@ -233,8 +232,8 @@ it('round trips stored single files without changing their persisted shape or up
 
 it('stores a youtube block and saves caption changes and unchanged content after reopening', function (string $url): void {
     test()->actingAsAdmin();
-    CapellCore::forcePackageInstalled('capell-app/widget-youtube');
-    $this->app->register(WidgetYouTubeServiceProvider::class);
+    CapellCore::forcePackageInstalled('capell-app/extra-widgets');
+    ExtraWidgetProviders::register($this->app);
     resolve(WidgetDiscovery::class)->registerAuthoritative(YouTubeWidget::class);
     $page = Page::factory()->state(['content_structure_override' => ContentStructure::Blocks->value])
         ->withTranslations(data: ['content' => json_encode(WidgetScreenshotFixtures::blocks('youtube'), JSON_THROW_ON_ERROR)], contentStructure: ContentStructure::Blocks)
@@ -277,7 +276,7 @@ it('stores a youtube block and saves caption changes and unchanged content after
         $videoPath = str_replace('.poster', '.videoId', widgetUploadStatePath($invalidUpload));
         // getStatePath() is absolute; assertHasFormErrors() would prefix data twice.
         $invalid->set($videoPath, $invalidUrl)->call('save')
-            ->assertHasErrors([$videoPath => __('capell-widget-youtube::widget.invalid_url')]);
+            ->assertHasErrors([$videoPath => __('capell-extra-widgets::youtube.invalid_url')]);
         $document = HTMLDocument::createFromString($invalid->html(), LIBXML_NOERROR);
         $input = $document->querySelector('input[wire\:model="' . $videoPath . '"]');
         $this->assertNotNull($input);
@@ -286,7 +285,7 @@ it('stores a youtube block and saves caption changes and unchanged content after
         expect($input->getAttribute('type'))->toBe('url')
             ->and($input->getAttribute('aria-invalid'))->toBe('true')
             ->and(explode(' ', (string) $input->getAttribute('aria-describedby')))->toContain($error->id)
-            ->and(trim((string) $error->textContent))->toBe(__('capell-widget-youtube::widget.invalid_url'));
+            ->and(trim((string) $error->textContent))->toBe(__('capell-extra-widgets::youtube.invalid_url'));
         expect($translation->refresh()->content)->toBe($persisted);
     }
 })->with([

@@ -88,7 +88,6 @@ it('keeps manifest hard dependencies aligned with composer requirements', functi
 
     expect($manifestRequires)->toContain(
         'capell-app/admin',
-        'capell-app/block-library',
         'capell-app/core',
         'capell-app/frontend',
     );
@@ -117,7 +116,8 @@ it('keeps manifest hard dependencies aligned with composer requirements', functi
     // A later admin floor is still valid, so assert the lower bound rather than one accepted version.
     expect(Semver::satisfies('1.0.71', $adminConstraint))->toBeFalse()
         ->and(Intervals::isSubsetOf($parser->parseConstraints($adminConstraint), $parser->parseConstraints('>=1.0.72')))->toBeTrue()
-        ->and($composerRequirements['capell-app/block-library'] ?? null)->toBe('^1.0')
+        ->and(data_get($composer, 'replace.capell-app/block-library'))->toBe('self.version')
+        ->and(data_get($composer, 'replace.capell-app/hero'))->toBe('self.version')
         // Core 1.0.76 is the first release with what Layout Builder needs; a later floor is still valid.
         ->and(Semver::satisfies('1.0.75', $coreConstraint))->toBeFalse()
         ->and(Intervals::isSubsetOf($parser->parseConstraints($coreConstraint), $parser->parseConstraints('>=1.0.76')))->toBeTrue()
@@ -140,6 +140,7 @@ it('declares all package-owned storage tables in the manifest', function (): voi
         'layout_preset_sync_runs',
         'layout_preset_sync_results',
         'public_widget_snapshots',
+        'sections',
     ]);
 });
 
@@ -194,11 +195,14 @@ it('declares runtime model page type route and migration contribution metadata',
             'capell-layout-builder.layout-widgets.localized.show',
         ])
         ->and($routes['reservedFrontendPath'])->toBe('_fragments')
-        ->and($security['publicSurface']['routeNames'])->toBe([
+        ->and($security['publicSurface']['routeNames'])->toEqualCanonicalizing([
             'GET /_capell/layout-widgets/{reference} (capell-layout-builder.layout-widgets.show)',
             'GET /_fragments/{reference} (capell-layout-builder.fragments.show)',
             'GET /{siteDomainPath}/_capell/layout-widgets/{reference} (capell-layout-builder.layout-widgets.localized.show)',
+            'GET /_capell/content-sections/fragments/{reference} (capell-content-sections.fragments.show)',
+            'GET /admin/layout-builder/canvas/{token} (capell-layout-builder.canvas)',
         ])
+        ->and($security['publicSurface']['auth'])->toBe('mixed')
         ->and(class_implements(LayoutBuilderRoutesContribution::class))->toContain(RegistersExtensionRoute::class)
         ->and($migrations['migrationFiles'])->toBe([
             '2026_05_10_190841_02_create_widgets_table',
@@ -206,11 +210,13 @@ it('declares runtime model page type route and migration contribution metadata',
             '2026_05_10_190841_04_create_widget_widgets_table',
             '2026_05_10_190841_05_add_container_widgets_to_layouts_table',
             '2026_05_10_190841_06_create_layout_presets_table',
+            '2026_05_10_190844_01_create_sections_table',
             '2026_06_07_000001_create_layout_bulk_change_tables',
             '2026_07_09_000001_create_public_widget_snapshots_table',
             '2026_07_10_000001_add_linked_preset_fields_to_layout_presets_table',
             '2026_07_10_000002_create_layout_preset_usages_table',
             '2026_07_10_000003_create_layout_preset_sync_runs_table',
+            '2026_08_28_000003_change_section_visibility_to_datetime',
             '2026_08_28_000003_change_widget_visibility_to_datetime',
             '2026_09_01_000001_add_shadowed_by_workspace_id_to_widgets_table',
             '2026_11_14_000001_grant_layout_builder_editor_permissions',
@@ -347,7 +353,7 @@ it('declares media invalidation for the public builder block render data', funct
     throw_unless(is_array($sources), LogicException::class);
 
     expect(array_column($sources, 'model'))->toContain(Media::class)
-        ->and(data_get($manifest, 'performance.cacheSafety.variesBy'))->toBe(['site', 'locale', 'page'])
+        ->and(data_get($manifest, 'performance.cacheSafety.variesBy'))->toBe(['page'])
         ->and(class_implements(BuilderBlockPublicRenderDataContributor::class))->toContain(RegistersExtensionPublicRenderData::class);
 });
 

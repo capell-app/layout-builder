@@ -52,8 +52,15 @@ function responsivePreviewLayoutBuilder(mixed $component): LayoutBuilder
 
 it('keeps the layout builder workspace and shadow preview dark with the admin theme', function (): void {
     // Required hooks and values protect the visual contract independently of formatting.
-    $visualEditorBlade = file_get_contents(dirname(__DIR__, 3) . '/resources/views/livewire/filament/layout-builder/visual-editor.blade.php')
-        . file_get_contents(dirname(__DIR__, 3) . '/resources/views/livewire/filament/layout-builder/visual-editor-markup.blade.php');
+    $visualEditorViews = dirname(__DIR__, 3) . '/resources/views/livewire/filament/layout-builder';
+    $visualEditorBlade = implode('', array_map(
+        static fn (string $path): string => (string) file_get_contents($path),
+        [
+            ...(glob($visualEditorViews . '/visual-editor*.blade.php') ?: []),
+            ...(glob($visualEditorViews . '/visual-editor/*.blade.php') ?: []),
+            ...(glob($visualEditorViews . '/visual-editor/scripts/*.blade.php') ?: []),
+        ],
+    ));
     $adminStyles = (string) file_get_contents(dirname(__DIR__, 3) . '/resources/css/layout-builder/admin/capell-layout-filament.css');
 
     expect($adminStyles)
@@ -78,7 +85,8 @@ it('keeps the layout builder workspace and shadow preview dark with the admin th
     $component->call('insertContainerAtPosition', 0)->assertHasNoErrors();
     $document = new RenderedHtml($component->html());
 
-    expect($document->count('//*[contains(concat(" ", normalize-space(@class), " "), " layout-builder-visual-actions ")]/*[contains(concat(" ", normalize-space(@class), " "), " layout-builder-editor-status-unsaved ")]/following-sibling::*[1][contains(concat(" ", normalize-space(@class), " "), " layout-builder-command-save ")]'))->toBe(1);
+    // Other toolbar actions may sit between the two; the badge comes first and Save stays last.
+    expect($document->count('//*[contains(concat(" ", normalize-space(@class), " "), " layout-builder-visual-actions ")]/*[contains(concat(" ", normalize-space(@class), " "), " layout-builder-editor-status-unsaved ")]/following-sibling::*[last()][contains(concat(" ", normalize-space(@class), " "), " layout-builder-command-save ")]'))->toBe(1);
 
 });
 
@@ -182,6 +190,7 @@ it('renders responsive preview switching as an alpine interaction from the packa
     actionTrigger.removeAttribute = name => { delete triggerState[name]; };
     actionTrigger.classList = {toggle() {}};
     actionTrigger.toggleAttribute = (name, enabled) => { triggerState[name] = enabled; };
+    window.Alpine = {evaluate: () => editor.$wire};
     editor.$wire = {
         async $call(action, containerKey, widgetIndex) {
             if (action === 'duplicateWidget') widgets.push(widgets[widgetIndex]);
@@ -193,7 +202,7 @@ it('renders responsive preview switching as an alpine interaction from the packa
     const duplicated = [...widgets];
     await editor.runPreviewAction('removeWidget', {containerKey: 'main', widgetIndex: 0}, {}, actionTrigger);
     await editor.runPreviewAction('addWidget', {containerKey: 'main', position: 1}, {type: 'page'}, actionTrigger);
-    console.log(JSON.stringify({breakpoints, selected, selectionCleared, compact, open, closed: !editor.treeOpen, focused, duplicated, remaining: widgets, action: mountedActions[1], duplicateAction: mountedActions[0], loading: editor.actionLoading, busy: triggerState['aria-busy'], disabled: triggerState.disabled}));
+    console.log(JSON.stringify({breakpoints, selected, selectionCleared, compact, open, closed: !editor.treeOpen, focused, duplicated, remaining: widgets, action: mountedActions.find(a => a.name === 'addWidget'), removeAction: mountedActions.find(a => a.name === 'removeWidget'), duplicateAction: mountedActions[0], loading: editor.actionLoading, busy: triggerState['aria-busy'], disabled: triggerState.disabled}));
     })().catch(error => { console.error(error); process.exitCode = 1; });
     JS_WRAP);
     expect($outcomes)->toBe([
@@ -205,8 +214,9 @@ it('renders responsive preview switching as an alpine interaction from the packa
         'selected' => 'widget:main:0', 'selectionCleared' => true,
         'compact' => ['enabled' => true, 'selectionCleared' => true],
         'open' => true, 'closed' => true, 'focused' => 'trigger',
-        'duplicated' => ['Original'], 'remaining' => [],
+        'duplicated' => ['Original'], 'remaining' => ['Original'],
         'action' => ['name' => 'addWidget', 'args' => ['containerKey' => 'main', 'position' => 1, 'type' => 'page']],
+        'removeAction' => ['name' => 'removeWidget', 'args' => ['containerKey' => 'main', 'widgetIndex' => 0]],
         'duplicateAction' => ['name' => 'duplicateWidget', 'args' => ['containerKey' => 'main', 'widgetIndex' => 0]],
         'loading' => false, 'busy' => 'false', 'disabled' => false,
     ]);

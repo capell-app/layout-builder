@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace Capell\LayoutBuilder\Support;
 
 use BackedEnum;
+use Capell\Admin\Contracts\Extenders\PageHeaderActionExtender;
+use Capell\Admin\Contracts\Extenders\PageResourcePageExtender;
+use Capell\Admin\Contracts\Pages\PageEditorProvider;
 use Capell\Admin\Data\AdminSurfaceContributionData;
 use Capell\Admin\Enums\ConfiguratorTypeEnum as AdminConfiguratorTypeEnum;
 use Capell\Admin\Enums\ResourceEnum;
@@ -13,15 +16,19 @@ use Capell\Admin\Facades\CapellAdmin;
 use Capell\Core\Contracts\Extensions\ExtensionContribution;
 use Capell\Core\Contracts\Extensions\RegistersExtensionAdminResource;
 use Capell\Core\Contracts\Extensions\RegistersExtensionAsset;
+use Capell\Hero\Filament\Extenders\HeroPageSchemaExtender;
 use Capell\LayoutBuilder\Contracts\LayoutContentGroupContributor;
 use Capell\LayoutBuilder\Enums\ConfiguratorTypeEnum;
 use Capell\LayoutBuilder\Filament\Configurators\Types\WidgetTypeConfigurator;
+use Capell\LayoutBuilder\Filament\Extenders\VisualEditorPageHeaderActionExtender;
+use Capell\LayoutBuilder\Filament\Extenders\VisualEditorPageResourcePageExtender;
 use Capell\LayoutBuilder\Filament\Resources\LayoutBuilderResource;
 use Capell\LayoutBuilder\Filament\Resources\LayoutPresets\LayoutPresetResource;
 use Capell\LayoutBuilder\Filament\Resources\Layouts\Schemas\Extenders\LayoutSchemaExtender;
 use Capell\LayoutBuilder\Filament\Resources\Pages\Schemas\Extenders\PageSchemaExtender;
 use Capell\LayoutBuilder\Filament\Resources\Widgets\WidgetResource;
 use Capell\LayoutBuilder\Livewire\Filament\LayoutBuilder;
+use Capell\LayoutBuilder\Support\Admin\VisualEditorPageEditorProvider;
 use Capell\LayoutBuilder\Support\Assets\FileVersionedCss;
 use Filament\Support\Assets\AlpineComponent;
 use Filament\Support\Facades\FilamentAsset;
@@ -173,7 +180,13 @@ final class LayoutBuilderAdminRegistrar implements ExtensionContribution, Regist
     private function registerSchemaExtenders(): void
     {
         $this->registerSchemaExtender(SchemaExtenderEnum::Page->value, PageSchemaExtender::class);
+        // Registered here, not in the Hero provider, so a fresh boot and a late install keep the same order.
+        $this->registerSchemaExtender(SchemaExtenderEnum::Page->value, HeroPageSchemaExtender::class);
         $this->registerSchemaExtender(SchemaExtenderEnum::Layout->value, LayoutSchemaExtender::class);
+        // The full-screen visual editor: its route on the page resource and the page editor's button.
+        $this->registerSchemaExtender(PageResourcePageExtender::TAG, VisualEditorPageResourcePageExtender::class);
+        $this->registerSchemaExtender(PageHeaderActionExtender::TAG, VisualEditorPageHeaderActionExtender::class);
+        $this->registerSchemaExtender(PageEditorProvider::TAG, VisualEditorPageEditorProvider::class);
     }
 
     private function registerSchemaExtender(string $tag, string $class): void

@@ -7,6 +7,7 @@ namespace Capell\LayoutBuilder\Support\WidgetExtensions;
 use Capell\Frontend\Data\FrontendRenderContextData;
 use Capell\LayoutBuilder\Data\WidgetExtensions\DiscoveredWidgetExtensionData;
 use Capell\LayoutBuilder\Data\WidgetExtensions\WidgetExtensionDefinitionData;
+use Capell\LayoutBuilder\Support\LayoutContainerVisibility;
 use Capell\LayoutBuilder\Support\Loader\LayoutLoader;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Log;
@@ -42,8 +43,10 @@ final readonly class WidgetExtensionStateWalker
             $sources[] = $content;
         }
 
-        $containers = $context->layout?->getAttribute('containers');
-        if (is_array($containers)) {
+        // A hidden container renders nothing, so its inline widgets get no
+        // public snapshot, locator or lazy route.
+        $containers = LayoutContainerVisibility::visible($context->layout?->getAttribute('containers'));
+        if ($containers !== []) {
             $sources[] = $containers;
         }
 

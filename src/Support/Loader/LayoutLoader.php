@@ -15,6 +15,7 @@ use Capell\Core\Support\Database\RuntimeSchemaState;
 use Capell\Core\Support\TableName;
 use Capell\LayoutBuilder\Models\Widget;
 use Capell\LayoutBuilder\Models\WidgetAsset;
+use Capell\LayoutBuilder\Support\LayoutContainerVisibility;
 use Capell\LayoutBuilder\Support\LayoutWidgetData;
 use Illuminate\Contracts\Database\Eloquent\Builder as BuilderContract;
 use Illuminate\Database\Eloquent\Model;
@@ -373,8 +374,9 @@ class LayoutLoader
      */
     private function selectedLayoutContainers(Layout $layout, ?array $containerKeys): array
     {
-        $containers = $layout->getAttribute('containers');
-        $containers = is_array($containers) ? $containers : [];
+        // Public rendering never loads a hidden container's widgets, so every
+        // path that resolves widgets through this loader leaves them out.
+        $containers = LayoutContainerVisibility::visible($layout->getAttribute('containers'));
 
         if ($containerKeys === null) {
             return $containers;

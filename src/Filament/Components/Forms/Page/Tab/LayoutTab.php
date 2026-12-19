@@ -9,6 +9,8 @@ use Capell\Admin\Enums\ResourceEnum;
 use Capell\Admin\Support\AdminSurfaceLookup;
 use Capell\Core\Contracts\Pageable;
 use Capell\Core\Models\Layout;
+use Capell\Core\Models\Page;
+use Capell\LayoutBuilder\Filament\Resources\Pages\Pages\VisualEditorPage;
 use Filament\Actions\Action;
 use Filament\Facades\Filament;
 use Filament\Notifications\Notification;
@@ -22,8 +24,9 @@ use Filament\Support\Icons\Heroicon;
 
 /**
  * The page editor's Layout tab: one line naming the layout and how many other
- * pages share it, with links to edit it or clone it for this page. The page's
- * widgets are arranged in the Arrange section below it (see ArrangeTab).
+ * pages share it, with links to open the visual editor, edit the layout or clone
+ * it for this page. The Outline section below it lists the layout's sections and
+ * widgets (see OutlineTab); they are arranged in the visual editor.
  */
 class LayoutTab
 {
@@ -46,6 +49,16 @@ class LayoutTab
                         ]);
                     }),
                     Actions::make([
+                        Action::make('openPageVisualEditor')
+                            ->label(__('capell-layout-builder::button.visual_editor'))
+                            ->link()
+                            ->url(fn (?Pageable $record = null): ?string => $record instanceof Page
+                                ? VisualEditorPage::urlFor($record)
+                                : null)
+                            // The saved layout opens there, so the link waits until a newly chosen one is saved.
+                            ->visible(fn (Get $get, ?Pageable $record = null): bool => $record instanceof Page
+                                && self::chosenLayoutIsSaved($get('layout_id'), $record->getAttribute('layout_id'))
+                                && VisualEditorPage::offersEditorFor($record)),
                         Action::make('editPageLayout')
                             ->label(__('capell-layout-builder::button.edit_layout'))
                             ->link()
@@ -119,6 +132,11 @@ class LayoutTab
             ->where(fn ($query) => $query->whereNull('site_id')->orWhere('site_id', $record->site_id))
             ->whereKey((int) $layoutId)
             ->first();
+    }
+
+    public static function chosenLayoutIsSaved(mixed $chosen, mixed $saved): bool
+    {
+        return is_numeric($chosen) && is_numeric($saved) && (int) $chosen === (int) $saved;
     }
 
     private static function otherPagesCount(Layout $layout, ?Pageable $record): int

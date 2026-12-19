@@ -9,6 +9,7 @@ use Capell\LayoutBuilder\Data\LayoutBuilderTreeContainerData;
 use Capell\LayoutBuilder\Data\LayoutBuilderTreeData;
 use Capell\LayoutBuilder\Data\LayoutBuilderTreeWidgetData;
 use Capell\LayoutBuilder\Models\Widget;
+use Capell\LayoutBuilder\Support\LayoutContainerVisibility;
 use Capell\LayoutBuilder\Support\LayoutWidgetData;
 use Illuminate\Support\Str;
 use Lorisleiva\Actions\Concerns\AsFake;
@@ -18,6 +19,9 @@ final class BuildLayoutBuilderTreeAction
 {
     use AsFake;
     use AsObject;
+
+    /** Areas a layout repeats on every page that uses it. */
+    private const array SITE_WIDE_AREAS = ['header', 'footer'];
 
     /**
      * @param  array<string, array<string, mixed>>  $containers
@@ -31,6 +35,7 @@ final class BuildLayoutBuilderTreeAction
         ?Pageable $page,
         ?string $selectedContainerKey,
         ?int $selectedWidgetIndex,
+        ?int $layoutPageCount = null,
     ): LayoutBuilderTreeData {
         $widgetCount = 0;
 
@@ -101,6 +106,8 @@ final class BuildLayoutBuilderTreeAction
                     widgetCount: count($treeWidgets),
                     isSelected: $selectedContainerKey === $containerKey && $selectedWidgetIndex === null,
                     widgets: $treeWidgets,
+                    isHidden: LayoutContainerVisibility::isHidden($container),
+                    isShownOnEveryPage: $this->isShownOnEveryPage($container),
                 );
             })
             ->values()
@@ -111,7 +118,18 @@ final class BuildLayoutBuilderTreeAction
             containerCount: count($treeContainers),
             widgetCount: $widgetCount,
             signature: hash('sha256', json_encode([$containers, array_keys($containerWidgets), $assets, $selectedContainerKey, $selectedWidgetIndex], JSON_THROW_ON_ERROR)),
+            layoutPageCount: $layoutPageCount,
         );
+    }
+
+    /**
+     * @param  array<string, mixed>  $container
+     */
+    private function isShownOnEveryPage(array $container): bool
+    {
+        $area = data_get($container, 'meta.area');
+
+        return is_string($area) && in_array(Str::slug($area), self::SITE_WIDE_AREAS, true);
     }
 
     private function containerNodeId(string $containerKey): string

@@ -12,7 +12,10 @@ use Capell\Core\Models\Blueprint;
 use Capell\Core\Models\Page;
 use Capell\LayoutBuilder\Models\Widget;
 use Capell\LayoutBuilder\Models\WidgetAsset;
+use Capell\LayoutBuilder\Support\SharedWidgetAccess;
 use Exception;
+use Filament\Facades\Filament;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 use Illuminate\Database\Eloquent\Collection;
@@ -31,6 +34,11 @@ use Throwable;
 
 trait ManagesAssets
 {
+    public function assertCanChangeSharedWidget(Widget $widget): void
+    {
+        throw_unless(SharedWidgetAccess::canChange(Filament::auth()->user(), $widget), AuthorizationException::class);
+    }
+
     public function reorderAssets(string $containerKey, int $widgetIndex, int $index, int $newIndex): void
     {
         $this->assertCanUpdateLayout();
@@ -338,6 +346,34 @@ trait ManagesAssets
         }
 
         $widget->setRelation('assets', $assets);
+    }
+
+    /**
+     * The ids that selected these rows have travelled through client state, so what may be deleted is
+     * decided from the rows themselves: this page's own, and shared rows of widgets this actor may change.
+     *
+     * @param  EloquentBuilder<WidgetAsset>  $rows
+     * @return EloquentBuilder<WidgetAsset>
+     */
+    protected function deletableWidgetAssets(EloquentBuilder $rows): EloquentBuilder
+    {
+        $protectedWidgetIds = Widget::query()
+            ->whereKey((clone $rows)->whereNull('pageable_id')->distinct()->pluck('widget_id')->all())
+            ->get()
+            ->reject(fn (Widget $widget): bool => SharedWidgetAccess::canChange(Filament::auth()->user(), $widget))
+            ->modelKeys();
+
+        return $rows->where(function (EloquentBuilder $query) use ($protectedWidgetIds): void {
+            $query->where(fn (EloquentBuilder $query): EloquentBuilder => $query
+                ->whereNull(['pageable_id', 'pageable_type'])
+                ->whereNotIn('widget_id', $protectedWidgetIds));
+
+            if ($this->inPageContext()) {
+                $query->orWhere(fn (EloquentBuilder $query): EloquentBuilder => $query
+                    ->where('pageable_type', $this->pageContext()->getMorphClass())
+                    ->where('pageable_id', $this->pageContext()->getKey()));
+            }
+        });
     }
 
     protected function moveContainerWidgetAssets(string $originalContainer, int $originalIndex, string $containerKey, int $widgetIndex): void
@@ -1009,6 +1045,10 @@ trait ManagesAssets
             );
 
             if ($assetsToRemove->isNotEmpty()) {
+                if ($assetsToRemove->contains(fn (WidgetAsset $widgetAsset): bool => $widgetAsset->pageable_id === null)) {
+                    $this->assertCanChangeSharedWidget($widget);
+                }
+
                 $assetsToRemove->each(function (WidgetAsset $widgetAsset) use ($containerKey, $widgetIndex, $widget): void {
                     $searchIndex = $widget->assets->search(fn (Model $asset): bool => $asset instanceof WidgetAsset && $asset->id === $widgetAsset->id);
                     if (is_int($searchIndex)) {
@@ -1057,7 +1097,11 @@ trait ManagesAssets
             if ($existingAsset instanceof WidgetAsset) {
                 $metaValue = $widgetAsset['meta'] ?? [];
                 $existingAsset->order = max(0, is_numeric($order) ? (int) $order : 0);
-                $existingAsset->meta = is_array($metaValue) ? $metaValue : [];
+                // A row saved without meta comes back as an empty array, which is not an edit.
+                if ($existingAsset->meta !== null || $metaValue !== []) {
+                    $existingAsset->meta = is_array($metaValue) ? $metaValue : [];
+                }
+
                 $existingAsset->occurrence = max(0, $occurrence);
 
                 if ($hasPageAssets) {
@@ -1069,6 +1113,11 @@ trait ManagesAssets
                     $existingAsset->container = null;
                     $existingAsset->pageable_id = null;
                     $existingAsset->pageable_type = null;
+                }
+
+                // Every save writes the shared rows back, so only a real change needs the wider access.
+                if ($existingAsset->isDirty() && ($existingAsset->pageable_id === null || $existingAsset->getOriginal('pageable_id') === null)) {
+                    $this->assertCanChangeSharedWidget($widget);
                 }
 
                 $existingAsset->save();
@@ -1220,10 +1269,21 @@ trait ManagesAssets
         if ($existing instanceof WidgetAsset) {
             $existingMeta = $asset['meta'] ?? [];
             $existing->order = max(0, $order);
-            $existing->meta = is_array($existingMeta) ? $existingMeta : [];
+            if ($existing->meta !== null || $existingMeta !== []) {
+                $existing->meta = is_array($existingMeta) ? $existingMeta : [];
+            }
+
+            if (! $hasPageAssets && $existing->isDirty()) {
+                $this->assertCanChangeSharedWidget($widget);
+            }
+
             $existing->save();
 
             return $existing;
+        }
+
+        if (! $hasPageAssets) {
+            $this->assertCanChangeSharedWidget($widget);
         }
 
         /** @var WidgetAsset $widgetAsset */
@@ -1581,7 +1641,7 @@ trait ManagesAssets
                         continue;
                     }
 
-                    WidgetAsset::query()
+                    $rows = WidgetAsset::query()
                         ->when(
                             isset($asset['id']),
                             fn (EloquentBuilder $query): EloquentBuilder => $query->whereKey((int) $asset['id']),
@@ -1600,8 +1660,9 @@ trait ManagesAssets
                                 'pageable_type' => $this->pageContext()->getMorphClass(),
                                 'pageable_id' => $this->pageContext()->getKey(),
                             ]),
-                        )
-                        ->delete();
+                        );
+
+                    $this->deletableWidgetAssets($rows)->delete();
                 }
             }
         }

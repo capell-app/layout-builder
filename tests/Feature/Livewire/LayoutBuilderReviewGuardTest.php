@@ -92,5 +92,17 @@ it('stops the layout builder changing the layout of a page visitors see for an e
         ->call('addWidgetsToContainer', 'main', [$widget->getKey()])
         ->assertForbidden();
 
+    // The inspector panel saves widget fields without a slide-over action in front of it, so it checks for itself.
+    foreach ([['openInspectorWidget', ['main', 0]], ['saveInspectorWidget', []], ['saveCanvasWidgetHeading', ['main', 0, 1, 'Unreviewed heading']]] as [$method, $arguments]) {
+        Livewire::test(LayoutBuilder::class, [
+            'layoutId' => $layout->getKey(),
+            'siteId' => $site->getKey(),
+            'pageId' => $page->getKey(),
+            'pageClass' => Page::class,
+        ])
+            ->call($method, ...$arguments)
+            ->assertForbidden();
+    }
+
     expect(data_get($layout->refresh()->containers, 'main.widgets'))->toBe([]);
 });

@@ -130,6 +130,12 @@ trait ManagesLayoutBuilderState
         $this->visualPreviewStatus = $modified ? 'stale' : 'current';
 
         if ($modified) {
+            $this->keepUnsavedLayoutDraft();
+        } elseif ($wasModified) {
+            $this->forgetUnsavedLayoutDraft();
+        }
+
+        if ($modified) {
             $this->dispatch('capell-layout-builder-authoring-dirty');
 
             if (! $wasModified) {

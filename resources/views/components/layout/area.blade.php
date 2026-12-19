@@ -46,7 +46,7 @@
                     && is_string($widgetData['type'] ?? null)
                     && resolve(WidgetExtensionRegistry::class)->definition($widgetData['type']) !== null);
 
-            if ($layoutWidgets->isEmpty() && $layoutWidgetExtensions->isEmpty()) {
+            if ($layoutWidgets->isEmpty() && $layoutWidgetExtensions->isEmpty() && ! resolve(\Capell\LayoutBuilder\Support\Canvas\LayoutCanvasRenderScope::class)->isActive()) {
                 continue;
             }
 

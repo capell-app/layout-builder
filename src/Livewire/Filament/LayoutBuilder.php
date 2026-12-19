@@ -4,14 +4,22 @@ declare(strict_types=1);
 
 namespace Capell\LayoutBuilder\Livewire\Filament;
 
+use Capell\Admin\Actions\Pages\ResolveContentLockHolderNameAction;
+use Capell\Admin\Actions\Pages\ResolvePageEditorLockAction;
+use Capell\Admin\Data\Pages\PageEditorLockRequestData;
+use Capell\Admin\Enums\PageEditorLockOperation;
 use Capell\Admin\Enums\ResourceEnum;
 use Capell\Admin\Filament\Contracts\HasPageResource;
 use Capell\Admin\Support\AdminSurfaceLookup;
 use Capell\Admin\Support\SiteScope;
+use Capell\Core\Actions\ContentLocks\AcquireContentLockAction;
+use Capell\Core\Actions\ContentLocks\FindConflictingContentLockAction;
 use Capell\Core\Actions\GetResourceFromBlueprintAction;
 use Capell\Core\Contracts\Pageable;
+use Capell\Core\Models\ContentLock;
 use Capell\Core\Models\Contracts\Blueprintable;
 use Capell\Core\Models\Layout;
+use Capell\Core\Models\Page;
 use Capell\Core\Models\Site;
 use Capell\LayoutBuilder\Actions\ApplyStarterLayoutPresetAction;
 use Capell\LayoutBuilder\Actions\BuildLayoutBuilderTreeAction;
@@ -40,14 +48,19 @@ use Capell\LayoutBuilder\Enums\LayoutBreakpoint;
 use Capell\LayoutBuilder\Enums\LayoutBuilderEditorMode;
 use Capell\LayoutBuilder\Enums\LayoutPresetMode;
 use Capell\LayoutBuilder\Livewire\Filament\Concerns\AuthorizesLayoutBuilderAccess;
+use Capell\LayoutBuilder\Livewire\Filament\Concerns\EditsThemeInEditor;
+use Capell\LayoutBuilder\Livewire\Filament\Concerns\EditsWidgetInInspector;
 use Capell\LayoutBuilder\Livewire\Filament\Concerns\HasLayoutActions;
+use Capell\LayoutBuilder\Livewire\Filament\Concerns\KeepsUnsavedLayoutDraft;
 use Capell\LayoutBuilder\Livewire\Filament\Concerns\ManagesAssets;
 use Capell\LayoutBuilder\Livewire\Filament\Concerns\ManagesContainers;
 use Capell\LayoutBuilder\Livewire\Filament\Concerns\ManagesLayoutBuilderState;
 use Capell\LayoutBuilder\Livewire\Filament\Concerns\ManagesWidgets;
+use Capell\LayoutBuilder\Livewire\Filament\Concerns\SwitchesEditorPage;
 use Capell\LayoutBuilder\Models\LayoutPreset;
 use Capell\LayoutBuilder\Models\LayoutPresetUsage;
 use Capell\LayoutBuilder\Models\Widget;
+use Capell\LayoutBuilder\Support\Canvas\LayoutCanvasDraftStore;
 use Capell\LayoutBuilder\Support\LayoutAreas\LayoutAreaRegistry;
 use Capell\LayoutBuilder\Support\LayoutBuilderAdminRegistrar;
 use Capell\LayoutBuilder\Support\LayoutClipboard;
@@ -59,11 +72,15 @@ use Filament\Forms\Concerns\InteractsWithForms;
 use Filament\Forms\Contracts\HasForms;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
+use Filament\Schemas\Schema;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Contracts\View\Factory;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Session as SessionFacade;
 use InvalidArgumentException;
 use Livewire\Attributes\Computed;
@@ -75,22 +92,32 @@ use Throwable;
 
 /**
  * @property-read ?Pageable $page
+ * @property-read bool $pageIsHeldBySomeoneElse
+ * @property-read array<string, mixed>|null $pageLockConfiguration
  * @property-read mixed $changeLayoutAction
  * @property-read mixed $cloneLayoutForPageAction
  * @property-read mixed $duplicateLayoutAction
  * @property-read mixed $addWidgetAction
  * @property-read mixed $editWidgetAssetAction
+ * @property-read Schema $inspectorWidgetForm
+ * @property-read Schema $themeForm
+ * @property-read string $themePreviewCss
+ * @property-read bool $themeModified
  */
 class LayoutBuilder extends Component implements HasActions, HasForms, HasPageResource, LayoutEditorState
 {
     use AuthorizesLayoutBuilderAccess;
+    use EditsThemeInEditor;
+    use EditsWidgetInInspector;
     use HasLayoutActions;
     use InteractsWithActions;
     use InteractsWithForms;
+    use KeepsUnsavedLayoutDraft;
     use ManagesAssets;
     use ManagesContainers;
     use ManagesLayoutBuilderState;
     use ManagesWidgets;
+    use SwitchesEditorPage;
 
     private const int SERVER_SIDE_STATE_THRESHOLD_BYTES = 131072;
 
@@ -135,8 +162,15 @@ class LayoutBuilder extends Component implements HasActions, HasForms, HasPageRe
 
     public bool $layoutModified = false;
 
-    /** Set by the admin page editor, whose own Save also saves this layout. */
-    public bool $savedByPageForm = false;
+    /**
+     * Set by the full-screen visual editor, which has no page form around it:
+     * it opens on the layout canvas and cannot switch the page to another layout.
+     */
+    #[Locked]
+    public bool $fullScreen = false;
+
+    #[Locked]
+    public string $canvasDraftToken = '';
 
     /**
      * @var array<array-key, mixed>
@@ -198,6 +232,8 @@ class LayoutBuilder extends Component implements HasActions, HasForms, HasPageRe
     /** @var view-string */
     protected string $view = 'capell-layout-builder::livewire.filament.layout-builder.index';
 
+    private bool $saveFailureAnnouncedByCaller = false;
+
     public static function getResource(): string
     {
         return AdminSurfaceLookup::resource(ResourceEnum::Page);
@@ -210,24 +246,35 @@ class LayoutBuilder extends Component implements HasActions, HasForms, HasPageRe
         ?string $pageClass = null,
         ?string $initialContainerKey = null,
         ?int $initialWidgetIndex = null,
-        bool $savedByPageForm = false,
+        bool $fullScreen = false,
     ): void {
-        $this->savedByPageForm = $savedByPageForm;
+        $this->fullScreen = $fullScreen;
         $this->resolveMountModels($layoutId, $siteId, $pageId, $pageClass);
         $this->assertLayoutMatchesPageSite();
 
         $this->editorMode = $this->resolveInitialEditorMode();
+
+        if ($fullScreen && $this->canEditLayout()) {
+            // Someone who opened the visual editor came to arrange the layout.
+            $this->editorMode = LayoutBuilderEditorMode::LayoutFirst->value;
+        }
+
         $this->assertCanUseLayoutBuilder();
 
         $this->loadNew();
         $this->openLayoutEditOnTheLayoutBuilder();
         $this->rememberLayoutVersion();
         $this->initializeVisualEditor($initialContainerKey, $initialWidgetIndex);
+        $this->offerUnsavedLayoutDraft();
+        $this->takePageLock();
     }
 
     public function boot(): void
     {
         throw_if(! Filament::auth()->check(), AuthenticationException::class);
+
+        // Admin's page-lock banner opens this action by its dashed name, which no method name can match.
+        $this->cacheAction($this->takeOverContentLockAction());
     }
 
     public function hydrate(): void
@@ -329,12 +376,19 @@ class LayoutBuilder extends Component implements HasActions, HasForms, HasPageRe
             return true;
         }
 
-        $saved = $this->saveLayout(
-            withNotifications: $withNotifications,
-            linkedPreset: $linkedPreset,
-            linkedPresetLink: $linkedPresetLink,
-            linkedContainerKey: $linkedContainerKey,
-        );
+        // The notice below already explains the failure, so saveLayout stays quiet.
+        $this->saveFailureAnnouncedByCaller = $withNotifications;
+
+        try {
+            $saved = $this->saveLayout(
+                withNotifications: $withNotifications,
+                linkedPreset: $linkedPreset,
+                linkedPresetLink: $linkedPresetLink,
+                linkedContainerKey: $linkedContainerKey,
+            );
+        } finally {
+            $this->saveFailureAnnouncedByCaller = false;
+        }
 
         // The page has already saved and said so; say plainly that its layout did not.
         if (! $saved && $withNotifications) {
@@ -360,13 +414,18 @@ class LayoutBuilder extends Component implements HasActions, HasForms, HasPageRe
         }
 
         $this->ensureLoaded();
+
+        if ($this->pageIsHeldBySomeoneElse) {
+            return $this->failSave('layoutConflict', __('capell-layout-builder::message.layout_page_locked'));
+        }
+
+        $this->takePageLock();
+
         $this->assertKnownContainerStructure();
         $this->refreshLayoutDiagnostics();
 
         if ($this->hasBlockingLayoutDiagnostics()) {
-            $this->addError('layoutDiagnostics', __('capell-layout-builder::message.layout_has_blocking_diagnostics'));
-
-            return false;
+            return $this->failSave('layoutDiagnostics', __('capell-layout-builder::message.layout_has_blocking_diagnostics'));
         }
 
         try {
@@ -383,9 +442,7 @@ class LayoutBuilder extends Component implements HasActions, HasForms, HasPageRe
                 linkedContainerKey: $linkedContainerKey,
             );
         } catch (LogicException $exception) {
-            $this->addError('layoutConflict', $exception->getMessage());
-
-            return false;
+            return $this->failSave('layoutConflict', $exception->getMessage());
         }
 
         $this->rememberLayoutVersion();
@@ -550,6 +607,7 @@ class LayoutBuilder extends Component implements HasActions, HasForms, HasPageRe
             page: $this->page,
             selectedContainerKey: $this->selectedContainerKey,
             selectedWidgetIndex: $this->selectedWidgetIndex,
+            layoutPageCount: $this->layout->exists ? $this->layout->pages()->count() : null,
         );
     }
 
@@ -628,6 +686,40 @@ class LayoutBuilder extends Component implements HasActions, HasForms, HasPageRe
         $this->prepareVisualPreview($pageFormState);
     }
 
+    /**
+     * Where the canvas loads this page in its real theme, or null when there is no page to render.
+     */
+    public function canvasFrameUrl(): ?string
+    {
+        $page = $this->page;
+
+        if (! $page instanceof Page || ! $page->exists || ! Route::has('capell-layout-builder.canvas')) {
+            return null;
+        }
+
+        $userId = auth()->id();
+
+        if ($userId === null) {
+            return null;
+        }
+
+        $this->ensureLoaded();
+
+        $drafts = resolve(LayoutCanvasDraftStore::class);
+
+        if ($this->canvasDraftToken === '') {
+            $this->canvasDraftToken = $drafts->newToken();
+        }
+
+        $containers = $this->containers ?? [];
+        $drafts->put($this->canvasDraftToken, $userId, $this->integerKey($page), $this->integerKey($this->layout), $containers, $this->assets);
+
+        return route('capell-layout-builder.canvas', [
+            'token' => $this->canvasDraftToken,
+            'v' => substr(hash('xxh128', (string) json_encode([$containers, $this->assets])), 0, 16),
+        ], absolute: false);
+    }
+
     public function visualPreviewHtml(): string
     {
         return $this->prepareVisualPreview()->html;
@@ -692,6 +784,7 @@ class LayoutBuilder extends Component implements HasActions, HasForms, HasPageRe
     public function undoLayoutMutation(): void
     {
         $this->assertCanUpdateLayout();
+        $this->assertPageIsNotHeldBySomeoneElse();
 
         if ($this->layoutUndoSnapshots === []) {
             return;
@@ -720,6 +813,7 @@ class LayoutBuilder extends Component implements HasActions, HasForms, HasPageRe
     public function redoLayoutMutation(): void
     {
         $this->assertCanUpdateLayout();
+        $this->assertPageIsNotHeldBySomeoneElse();
 
         if ($this->layoutRedoSnapshots === []) {
             return;
@@ -1142,6 +1236,71 @@ class LayoutBuilder extends Component implements HasActions, HasForms, HasPageRe
             ->send();
     }
 
+    /**
+     * True while another editor holds this page. A computed property, so the browser cannot call it as an action.
+     */
+    #[Computed]
+    public function pageIsHeldBySomeoneElse(): bool
+    {
+        return $this->pageLockConflict() instanceof ContentLock;
+    }
+
+    /**
+     * What Admin's page-lock heartbeat needs: it renews the lock while this editor is open, releases it when the tab closes
+     * and makes everything inside the editor read-only while someone else holds the page.
+     *
+     * @return array<string, mixed>|null
+     */
+    #[Computed]
+    public function pageLockConfiguration(): ?array
+    {
+        if (! $this->page instanceof Model || ! $this->canEditLayout() || ! Route::has('capell-admin.api.pages.content-lock.heartbeat')) {
+            return null;
+        }
+
+        $parameters = ['page' => $this->page, 'type' => $this->page->getMorphClass()];
+        $holder = $this->pageLockConflict();
+
+        return [
+            'heartbeatUrl' => route('capell-admin.api.pages.content-lock.heartbeat', $parameters),
+            'releaseUrl' => route('capell-admin.api.pages.content-lock.release', $parameters),
+            'logoutUrl' => '',
+            'csrfToken' => csrf_token(),
+            'intervalMs' => 30_000,
+            'initialConflict' => $holder instanceof ContentLock,
+            'pageId' => $this->integerKey($this->page),
+            'storageKey' => 'capell-layout-builder-lock-' . $this->page->getMorphClass() . '-' . $this->page->getKey(),
+            'formSelector' => '[data-layout-builder-lock-scope]',
+            'localDraftDebounceMs' => 750,
+            'localDraftTtlMs' => 86_400_000,
+            'localDraftVersion' => 1,
+            'localDraftSession' => '',
+            'contentLockReadOnlyMessage' => $holder instanceof ContentLock
+                ? __('capell-admin::message.content_lock_held_by', ['name' => ResolveContentLockHolderNameAction::run($holder->user)])
+                : __('capell-admin::message.content_lock_read_only'),
+            'contentLockPermissionMessage' => __('capell-admin::message.content_lock_permission'),
+            'contentLockUnavailableMessage' => __('capell-admin::message.content_lock_unavailable'),
+            'contentLockTakeoverLabel' => __('capell-admin::button.take_over_content_lock'),
+        ];
+    }
+
+    /**
+     * Take the page from whoever holds it, for an editor who may edit it. Called by the "take over" action.
+     */
+    public function takeOverPageLock(): void
+    {
+        $user = auth()->user();
+
+        if (! $this->page instanceof Model || $user === null) {
+            return;
+        }
+
+        Gate::forUser($user)->authorize('update', $this->page);
+        ResolvePageEditorLockAction::run(new PageEditorLockRequestData($this->page, $user, PageEditorLockOperation::TakeOver));
+        unset($this->pageIsHeldBySomeoneElse, $this->pageLockConfiguration);
+        $this->dispatch('content-lock-taken-over', pageId: $this->integerKey($this->page));
+    }
+
     protected function initializeVisualEditor(?string $initialContainerKey = null, ?int $initialWidgetIndex = null): void
     {
         if (
@@ -1152,6 +1311,11 @@ class LayoutBuilder extends Component implements HasActions, HasForms, HasPageRe
             $this->selectedContainerKey = $initialContainerKey;
             $this->selectedWidgetIndex = $initialWidgetIndex;
             $this->selectedPreviewNodeHandle = $this->handleForWidget($initialContainerKey, $initialWidgetIndex);
+        } elseif ($initialContainerKey !== null && array_key_exists($initialContainerKey, $this->containers ?? [])) {
+            // A link to one section opens with that section chosen.
+            $this->selectedContainerKey = $initialContainerKey;
+            $this->selectedWidgetIndex = null;
+            $this->selectedPreviewNodeHandle = $this->handleForContainer($initialContainerKey);
         } else {
             $firstContainerKey = array_key_first($this->containers ?? []);
             $this->selectedContainerKey ??= is_string($firstContainerKey) ? $firstContainerKey : null;
@@ -1164,8 +1328,54 @@ class LayoutBuilder extends Component implements HasActions, HasForms, HasPageRe
         $this->refreshVisualPreview();
     }
 
+    private function assertPageIsNotHeldBySomeoneElse(): void
+    {
+        throw_if($this->pageIsHeldBySomeoneElse, AuthorizationException::class, __('capell-layout-builder::message.layout_page_locked'));
+    }
+
     /**
-     * Editing a layout on its own is arranging it, so it opens on the Layout builder; so does any layout with no content to edit.
+     * Record why a save failed and say so, so an edit is never dropped without the editor being told.
+     */
+    private function failSave(string $errorKey, string $message): false
+    {
+        $this->addError($errorKey, $message);
+
+        if (! $this->saveFailureAnnouncedByCaller) {
+            Notification::make('layout-save-failed')
+                ->title(__('capell-layout-builder::message.layout_save_failed_title'))
+                ->body($message)
+                ->danger()
+                ->persistent()
+                ->send();
+        }
+
+        return false;
+    }
+
+    private function pageLockConflict(): ?ContentLock
+    {
+        $user = auth()->user();
+
+        if (! $this->page instanceof Model || $user === null) {
+            return null;
+        }
+
+        return FindConflictingContentLockAction::run($this->page, $user);
+    }
+
+    private function takePageLock(): void
+    {
+        $user = auth()->user();
+
+        if (! $this->page instanceof Model || $user === null || ! $this->canEditLayout() || $this->pageLockConflict() instanceof ContentLock) {
+            return;
+        }
+
+        AcquireContentLockAction::run($this->page, $user);
+    }
+
+    /**
+     * There is one editor. The content list is only for someone who may edit content and not the layout.
      */
     private function openLayoutEditOnTheLayoutBuilder(): void
     {
@@ -1173,9 +1383,7 @@ class LayoutBuilder extends Component implements HasActions, HasForms, HasPageRe
             return;
         }
 
-        if ($this->page === null || ! $this->offersContentEditor()) {
-            $this->editorMode = LayoutBuilderEditorMode::LayoutFirst->value;
-        }
+        $this->editorMode = LayoutBuilderEditorMode::LayoutFirst->value;
     }
 
     /**
@@ -1550,5 +1758,12 @@ class LayoutBuilder extends Component implements HasActions, HasForms, HasPageRe
         $meta = is_array($container) && is_array($container['meta'] ?? null) ? $container['meta'] : [];
 
         return LayoutPresetLinkData::fromMeta($meta);
+    }
+
+    private function integerKey(Pageable|Layout $record): int
+    {
+        $key = $record->getKey();
+
+        return is_numeric($key) ? (int) $key : 0;
     }
 }

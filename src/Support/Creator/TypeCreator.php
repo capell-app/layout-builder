@@ -7,7 +7,6 @@ namespace Capell\LayoutBuilder\Support\Creator;
 use Capell\Core\Enums\AssetComponentEnum as CapellAssetComponentEnum;
 use Capell\Core\Enums\AssetEnum;
 use Capell\Core\Enums\ContentStructure;
-use Capell\Core\Facades\CapellCore;
 use Capell\Core\Models\Blueprint;
 use Capell\LayoutBuilder\Enums\ContentTypeEnum;
 use Capell\LayoutBuilder\Enums\LayoutTypeEnum;
@@ -40,11 +39,6 @@ class TypeCreator
 
     public function createDefaultContentType(): void
     {
-        if (! CapellCore::isPackageAvailable('capell-app/content-sections')
-            || ! CapellCore::isPackageEnabled('capell-app/content-sections')) {
-            return;
-        }
-
         $this->typeModel::query()->firstOrCreate([
             'default' => true,
             'type' => 'section',
@@ -60,11 +54,6 @@ class TypeCreator
 
     public function createBuilderContentType(): void
     {
-        if (! CapellCore::isPackageAvailable('capell-app/content-sections')
-            || ! CapellCore::isPackageEnabled('capell-app/content-sections')) {
-            return;
-        }
-
         $this->typeModel::query()->firstOrCreate([
             'key' => ContentTypeEnum::Builder->value,
             'type' => 'section',

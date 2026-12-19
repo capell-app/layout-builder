@@ -10,6 +10,10 @@ use Capell\Admin\Support\SiteScope;
 use Capell\LayoutBuilder\Enums\LayoutPresetMode;
 use Capell\LayoutBuilder\Filament\Resources\LayoutPresets\Pages\ListLayoutPresets;
 use Capell\LayoutBuilder\Models\LayoutPreset;
+use Filament\Actions\Action;
+use Filament\Actions\DeleteAction;
+use Filament\Forms\Components\TextInput;
+use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
@@ -59,6 +63,40 @@ final class LayoutPresetResource extends Resource
                 TextColumn::make('revision')->label(__('capell-layout-builder::table.revision'))->sortable()->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('usages_count')->counts('usages')->label(__('capell-layout-builder::table.usage_count'))->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('updated_at')->since()->sortable(),
+            ])
+            ->recordActions([
+                Action::make('rename')
+                    ->label(__('capell-layout-builder::generic.rename_layout_preset'))
+                    ->icon(Heroicon::OutlinedPencilSquare)
+                    ->authorize('update')
+                    ->fillForm(fn (LayoutPreset $record): array => ['name' => $record->name])
+                    ->schema([
+                        TextInput::make('name')
+                            ->label(__('capell-layout-builder::table.name'))
+                            ->required()
+                            ->maxLength(255),
+                    ])
+                    ->action(function (LayoutPreset $record, array $data): void {
+                        $record->update(['name' => $data['name']]);
+                    }),
+                DeleteAction::make()
+                    ->authorize('delete')
+                    ->modalDescription(__('capell-layout-builder::generic.delete_layout_preset_description'))
+                    ->before(function (DeleteAction $action, LayoutPreset $record): void {
+                        // Deleting cascades to the usage links, which would silently unsync every layout using it.
+                        $uses = $record->mode === LayoutPresetMode::Linked ? $record->usages()->count() : 0;
+                        if ($uses === 0) {
+                            return;
+                        }
+
+                        Notification::make()
+                            ->warning()
+                            ->title(__('capell-layout-builder::generic.layout_preset_in_use'))
+                            ->body(trans_choice('capell-layout-builder::generic.layout_preset_in_use_body', $uses, ['count' => $uses]))
+                            ->send();
+
+                        $action->halt();
+                    }),
             ])
             ->emptyStateHeading(__('capell-layout-builder::generic.no_layout_presets'))
             ->emptyStateDescription(__('capell-layout-builder::generic.no_layout_presets_description'))

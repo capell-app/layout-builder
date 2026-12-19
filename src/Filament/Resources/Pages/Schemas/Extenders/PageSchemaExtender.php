@@ -7,11 +7,10 @@ namespace Capell\LayoutBuilder\Filament\Resources\Pages\Schemas\Extenders;
 use Capell\Admin\Contracts\Extenders;
 use Capell\Admin\Enums\PageTranslationSchemaHookEnum;
 use Capell\Core\Contracts\Pageable;
-use Capell\Core\Models\Blueprint;
+use Capell\Core\Enums\PageEditingMode;
 use Capell\Core\Models\Layout;
-use Capell\LayoutBuilder\Filament\Components\Forms\Page\AddToPageAction;
-use Capell\LayoutBuilder\Filament\Components\Forms\Page\Tab\ArrangeTab;
 use Capell\LayoutBuilder\Filament\Components\Forms\Page\Tab\LayoutTab;
+use Capell\LayoutBuilder\Filament\Components\Forms\Page\Tab\OutlineTab;
 use Filament\Schemas\Components\Component;
 use Filament\Schemas\Components\Tabs\Tab;
 use Filament\Schemas\Schema;
@@ -35,7 +34,7 @@ class PageSchemaExtender implements Extenders\PageSchemaExtender
         );
 
         if (! $hasLayoutTab) {
-            array_unshift($tabs, LayoutTab::make(), ArrangeTab::make());
+            array_unshift($tabs, LayoutTab::make(), OutlineTab::make());
         }
 
         return $tabs;
@@ -50,14 +49,19 @@ class PageSchemaExtender implements Extenders\PageSchemaExtender
     }
 
     /**
+     * Widgets are added in the visual editor, so the page form's sidebar gets nothing.
+     *
      * @return array<int, Component>
      */
     public function extendSidebarComponents(Schema $configurator): array
     {
-        // Once for the page, not once per language: the sidebar is the one page-level slot.
-        return $this->isLayoutEditable($configurator) ? [AddToPageAction::make()] : [];
+        return [];
     }
 
+    /**
+     * Whether the page form shows its layout: not for a page whose form is title and
+     * content only, nor for a layout that has switched the builder off.
+     */
     private function isLayoutEditable(Schema $configurator): bool
     {
         $record = $configurator->getRecord();
@@ -66,13 +70,7 @@ class PageSchemaExtender implements Extenders\PageSchemaExtender
             return true;
         }
 
-        $type = $record->getRelationValue('blueprint');
-
-        if (! $type instanceof Blueprint) {
-            return true;
-        }
-
-        if ($type->getMeta('layout_editable') === false) {
+        if (! PageEditingMode::forPage($record)->showsLayout()) {
             return false;
         }
 

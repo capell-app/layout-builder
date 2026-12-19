@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Capell\LayoutBuilder\Actions;
 
 use Capell\LayoutBuilder\Support\LayoutAreas\LayoutAreaRegistry;
+use Capell\LayoutBuilder\Support\LayoutContainerVisibility;
 use Lorisleiva\Actions\Concerns\AsFake;
 use Lorisleiva\Actions\Concerns\AsObject;
 
@@ -26,7 +27,8 @@ final class ResolveLayoutAreaContainersAction
 
         $areaKey = $this->areas->normalizeAreaKey($area);
 
-        return collect($containers)
+        // Public area rendering only: a hidden container renders nothing there.
+        return collect(LayoutContainerVisibility::visible($containers))
             ->filter(fn (mixed $container): bool => is_array($container) && $this->areas->containerArea($container) === $areaKey)
             ->map(fn (array $container): array => $container)
             ->all();

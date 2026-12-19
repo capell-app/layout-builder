@@ -1237,6 +1237,16 @@
     grid-column: 1 / -1;
 }
 
+.layout-builder-inspector-note {
+    margin-top: 0.5rem;
+    color: rgb(107, 114, 128);
+    font-size: 0.75rem;
+}
+
+.dark .layout-builder-inspector-note {
+    color: rgb(148, 163, 184);
+}
+
 .layout-builder-inspector-action.is-loading,
 .layout-builder-inspector-row-button.is-loading {
     position: relative;
@@ -1310,6 +1320,17 @@
     color: rgb(75, 85, 99);
     font-size: 0.6875rem;
     font-weight: 700;
+}
+
+/* A hidden container is dimmed and carries a "Hidden" label, so the state never relies on colour alone. */
+.layout-builder-tree-row-hidden .layout-builder-tree-row-icon,
+.layout-builder-tree-row-hidden .layout-builder-tree-row-main {
+    opacity: 0.6;
+}
+
+.layout-builder-tree-badge-hidden {
+    border: 1px dashed rgb(156, 163, 175);
+    background: transparent;
 }
 
 .layout-builder-tree-empty {
@@ -2230,4 +2251,327 @@
     box-shadow:
         0 0 0 1px rgba(3, 7, 18, 0.05),
         0 1px 3px rgba(0, 0, 0, 0.06);
+}
+
+/* Full-screen visual editor: no admin sidebar or top bar, the builder fills the window. */
+.layout-builder-fullscreen {
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+    min-height: 100dvh;
+    background: rgb(241, 245, 249);
+}
+
+.dark .layout-builder-fullscreen {
+    background: rgb(3, 7, 18);
+}
+
+.layout-builder-fullscreen-bar {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    /* Above the builder's sticky toolbar (30), or the publish menu opens behind it. */
+    position: relative;
+    z-index: 35;
+    min-height: 3rem;
+    border-bottom: 1px solid rgba(15, 23, 42, 0.08);
+    background: rgb(255, 255, 255);
+    padding: 0.375rem 0.75rem;
+}
+
+.layout-builder-fullscreen-publish {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 0.25rem;
+    margin-inline-start: auto;
+}
+
+.dark .layout-builder-fullscreen-bar {
+    border-bottom-color: rgba(255, 255, 255, 0.1);
+    background: rgb(17, 24, 39);
+}
+
+.layout-builder-fullscreen-back {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 0.375rem;
+    min-height: 2.25rem;
+    border-radius: 0.5rem;
+    padding: 0 0.625rem;
+    color: rgb(55, 65, 81);
+    font-size: 0.875rem;
+    font-weight: 500;
+}
+
+.layout-builder-fullscreen-back:hover {
+    background: rgb(243, 244, 246);
+}
+
+.layout-builder-fullscreen-back:focus-visible {
+    outline: 2px solid var(--primary-600, rgb(37, 99, 235));
+    outline-offset: 2px;
+}
+
+.dark .layout-builder-fullscreen-back {
+    color: rgb(229, 231, 235);
+}
+
+.dark .layout-builder-fullscreen-back:hover {
+    background: rgba(255, 255, 255, 0.06);
+}
+
+.layout-builder-fullscreen-heading {
+    display: flex;
+    min-width: 0;
+    flex: 1 1 auto;
+    align-items: baseline;
+    gap: 0.75rem;
+    border-left: 1px solid rgba(15, 23, 42, 0.1);
+    padding-left: 0.75rem;
+}
+
+.dark .layout-builder-fullscreen-heading {
+    border-left-color: rgba(255, 255, 255, 0.12);
+}
+
+.layout-builder-fullscreen-title {
+    overflow: hidden;
+    color: rgb(3, 7, 18);
+    font-size: 0.9375rem;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.dark .layout-builder-fullscreen-title {
+    color: rgb(255, 255, 255);
+}
+
+.layout-builder-fullscreen-meta {
+    overflow: hidden;
+    color: rgb(75, 85, 99);
+    font-size: 0.8125rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.dark .layout-builder-fullscreen-meta {
+    color: rgb(156, 163, 175);
+}
+
+.layout-builder-fullscreen-body {
+    display: flex;
+    min-height: 0;
+    flex: 1 1 auto;
+    flex-direction: column;
+}
+
+.layout-builder-fullscreen-body > div {
+    flex: 1 1 auto;
+}
+
+.layout-builder-fullscreen .layout-builder-visual-editor {
+    border-radius: 0;
+    box-shadow: none;
+}
+
+.layout-builder-fullscreen .layout-builder-visual-grid {
+    min-height: calc(100dvh - 3rem - 3.75rem);
+}
+
+.layout-builder-fullscreen .layout-builder-impact-note {
+    margin: 0;
+    border-radius: 0;
+}
+
+.layout-builder-fullscreen-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1rem;
+    margin: auto;
+    max-width: 28rem;
+    padding: 3rem 1.5rem;
+    color: rgb(55, 65, 81);
+    font-size: 0.9375rem;
+    text-align: center;
+}
+
+.dark .layout-builder-fullscreen-empty {
+    color: rgb(209, 213, 219);
+}
+
+@media (max-width: 639.98px) {
+    .layout-builder-fullscreen-back span {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+    }
+
+    .layout-builder-fullscreen-meta {
+        display: none;
+    }
+}
+
+/* The page form's outline: the layout's containers and widgets as links into the visual editor. */
+.layout-builder-outline-sections,
+.layout-builder-outline-widgets {
+    display: grid;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.layout-builder-outline-sections {
+    gap: 0.75rem;
+}
+
+.layout-builder-outline-widgets {
+    gap: 0.125rem;
+    margin-top: 0.25rem;
+    padding-inline-start: 1rem;
+}
+
+.layout-builder-outline-link {
+    border-radius: 0.25rem;
+    color: rgb(55, 65, 81);
+    font-size: 0.875rem;
+    text-decoration: underline;
+    text-decoration-color: transparent;
+    text-underline-offset: 0.2em;
+}
+
+.layout-builder-outline-link:hover {
+    text-decoration-color: currentColor;
+}
+
+.layout-builder-outline-link:focus-visible {
+    outline: 2px solid var(--primary-600, rgb(37, 99, 235));
+    outline-offset: 2px;
+}
+
+.layout-builder-outline-section-link {
+    color: rgb(3, 7, 18);
+    font-weight: 600;
+}
+
+.layout-builder-outline-link-missing {
+    color: rgb(180, 83, 9);
+}
+
+.layout-builder-outline-note {
+    margin: 0.25rem 0 0;
+    color: rgb(75, 85, 99);
+    font-size: 0.875rem;
+}
+
+.dark .layout-builder-outline-link {
+    color: rgb(209, 213, 219);
+}
+
+.dark .layout-builder-outline-section-link {
+    color: rgb(255, 255, 255);
+}
+
+.dark .layout-builder-outline-link-missing {
+    color: rgb(251, 191, 36);
+}
+
+.dark .layout-builder-outline-note {
+    color: rgb(156, 163, 175);
+}
+
+/* Theme rail: takes the structure tree's column beside the canvas. On a narrow editor it sits along the bottom, so the colours stay in view. */
+.layout-builder-theme-rail {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: 0.75rem;
+    overflow-y: auto;
+    border-right: 1px solid rgba(15, 23, 42, 0.1);
+    background: rgb(252, 255, 251);
+    padding: 1rem;
+}
+
+.layout-builder-theme-rail:focus {
+    outline: none;
+}
+
+.dark .layout-builder-theme-rail {
+    border-color: rgba(255, 255, 255, 0.08);
+    background: rgb(17, 24, 39);
+}
+
+.layout-builder-theme-rail-note {
+    margin: 0;
+    color: rgb(75, 85, 99);
+    font-size: 0.8125rem;
+}
+
+.dark .layout-builder-theme-rail-note {
+    color: rgb(156, 163, 175);
+}
+
+.layout-builder-theme-rail-form {
+    display: grid;
+    gap: 1rem;
+    background: inherit;
+}
+
+.layout-builder-theme-rail-save {
+    position: sticky;
+    bottom: -1rem;
+    margin-inline: -1rem;
+    background: inherit;
+    padding: 0.75rem 1rem;
+}
+
+@container (min-width: 72.01rem) {
+    /* As tall as the window under the toolbar, so Save theme stays in view while the fields scroll. */
+    .layout-builder-theme-rail {
+        position: sticky;
+        top: 4rem;
+        align-self: start;
+        height: calc(100dvh - 6.75rem);
+    }
+
+    .layout-builder-fullscreen .layout-builder-theme-rail {
+        top: 0;
+    }
+
+    .layout-builder-visual-editor[data-theme-open='true']
+        .layout-builder-visual-panel-tree {
+        display: none;
+    }
+
+    .layout-builder-visual-editor[data-theme-open='true'][data-inspector-open='true']
+        .layout-builder-visual-grid {
+        grid-template-columns: minmax(16rem, 17.5rem) minmax(0, 1fr) minmax(
+                16rem,
+                17.5rem
+            );
+    }
+
+    .layout-builder-visual-editor[data-theme-open='true'][data-inspector-open='false']
+        .layout-builder-visual-grid {
+        grid-template-columns: minmax(16rem, 17.5rem) minmax(0, 1fr);
+    }
+}
+
+@container (max-width: 72rem) {
+    .layout-builder-theme-rail {
+        position: fixed;
+        inset: auto 0 0;
+        z-index: 34;
+        max-height: 45dvh;
+        border-top: 1px solid rgba(15, 23, 42, 0.1);
+        border-right: 0;
+        box-shadow: 0 -12px 40px rgba(15, 23, 42, 0.2);
+    }
 }

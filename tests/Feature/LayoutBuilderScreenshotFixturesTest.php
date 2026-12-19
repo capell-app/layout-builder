@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Capell\LayoutBuilder\Tests\Feature;
 
-use Capell\Admin\Filament\Resources\Pages\Pages\EditPage;
 use Capell\Core\Actions\SetupPageUrlsAction;
 use Capell\Core\Enums\ContentStructure;
 use Capell\Core\Facades\CapellCore;
@@ -14,10 +13,12 @@ use Capell\Core\Models\Layout;
 use Capell\Core\Models\Page;
 use Capell\Core\Models\Site;
 use Capell\Core\Models\SiteDomain;
+use Capell\ExtraWidgets\Tests\Support\ExtraWidgetProviders;
 use Capell\Frontend\Actions\BuildPublicPageRenderDataAction;
 use Capell\Frontend\Data\FrontendRenderContextData;
 use Capell\LayoutBuilder\Actions\SeedWidgetIntegrityScreenshotFixturesAction;
 use Capell\LayoutBuilder\Actions\WidgetExtensions\RenderPublicWidgetExtensionAction;
+use Capell\LayoutBuilder\Filament\Resources\Pages\Pages\VisualEditorPage;
 use Capell\LayoutBuilder\Livewire\Filament\LayoutBuilder;
 use Capell\LayoutBuilder\Models\Widget;
 use Capell\LayoutBuilder\Models\WidgetAsset;
@@ -167,7 +168,7 @@ final class LayoutBuilderScreenshotFixturesTest extends LayoutBuilderTestCase
         $admin = User::factory()->create()->assignRole('super_admin');
 
         $this->actingAs($admin)->get('/screenshot-fixtures/layout-builder-admin-editor')
-            ->assertRedirect('/admin/pages/' . $page->getRouteKey() . '/edit');
+            ->assertRedirect('/admin/pages/' . $page->getRouteKey() . '/visual-editor');
 
         $this->assertSame($counts, [Page::query()->count(), Layout::query()->count(), Widget::query()->count()]);
         $this->assertSame($before, $other->fresh()->getRawOriginal());
@@ -369,15 +370,20 @@ final class LayoutBuilderScreenshotFixturesTest extends LayoutBuilderTestCase
 
         $this->actingAs($admin)
             ->get('/screenshot-fixtures/layout-builder-admin-editor')
-            ->assertRedirect('/admin/pages/' . $key . '/edit');
+            ->assertRedirect('/admin/pages/' . $key . '/visual-editor');
 
-        // The Layout tab opens on a one-line summary with the page's builder in its Arrange section below it.
+        // The page form sums up the layout and lists its containers; the builder opens in the visual editor.
         $this->get('/admin/pages/' . $key . '/edit')
             ->assertOk()
             ->assertSee('Uses layout ' . $page->layout?->name, false)
+            ->assertSee('data-layout-builder-surface="page-outline"', false)
+            ->assertDontSee('data-layout-builder-surface="visual-editor"', false);
+
+        $this->get('/admin/pages/' . $key . '/visual-editor')
+            ->assertOk()
             ->assertSee('data-layout-builder-surface="visual-editor"', false);
 
-        Livewire::test(EditPage::class, ['record' => $key])
+        Livewire::test(VisualEditorPage::class, ['record' => $key])
             ->assertSeeHtml('data-layout-builder-surface="visual-editor"')
             ->assertSeeHtml('class="layout-builder-visual-toolbar"')
             ->assertSeeHtml('data-layout-builder-tree-item="main"')
@@ -624,11 +630,8 @@ final class LayoutBuilderScreenshotFixturesTest extends LayoutBuilderTestCase
     {
         Storage::fake('public');
         $this->assertTrue(DB::connection()->getPdo()->inTransaction(), 'Widget fixture migrations must preserve the test transaction.');
-        foreach (['AudioPlaylist', 'BeforeAfter', 'ContentReveal', 'Countdown', 'DataChart', 'Hotspots', 'LivePoll', 'LocationMap', 'Slideshow', 'YouTube'] as $name) {
-            $provider = 'Capell\\Widget' . $name . '\\Providers\\Widget' . $name . 'ServiceProvider';
-            CapellCore::forcePackageInstalled($provider::$packageName);
-            $this->app->register($provider);
-        }
+        CapellCore::forcePackageInstalled('capell-app/extra-widgets');
+        ExtraWidgetProviders::register($this->app);
 
         $site = Site::factory()->create(['default' => true]);
         SiteDomain::query()->updateOrCreate([
@@ -715,7 +718,7 @@ final class LayoutBuilderScreenshotFixturesTest extends LayoutBuilderTestCase
     protected function dependencyMigrationSourceFiles(): array
     {
         // Widget preparation needs poll tables without committing the transaction that owns its fixture rows.
-        $files = glob(dirname(__DIR__, 3) . '/widget-live-poll/database/migrations/*.php') ?: [];
+        $files = glob(dirname(__DIR__, 3) . '/extra-widgets/database/migrations/*.php') ?: [];
 
         return [...parent::dependencyMigrationSourceFiles(), ...$files];
     }

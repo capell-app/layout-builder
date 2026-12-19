@@ -52,9 +52,10 @@ final class LayoutBuilderRuntimeManifestContributor implements FrontendRuntimeMa
         }
 
         $widgetKeys = collect();
-        $containers = $layout->containers;
+        // A hidden container renders nothing, so its widgets ask for no runtime.
+        $containers = LayoutContainerVisibility::visible($layout->containers);
 
-        if (is_array($containers)) {
+        if ($containers !== []) {
             foreach ($containers as $container) {
                 if (! is_array($container)) {
                     continue;

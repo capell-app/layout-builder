@@ -8,5 +8,5 @@ return [
     'layouts_tabs' => 'Layouts and presets',
     'widgets' => 'Widgets',
     'tour_title' => 'Layout builder and widgets',
-    'tour_description' => 'A layout is a reusable page arrangement. Compose it by dragging widgets: reusable, customisable content units you can build for your site.',
+    'tour_description' => 'A layout is a reusable page arrangement. Build it by dragging in widgets, the reusable content units of your site.',
 ];

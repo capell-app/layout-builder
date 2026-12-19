@@ -41,8 +41,9 @@ class LayoutBuilderLayoutWidgetResourceUsageContributor implements FrontendWidge
             return [];
         }
 
-        $containers = $context->layout->getAttribute('containers');
-        if (! is_array($containers) || $containers === []) {
+        // A hidden container renders nothing, so it loads no CSS or JavaScript either.
+        $containers = LayoutContainerVisibility::visible($context->layout->getAttribute('containers'));
+        if ($containers === []) {
             return [];
         }
 

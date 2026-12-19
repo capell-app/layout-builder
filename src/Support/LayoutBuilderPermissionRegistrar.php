@@ -16,6 +16,8 @@ final class LayoutBuilderPermissionRegistrar
 
     public const string WIDGET_SUBJECT = 'Widget';
 
+    public const string SECTION_SUBJECT = 'Section';
+
     /**
      * The abilities WidgetPolicy checks, so roles and installers can grant widget access.
      */
@@ -50,6 +52,9 @@ final class LayoutBuilderPermissionRegistrar
         'replicate',
         'reorder',
     ];
+
+    /** The abilities SectionPolicy checks; the section resource creates them, so the registrar's role grants leave them out. */
+    public const array SECTION_ABILITIES = self::WIDGET_ABILITIES;
 
     public static function bulkMutateLayoutsPermission(): string
     {

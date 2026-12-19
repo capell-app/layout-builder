@@ -45,4 +45,5 @@ return [
     'upgrade_confirm' => 'Run upgrade?',
     'widget_page_assets' => 'Widget Page Assets',
     'widget_type' => 'Blueprint: :type',
+    'visual_editor_title' => 'Visual editor: :page',
 ];

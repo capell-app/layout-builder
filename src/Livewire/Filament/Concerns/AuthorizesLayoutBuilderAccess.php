@@ -10,6 +10,7 @@ use Capell\LayoutBuilder\Enums\LayoutBuilderEditorMode;
 use Capell\LayoutBuilder\Models\LayoutPreset;
 use Capell\LayoutBuilder\Support\LayoutBuilderConfiguration;
 use Filament\Facades\Filament;
+use Filament\Notifications\Notification;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Contracts\Auth\Authenticatable;
@@ -65,6 +66,34 @@ trait AuthorizesLayoutBuilderAccess
             AuthorizationException::class,
             __('capell-layout-builder::message.changes_need_review'),
         );
+    }
+
+    /**
+     * True while sections and widgets must keep their order: someone else holds the page, or the actor's changes go to
+     * review. The canvas offers no drag then, and a drag already under way is refused when it is dropped.
+     */
+    protected function reorderIsLocked(): bool
+    {
+        return $this->pageIsHeldBySomeoneElse
+            || ($this->page instanceof Model && PageReviewGuard::requiresReview(Filament::auth()->user(), $this->page, includingStagedCopies: true));
+    }
+
+    /**
+     * Someone can take the page after this editor was drawn, so a move is checked again when it arrives.
+     */
+    protected function refuseReorderOfHeldPage(): bool
+    {
+        if (! $this->pageIsHeldBySomeoneElse) {
+            return false;
+        }
+
+        Notification::make('layout-reorder-refused')
+            ->title(__('capell-layout-builder::message.layout_reorder_refused_title'))
+            ->body(__('capell-layout-builder::message.layout_reorder_page_locked'))
+            ->warning()
+            ->send();
+
+        return true;
     }
 
     protected function assertCanUseLayoutBuilder(): void

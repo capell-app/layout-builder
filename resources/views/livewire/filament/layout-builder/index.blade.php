@@ -1,34 +1,14 @@
 <div>
-    <div>
+    @if ($this->pageLockConfiguration !== null)
+        @include('capell-admin::components.content-lock-heartbeat', ['config' => $this->pageLockConfiguration])
+    @endif
+
+    <div data-layout-builder-lock-scope>
         @php
             $showsContentEditor = $this->editorMode === \Capell\LayoutBuilder\Enums\LayoutBuilderEditorMode::ContentFirst->value && $this->offersContentEditor();
         @endphp
 
-        @if ($this->offersContentEditor() && $this->canEditLayout())
-            <x-filament::tabs
-                class="layout-builder-editor-tabs"
-                :label="__('capell-layout-builder::button.edit_mode')"
-                data-layout-builder-surface="editor-mode"
-            >
-                <x-filament::tabs.item
-                    :active="$showsContentEditor"
-                    icon="heroicon-o-document-text"
-                    wire:click="showContentEditor"
-                    data-layout-builder-action="show-content-editor"
-                >
-                    {{ __('capell-layout-builder::generic.content') }}
-                </x-filament::tabs.item>
-
-                <x-filament::tabs.item
-                    :active="! $showsContentEditor"
-                    icon="heroicon-o-squares-2x2"
-                    wire:click="showAdvancedLayout"
-                    data-layout-builder-action="show-layout-builder"
-                >
-                    {{ __('capell-layout-builder::button.advanced_layout') }}
-                </x-filament::tabs.item>
-            </x-filament::tabs>
-        @endif
+        @include('capell-layout-builder::livewire.filament.layout-builder.unsaved-draft-notice')
 
         @if ($this->layoutIsSharedWithOtherPages || ($this->page === null && $this->layoutIsUsedByPages))
             <aside

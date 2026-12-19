@@ -16,5 +16,6 @@ final class LayoutBuilderTreeData extends Data
         public int $containerCount,
         public int $widgetCount,
         public string $signature,
+        public ?int $layoutPageCount = null,
     ) {}
 }

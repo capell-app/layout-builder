@@ -424,3 +424,15 @@ final class ExampleLayoutEditorState implements \Capell\LayoutBuilder\Contracts\
 
 app()->bind(\Capell\LayoutBuilder\Contracts\LayoutEditorState::class, ExampleLayoutEditorState::class);
 ```
+
+<!-- example: action sanitizeBlockHtml -->
+
+```php
+<?php
+
+declare(strict_types=1);
+
+use Capell\BlockLibrary\Actions\SanitizeBlockHtmlAction;
+
+$safeHtml = SanitizeBlockHtmlAction::run('<p onclick="alert(1)">Opening hours</p>');
+```

@@ -19,5 +19,7 @@ final class LayoutBuilderTreeContainerData extends Data
         public int $widgetCount,
         public bool $isSelected,
         public array $widgets,
+        public bool $isHidden = false,
+        public bool $isShownOnEveryPage = false,
     ) {}
 }

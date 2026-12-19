@@ -226,7 +226,6 @@ return [
     'language_setup' => 'Standardsprachen der Site automatisch einrichten?',
     'languages' => 'Sprachen',
     'layout' => 'Layout',
-    'layout_editable' => 'Ist das Layout bearbeitbar?',
     'layout_file' => 'Layout-Datei',
     'layout_settings' => 'Layout-Einstellungen',
     'layout_widget_configurator' => 'Layout-Widget-Konfigurator',

@@ -7,6 +7,7 @@ namespace Capell\LayoutBuilder\Actions;
 use Capell\Core\Models\Layout;
 use Capell\Core\Models\Site;
 use Capell\LayoutBuilder\Models\LayoutPreset;
+use Capell\LayoutBuilder\Support\LayoutContainerVisibility;
 use Capell\LayoutBuilder\Support\LayoutWidgetData;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
@@ -134,7 +135,11 @@ final class SaveLayoutPresetAction
      */
     public function sanitizePresetContainers(array $containers): array
     {
-        return $this->scrubUnsafePresetData($containers);
+        $sanitized = $this->scrubUnsafePresetData($containers);
+
+        return is_array($sanitized)
+            ? array_map(fn (mixed $container): mixed => is_array($container) ? $this->withoutVisibility($container) : $container, $sanitized)
+            : [];
     }
 
     /**
@@ -146,7 +151,23 @@ final class SaveLayoutPresetAction
         $container = StripLayoutPresetLinkAction::run($container);
         $sanitized = $this->scrubUnsafePresetData($container);
 
-        return is_array($sanitized) ? $sanitized : [];
+        return is_array($sanitized) ? $this->withoutVisibility($sanitized) : [];
+    }
+
+    /**
+     * Hiding belongs to the layout it was set in. A preset carries no hidden
+     * flag, so inserting or syncing one never hides a container elsewhere.
+     *
+     * @param  array<array-key, mixed>  $container
+     * @return array<array-key, mixed>
+     */
+    private function withoutVisibility(array $container): array
+    {
+        if (is_array($container['meta'] ?? null)) {
+            unset($container['meta'][LayoutContainerVisibility::META_KEY]);
+        }
+
+        return $container;
     }
 
     /**
@@ -163,7 +184,7 @@ final class SaveLayoutPresetAction
                 $widgets = is_array($container['widgets'] ?? null) ? $container['widgets'] : [];
 
                 $scrubbed = $this->scrubUnsafePresetData($container);
-                $container = is_array($scrubbed) ? $scrubbed : [];
+                $container = is_array($scrubbed) ? $this->withoutVisibility($scrubbed) : [];
                 $container['widgets'] = array_map(
                     fn (array $widget): array => $this->snapshotWidget($widget, $includeStarterContent),
                     LayoutWidgetData::normalizeMany($widgets),

@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Capell\Admin\Data\AdminAssetData;
 use Capell\Admin\Facades\CapellAdmin;
 use Capell\Core\Data\AssetData;
+use Capell\Core\Enums\PageEditingMode;
 use Capell\Core\Facades\CapellCore;
 use Capell\Core\Models\Language;
 use Capell\Core\Models\Layout;
@@ -82,7 +83,7 @@ it('opens a layout on the Layout builder and leaves out the content editor when 
         ->and($document->count('//*[@data-layout-builder-surface="editor-mode"]'))->toBe(0);
 });
 
-it('opens a layout with content on the Layout builder and keeps the content tab', function (): void {
+it('opens a layout with content on the Layout builder', function (): void {
     $widget = Widget::factory()->create(['key' => 'hero', 'name' => 'Hero banner']);
     Translation::factory()->translatable($widget)->create(['title' => 'Summer sale']);
     $layout = Layout::factory()->create(['containers' => [
@@ -92,7 +93,7 @@ it('opens a layout with content on the Layout builder and keeps the content tab'
     $component = Livewire::test(LayoutBuilder::class, ['layout' => $layout])
         ->assertSet('editorMode', 'layout_first')
         ->assertElementExists('[data-layout-builder-surface="visual-editor"]')
-        ->assertElementExists('[data-layout-builder-action="show-content-editor"]');
+        ->assertDontSeeHtml('show-content-editor');
 
     $component->call('showContentEditor')
         ->assertSet('editorMode', 'content_first')
@@ -117,7 +118,7 @@ it('lists each editable widget once, with its text and a single edit action', fu
         ->and($component->html())->not->toContain('Rendered text');
 });
 
-it('opens a page on the content editor when its layout has content to edit', function (): void {
+it('opens a page on the Layout builder even when its layout has content to edit', function (): void {
     $site = Site::factory()->create();
     $widget = Widget::factory()->create(['key' => 'hero', 'name' => 'Hero banner']);
     Translation::factory()->translatable($widget)->create(['title' => 'Summer sale']);
@@ -132,8 +133,29 @@ it('opens a page on the content editor when its layout has content to edit', fun
         'pageId' => $page->getKey(),
         'pageClass' => Page::class,
     ])
-        ->assertSet('editorMode', 'content_first')
-        ->assertElementExists('[data-layout-builder-surface="content-editor"]');
+        ->assertSet('editorMode', 'layout_first')
+        ->assertElementExists('[data-layout-builder-surface="visual-editor"]');
+});
+
+it('opens the same page on the layout canvas in the full-screen editor', function (): void {
+    $site = Site::factory()->create();
+    $widget = Widget::factory()->create(['key' => 'hero', 'name' => 'Hero banner']);
+    Translation::factory()->translatable($widget)->create(['title' => 'Summer sale']);
+    $layout = Layout::factory()->site($site)->create(['containers' => [
+        'main' => ['widgets' => [['widget_key' => $widget->key, 'occurrence' => 1]]],
+    ]]);
+    $page = Page::factory()->for($site)->create(['layout_id' => $layout->getKey()]);
+
+    Livewire::test(LayoutBuilder::class, [
+        'siteId' => $site->getKey(),
+        'layoutId' => $layout->getKey(),
+        'pageId' => $page->getKey(),
+        'pageClass' => Page::class,
+        'fullScreen' => true,
+    ])
+        ->assertSet('editorMode', 'layout_first')
+        ->assertElementExists('[data-layout-builder-surface="visual-editor"]')
+        ->assertDontSeeHtml('show-content-editor');
 });
 
 it('mounts with public widget extension blocks beside editable widgets', function (): void {
@@ -770,6 +792,25 @@ it('contributes frontend authoring regions for page layout widgets and widget as
         ->and($payload->target)->toBe('layout.widget.main.0');
 });
 
+it('contributes no frontend authoring layout regions for a page whose form is title and content only', function (): void {
+    $language = Language::factory()->create();
+    $site = Site::factory()->create(['language_id' => $language->getKey()]);
+    $widget = Widget::factory()->create(['key' => 'hero', 'name' => 'Hero banner']);
+    $layout = Layout::factory()->site($site)->create(['containers' => [
+        'main' => ['widgets' => [['widget_key' => $widget->key, 'occurrence' => 1]]],
+    ]]);
+    $page = Page::factory()->for($site)->create([
+        'layout_id' => $layout->getKey(),
+        'meta' => [PageEditingMode::META_KEY => PageEditingMode::Simple->value],
+    ]);
+    $siteDomain = SiteDomain::factory()->for($site)->for($language)->create(['scheme' => 'https', 'domain' => 'example.test', 'path' => null, 'status' => true]);
+    $pageUrl = PageUrl::factory()->site($site)->language($language)->page($page)->create(['url' => '/title-and-content']);
+    $pageUrl->setRelation('pageable', $page);
+    $pageUrl->setRelation('siteDomain', $siteDomain);
+
+    expect((new LayoutBuilderEditableRegionContributor)($pageUrl))->toBe([]);
+});
+
 it('renders the signed frontend authoring layout builder editor surface', function (): void {
     view()->addNamespace('capell', __DIR__ . '/../../../../frontend-authoring/resources/views');
 
@@ -958,7 +999,7 @@ it('lets content editors submit widget asset edits without layout access from th
         ->occurrence(1)
         ->create(['order' => 1, 'meta' => ['variant' => 'default']]);
 
-    $layout = Layout::factory()->create(['containers' => [
+    $layout = Layout::factory()->site($site)->create(['containers' => [
         'main' => ['widgets' => [
             ['widget_key' => $widget->key, 'occurrence' => 1],
         ]],

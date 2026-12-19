@@ -7,12 +7,14 @@ namespace Capell\LayoutBuilder\Livewire\Filament\Concerns;
 use Capell\Admin\Support\AdminSurfaceLookup;
 use Capell\LayoutBuilder\Actions\Mutations\ReorderLayoutContainerAction;
 use Capell\LayoutBuilder\Actions\Mutations\ResizeLayoutContainerAction;
+use Capell\LayoutBuilder\Actions\Mutations\ToggleLayoutContainerVisibilityAction;
 use Capell\LayoutBuilder\Data\LayoutBuilderStateData;
 use Capell\LayoutBuilder\Data\LayoutContainerSchemaContextData;
 use Capell\LayoutBuilder\Enums\ConfiguratorTypeEnum;
 use Capell\LayoutBuilder\Enums\LayoutBreakpoint;
 use Capell\LayoutBuilder\Filament\Configurators\Layouts\DefaultLayoutContainerConfigurator;
 use Capell\LayoutBuilder\Support\LayoutAreas\LayoutAreaRegistry;
+use Capell\LayoutBuilder\Support\LayoutContainerVisibility;
 use Closure;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
@@ -64,6 +66,11 @@ trait ManagesContainers
     public function reorderContainers(string $containerKey, int $position): void
     {
         $this->assertCanUpdateLayout();
+
+        if ($this->refuseReorderOfHeldPage()) {
+            return;
+        }
+
         $this->assertContainerIsDetached($containerKey);
 
         $result = ReorderLayoutContainerAction::run(
@@ -172,6 +179,27 @@ trait ManagesContainers
     }
 
     /**
+     * Hides the container from visitors, or shows it again. It stays in the
+     * layout and in this editor, and the change is saved with the layout.
+     */
+    public function toggleContainerHidden(string $containerKey): void
+    {
+        $this->assertCanUpdateLayout();
+        $this->assertContainerIsDetached($containerKey);
+
+        $this->ensureLoaded();
+
+        if (! isset($this->containers[$containerKey])) {
+            return;
+        }
+
+        $this->applyLayoutMutationResult(ToggleLayoutContainerVisibilityAction::run(
+            state: LayoutBuilderStateData::fromLivewire($this->containers, $this->assets, $this->originalAssets, $this->selectedRecords),
+            containerKey: $containerKey,
+        ));
+    }
+
+    /**
      * @param  array<array-key, mixed>  $data
      */
     public function saveContainer(array $data, ?string $key = null, ?int $position = null, bool $allowLinked = false): void
@@ -196,8 +224,14 @@ trait ManagesContainers
             $this->addContainer($key, $position);
         }
 
-        $meta = $data['meta'] ?? [];
+        $meta = is_array($data['meta'] ?? null) ? $data['meta'] : [];
         $meta['area'] ??= LayoutAreaRegistry::MAIN;
+
+        // The settings form does not own Hide, so saving it keeps the container hidden or shown.
+        unset($meta[LayoutContainerVisibility::META_KEY]);
+        if (LayoutContainerVisibility::isHidden($this->containers[$key] ?? null)) {
+            $meta[LayoutContainerVisibility::META_KEY] = true;
+        }
 
         $this->containers[$key]['meta'] = $meta;
 

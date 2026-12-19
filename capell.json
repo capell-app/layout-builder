@@ -19,16 +19,15 @@
         "requires": [
             "capell-app/core",
             "capell-app/admin",
-            "capell-app/block-library",
             "capell-app/frontend"
         ],
         "supports": [
             "capell-app/ai-orchestrator",
-            "capell-app/content-sections",
             "capell-app/filament-peek",
             "capell-app/frontend-authoring",
             "capell-app/html-cache",
             "capell-app/navigation",
+            "capell-app/public-actions",
             "capell-app/publishing-studio",
             "capell-app/structured-content-library",
             "capell-app/theme-foundation"
@@ -40,12 +39,29 @@
             "Capell\\LayoutBuilder\\Providers\\MigrationMetadataServiceProvider"
         ],
         "install": ["Capell\\LayoutBuilder\\LayoutBuilderServiceProvider"],
-        "runtime": ["Capell\\LayoutBuilder\\LayoutBuilderServiceProvider"],
-        "admin": ["Capell\\LayoutBuilder\\LayoutBuilderServiceProvider"],
-        "frontend": ["Capell\\LayoutBuilder\\LayoutBuilderServiceProvider"]
+        "runtime": [
+            "Capell\\LayoutBuilder\\LayoutBuilderServiceProvider",
+            "Capell\\Hero\\Providers\\HeroServiceProvider",
+            "Capell\\ContentSections\\Providers\\ContentSectionsServiceProvider",
+            "Capell\\BlockLibrary\\Providers\\BlockLibraryServiceProvider"
+        ],
+        "admin": [
+            "Capell\\LayoutBuilder\\LayoutBuilderServiceProvider",
+            "Capell\\Hero\\Providers\\HeroServiceProvider",
+            "Capell\\ContentSections\\Providers\\ContentSectionsServiceProvider",
+            "Capell\\BlockLibrary\\Providers\\BlockLibraryServiceProvider"
+        ],
+        "frontend": [
+            "Capell\\LayoutBuilder\\LayoutBuilderServiceProvider",
+            "Capell\\Hero\\Providers\\HeroServiceProvider",
+            "Capell\\ContentSections\\Providers\\ContentSectionsServiceProvider",
+            "Capell\\BlockLibrary\\Providers\\BlockLibraryServiceProvider"
+        ]
     },
     "capabilityContracts": {
-        "provides": { "layout-widget-host": 1 }
+        "provides": {
+            "layout-widget-host": 1
+        }
     },
     "contributes": [
         {
@@ -149,11 +165,13 @@
                 "2026_05_10_190841_04_create_widget_widgets_table",
                 "2026_05_10_190841_05_add_container_widgets_to_layouts_table",
                 "2026_05_10_190841_06_create_layout_presets_table",
+                "2026_05_10_190844_01_create_sections_table",
                 "2026_06_07_000001_create_layout_bulk_change_tables",
                 "2026_07_09_000001_create_public_widget_snapshots_table",
                 "2026_07_10_000001_add_linked_preset_fields_to_layout_presets_table",
                 "2026_07_10_000002_create_layout_preset_usages_table",
                 "2026_07_10_000003_create_layout_preset_sync_runs_table",
+                "2026_08_28_000003_change_section_visibility_to_datetime",
                 "2026_08_28_000003_change_widget_visibility_to_datetime",
                 "2026_09_01_000001_add_shadowed_by_workspace_id_to_widgets_table",
                 "2026_11_14_000001_grant_layout_builder_editor_permissions",
@@ -176,6 +194,8 @@
             "type": "console-command",
             "class": "Capell\\LayoutBuilder\\Manifest\\LayoutBuilderConsoleCommandsContribution",
             "commands": [
+                "capell:blocks:list",
+                "capell:hero-setup",
                 "capell:layout-builder-install",
                 "capell:layout-builder-widget-visual-regression",
                 "capell:layout-builder:prune-bulk-change-runs",
@@ -183,6 +203,7 @@
                 "capell:make:widget",
                 "capell:widget-snapshots:prune",
                 "capell:widgets:list",
+                "content-sections:invalidate-due-caches",
                 "layout-builder:resync-preset"
             ],
             "commandClasses": [
@@ -193,7 +214,10 @@
                 "Capell\\LayoutBuilder\\Console\\Commands\\MakeWidgetCommand",
                 "Capell\\LayoutBuilder\\Console\\Commands\\PrunePublicWidgetSnapshotsCommand",
                 "Capell\\LayoutBuilder\\Console\\Commands\\ListWidgetsCommand",
-                "Capell\\LayoutBuilder\\Console\\Commands\\ResyncLayoutPresetCommand"
+                "Capell\\LayoutBuilder\\Console\\Commands\\ResyncLayoutPresetCommand",
+                "Capell\\BlockLibrary\\Console\\Commands\\ListBlocksCommand",
+                "Capell\\Hero\\Console\\Commands\\SetupCommand",
+                "Capell\\ContentSections\\Console\\Commands\\InvalidateDueScheduledSectionCachesCommand"
             ],
             "excludedCommands": {
                 "capell:layout-builder-screenshot-fixture": "Seeds disposable screenshot data only; not an operational command."
@@ -212,6 +236,64 @@
                     "Layout": ["view_any", "view", "edit_content"]
                 }
             }
+        },
+        {
+            "type": "admin-resource",
+            "label": "Sections",
+            "class": "Capell\\ContentSections\\Manifest\\ContentSectionsPackageContribution",
+            "resourceClass": "Capell\\ContentSections\\Filament\\Resources\\Sections\\SectionResource",
+            "group": "Section"
+        },
+        {
+            "type": "configurator",
+            "class": "Capell\\ContentSections\\Manifest\\ContentSectionsPackageContribution",
+            "configuratorEnum": "Capell\\ContentSections\\Enums\\SectionConfiguratorEnum",
+            "groups": ["Sections"]
+        },
+        {
+            "type": "asset",
+            "class": "Capell\\ContentSections\\Manifest\\ContentSectionsPackageContribution",
+            "asset": "section",
+            "modelClass": "Capell\\ContentSections\\Models\\Section"
+        },
+        {
+            "type": "page-type",
+            "class": "Capell\\ContentSections\\Manifest\\ContentSectionsPackageContribution",
+            "pageType": "section",
+            "modelClass": "Capell\\ContentSections\\Models\\Section"
+        },
+        {
+            "type": "model",
+            "class": "Capell\\ContentSections\\Manifest\\ContentSectionsPackageContribution",
+            "modelClass": "Capell\\ContentSections\\Models\\Section"
+        },
+        {
+            "type": "frontend-component",
+            "class": "Capell\\ContentSections\\Manifest\\ContentSectionsPackageContribution"
+        },
+        {
+            "type": "schema-extender",
+            "class": "Capell\\ContentSections\\Manifest\\ContentSectionsSchemaExtendersContribution",
+            "tag": "capell-content-sections:section-schema-extenders",
+            "extends": "section configurator meta schemas"
+        },
+        {
+            "type": "route",
+            "class": "Capell\\ContentSections\\Manifest\\ContentSectionsRoutesContribution",
+            "routes": ["capell-content-sections.fragments.show"]
+        },
+        {
+            "type": "scheduled-job",
+            "class": "Capell\\ContentSections\\Manifest\\ContentSectionsScheduledVisibilityContribution",
+            "command": "content-sections:invalidate-due-caches",
+            "frequency": "everyMinute"
+        },
+        {
+            "type": "route",
+            "class": "Capell\\ContentSections\\Manifest\\PublicSectionFragmentsRoutesContribution",
+            "routes": ["capell-content-sections.fragments.show"],
+            "prefix": "_capell/content-sections/fragments",
+            "middleware": ["throttle:capell-content-sections-fragment"]
         }
     ],
     "uninstall": {
@@ -231,7 +313,8 @@
             "layout_preset_usages",
             "layout_preset_sync_runs",
             "layout_preset_sync_results",
-            "public_widget_snapshots"
+            "public_widget_snapshots",
+            "sections"
         ]
     },
     "commands": {
@@ -245,12 +328,16 @@
         "pruneSnapshots": "capell:widget-snapshots:prune",
         "resyncPreset": "layout-builder:resync-preset",
         "makeWidget": "capell:make:widget",
-        "listWidgets": "capell:widgets:list"
+        "listWidgets": "capell:widgets:list",
+        "listBlocks": "capell:blocks:list",
+        "invalidateDueCaches": "content-sections:invalidate-due-caches",
+        "heroSetup": "capell:hero-setup"
     },
     "actions": {
         "install": "Capell\\LayoutBuilder\\Actions\\InstallLayoutBuilderPackageAction",
         "pruneLayoutBulkChangeRuns": "Capell\\LayoutBuilder\\Actions\\PruneLayoutBulkChangeRunsAction",
-        "setup": "Capell\\LayoutBuilder\\Actions\\SetupLayoutBuilderPackageAction"
+        "setup": "Capell\\LayoutBuilder\\Actions\\SetupLayoutBuilderPackageAction",
+        "sanitizeBlockHtml": "Capell\\BlockLibrary\\Actions\\SanitizeBlockHtmlAction"
     },
     "settings": [],
     "permissions": [
@@ -278,28 +365,50 @@
         "ForceDelete:Widget",
         "ForceDeleteAny:Widget",
         "Replicate:Widget",
-        "Reorder:Widget"
+        "Reorder:Widget",
+        "ViewAny:Section",
+        "View:Section",
+        "Create:Section",
+        "Update:Section",
+        "Delete:Section",
+        "DeleteAny:Section",
+        "Restore:Section",
+        "RestoreAny:Section",
+        "ForceDelete:Section",
+        "ForceDeleteAny:Section",
+        "Replicate:Section",
+        "Reorder:Section"
     ],
     "capabilities": [
         "layout-builder",
         "layout-builder-admin",
         "layout-builder-content-first",
-        "layout-builder-public-rendering"
+        "layout-builder-public-rendering",
+        "block-rich-text-render-sanitization",
+        "content-sections",
+        "content-sections-admin",
+        "content-sections-layout-builder-payloads",
+        "content-sections-publishing-studio-bridge",
+        "content-sections-public-actions-bridge",
+        "requires-livewire"
     ],
     "security": {
         "riskTier": "standard",
         "publicSurface": {
             "routeNames": [
+                "GET /_capell/content-sections/fragments/{reference} (capell-content-sections.fragments.show)",
                 "GET /_capell/layout-widgets/{reference} (capell-layout-builder.layout-widgets.show)",
                 "GET /_fragments/{reference} (capell-layout-builder.fragments.show)",
+                "GET /admin/layout-builder/canvas/{token} (capell-layout-builder.canvas)",
                 "GET /{siteDomainPath}/_capell/layout-widgets/{reference} (capell-layout-builder.layout-widgets.localized.show)"
             ],
-            "auth": "public",
+            "auth": "mixed",
             "csrfExemptRoutes": [],
             "signedRoutes": [],
             "tokenizedRoutes": [],
             "webhookRoutes": [],
             "throttledRoutes": [
+                "GET /_capell/content-sections/fragments/{reference} (capell-content-sections.fragments.show)",
                 "GET /_capell/layout-widgets/{reference} (capell-layout-builder.layout-widgets.show)",
                 "GET /_fragments/{reference} (capell-layout-builder.fragments.show)",
                 "GET /{siteDomainPath}/_capell/layout-widgets/{reference} (capell-layout-builder.layout-widgets.localized.show)"
@@ -356,17 +465,29 @@
                 "ForceDelete:Widget",
                 "ForceDeleteAny:Widget",
                 "Replicate:Widget",
-                "Reorder:Widget"
+                "Reorder:Widget",
+                "ViewAny:Section",
+                "View:Section",
+                "Create:Section",
+                "Update:Section",
+                "Delete:Section",
+                "DeleteAny:Section",
+                "Restore:Section",
+                "RestoreAny:Section",
+                "ForceDelete:Section",
+                "ForceDeleteAny:Section",
+                "Replicate:Section",
+                "Reorder:Section"
             ]
         }
     },
     "performance": {
         "frontendRenderBudgetMs": 20,
         "adminQueryBudget": 50,
-        "cacheTags": ["layout-builder"],
+        "cacheTags": ["layout-builder", "content-sections"],
         "cacheSafety": {
             "cacheable": true,
-            "variesBy": ["site", "locale", "page"],
+            "variesBy": ["page"],
             "sensitiveOutput": false,
             "invalidationSources": [
                 {
@@ -408,6 +529,20 @@
                 {
                     "model": "Capell\\LayoutBuilder\\Models\\LayoutPreset",
                     "events": ["saved", "deleted"]
+                },
+                {
+                    "model": "Capell\\Core\\Models\\Theme",
+                    "events": ["updated"]
+                },
+                {
+                    "model": "Capell\\ContentSections\\Models\\Section",
+                    "events": [
+                        "created",
+                        "updated",
+                        "deleted",
+                        "restored",
+                        "forceDeleted"
+                    ]
                 }
             ],
             "queueInvalidation": true
@@ -415,9 +550,30 @@
     },
     "healthChecks": [
         {
+            "key": "block-library.package-health",
+            "label": "Block Library package surfaces, providers, and install health are discoverable by Diagnostics.",
+            "class": "Capell\\BlockLibrary\\Health\\BlockLibraryHealthCheck",
+            "severity": "critical",
+            "surface": "shared"
+        },
+        {
             "key": "layout-builder.package-health",
             "label": "Layout Builder package surfaces, providers, and install health are discoverable by Diagnostics.",
             "class": "Capell\\LayoutBuilder\\Health\\LayoutBuilderHealthCheck",
+            "severity": "critical",
+            "surface": "admin"
+        },
+        {
+            "key": "hero.package-health",
+            "label": "Hero package surfaces, providers, and install health are discoverable by Diagnostics.",
+            "class": "Capell\\Hero\\Health\\HeroHealthCheck",
+            "severity": "critical",
+            "surface": "frontend"
+        },
+        {
+            "key": "content-sections.package-health",
+            "label": "Content Sections package surfaces, providers, and install health are discoverable by Diagnostics.",
+            "class": "Capell\\ContentSections\\Health\\ContentSectionsHealthCheck",
             "severity": "critical",
             "surface": "admin"
         }
@@ -1213,6 +1369,211 @@
                 "type": "configurator",
                 "key": "configurator:Blueprints:WidgetTypeConfigurator",
                 "providerBucket": "admin"
+            },
+            {
+                "type": "admin-resource",
+                "key": "resource:Section:default",
+                "providerBucket": "runtime"
+            },
+            {
+                "type": "configurator",
+                "key": "configurator:Sections:Default",
+                "providerBucket": "runtime"
+            },
+            {
+                "type": "configurator",
+                "key": "configurator:Sections:Hero",
+                "providerBucket": "runtime"
+            },
+            {
+                "type": "configurator",
+                "key": "configurator:Sections:Testimonial",
+                "providerBucket": "runtime"
+            },
+            {
+                "type": "configurator",
+                "key": "configurator:Sections:Accordion",
+                "providerBucket": "runtime"
+            },
+            {
+                "type": "configurator",
+                "key": "configurator:Sections:CallToAction",
+                "providerBucket": "runtime"
+            },
+            {
+                "type": "configurator",
+                "key": "configurator:Sections:Comparison",
+                "providerBucket": "runtime"
+            },
+            {
+                "type": "configurator",
+                "key": "configurator:Sections:Counter",
+                "providerBucket": "runtime"
+            },
+            {
+                "type": "configurator",
+                "key": "configurator:Sections:Divider",
+                "providerBucket": "runtime"
+            },
+            {
+                "type": "configurator",
+                "key": "configurator:Sections:Faq",
+                "providerBucket": "runtime"
+            },
+            {
+                "type": "configurator",
+                "key": "configurator:Sections:Features",
+                "providerBucket": "runtime"
+            },
+            {
+                "type": "configurator",
+                "key": "configurator:Sections:Logos",
+                "providerBucket": "runtime"
+            },
+            {
+                "type": "configurator",
+                "key": "configurator:Sections:Pricing",
+                "providerBucket": "runtime"
+            },
+            {
+                "type": "configurator",
+                "key": "configurator:Sections:Stats",
+                "providerBucket": "runtime"
+            },
+            {
+                "type": "configurator",
+                "key": "configurator:Sections:Table",
+                "providerBucket": "runtime"
+            },
+            {
+                "type": "configurator",
+                "key": "configurator:Sections:Tabs",
+                "providerBucket": "runtime"
+            },
+            {
+                "type": "configurator",
+                "key": "configurator:Sections:Team",
+                "providerBucket": "runtime"
+            },
+            {
+                "type": "configurator",
+                "key": "configurator:Sections:Timeline",
+                "providerBucket": "runtime"
+            },
+            {
+                "type": "configurator",
+                "key": "configurator:Blueprints:Content",
+                "providerBucket": "runtime"
+            },
+            {
+                "type": "builder-block",
+                "key": "builder-block:Capell\\BlockLibrary\\Filament\\BuilderBlocks\\AccordionBlock",
+                "providerBucket": "admin"
+            },
+            {
+                "type": "builder-block",
+                "key": "builder-block:Capell\\BlockLibrary\\Filament\\BuilderBlocks\\CallToActionBlock",
+                "providerBucket": "admin"
+            },
+            {
+                "type": "builder-block",
+                "key": "builder-block:Capell\\BlockLibrary\\Filament\\BuilderBlocks\\ComparisonBlock",
+                "providerBucket": "admin"
+            },
+            {
+                "type": "builder-block",
+                "key": "builder-block:Capell\\BlockLibrary\\Filament\\BuilderBlocks\\ContentBlock",
+                "providerBucket": "admin"
+            },
+            {
+                "type": "builder-block",
+                "key": "builder-block:Capell\\BlockLibrary\\Filament\\BuilderBlocks\\CounterBlock",
+                "providerBucket": "admin"
+            },
+            {
+                "type": "builder-block",
+                "key": "builder-block:Capell\\BlockLibrary\\Filament\\BuilderBlocks\\DividerBlock",
+                "providerBucket": "admin"
+            },
+            {
+                "type": "builder-block",
+                "key": "builder-block:Capell\\BlockLibrary\\Filament\\BuilderBlocks\\FaqBlock",
+                "providerBucket": "admin"
+            },
+            {
+                "type": "builder-block",
+                "key": "builder-block:Capell\\BlockLibrary\\Filament\\BuilderBlocks\\FeaturesBlock",
+                "providerBucket": "admin"
+            },
+            {
+                "type": "builder-block",
+                "key": "builder-block:Capell\\BlockLibrary\\Filament\\BuilderBlocks\\GalleryBlock",
+                "providerBucket": "admin"
+            },
+            {
+                "type": "builder-block",
+                "key": "builder-block:Capell\\BlockLibrary\\Filament\\BuilderBlocks\\HeroBlock",
+                "providerBucket": "admin"
+            },
+            {
+                "type": "builder-block",
+                "key": "builder-block:Capell\\BlockLibrary\\Filament\\BuilderBlocks\\LogosBlock",
+                "providerBucket": "admin"
+            },
+            {
+                "type": "builder-block",
+                "key": "builder-block:Capell\\BlockLibrary\\Filament\\BuilderBlocks\\MediaSplitBlock",
+                "providerBucket": "admin"
+            },
+            {
+                "type": "builder-block",
+                "key": "builder-block:Capell\\BlockLibrary\\Filament\\BuilderBlocks\\NewsletterBlock",
+                "providerBucket": "admin"
+            },
+            {
+                "type": "builder-block",
+                "key": "builder-block:Capell\\BlockLibrary\\Filament\\BuilderBlocks\\PricingBlock",
+                "providerBucket": "admin"
+            },
+            {
+                "type": "builder-block",
+                "key": "builder-block:Capell\\BlockLibrary\\Filament\\BuilderBlocks\\StatsBlock",
+                "providerBucket": "admin"
+            },
+            {
+                "type": "builder-block",
+                "key": "builder-block:Capell\\BlockLibrary\\Filament\\BuilderBlocks\\TableBlock",
+                "providerBucket": "admin"
+            },
+            {
+                "type": "builder-block",
+                "key": "builder-block:Capell\\BlockLibrary\\Filament\\BuilderBlocks\\TabsBlock",
+                "providerBucket": "admin"
+            },
+            {
+                "type": "builder-block",
+                "key": "builder-block:Capell\\BlockLibrary\\Filament\\BuilderBlocks\\TeamBlock",
+                "providerBucket": "admin"
+            },
+            {
+                "type": "builder-block",
+                "key": "builder-block:Capell\\BlockLibrary\\Filament\\BuilderBlocks\\TestimonialBlock",
+                "providerBucket": "admin"
+            },
+            {
+                "type": "builder-block",
+                "key": "builder-block:Capell\\BlockLibrary\\Filament\\BuilderBlocks\\TimelineBlock",
+                "providerBucket": "admin"
+            },
+            {
+                "type": "blueprint-subject",
+                "key": "section",
+                "providerBucket": "runtime"
+            },
+            {
+                "type": "page-type",
+                "key": "section",
+                "providerBucket": "runtime"
             }
         ]
     },

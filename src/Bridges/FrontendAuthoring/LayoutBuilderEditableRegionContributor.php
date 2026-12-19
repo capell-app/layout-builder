@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Capell\LayoutBuilder\Bridges\FrontendAuthoring;
 
 use Capell\Core\Contracts\Pageable;
+use Capell\Core\Enums\PageEditingMode;
 use Capell\Core\Facades\CapellCore;
 use Capell\Core\Models\Blueprint;
 use Capell\Core\Models\Layout;
@@ -14,6 +15,7 @@ use Capell\FrontendAuthoring\Data\EditableRegionPayloadData;
 use Capell\FrontendAuthoring\Enums\EditableRegionInputType;
 use Capell\FrontendAuthoring\Enums\EditableRegionSurface;
 use Capell\LayoutBuilder\Models\Widget;
+use Capell\LayoutBuilder\Support\LayoutContainerVisibility;
 use Capell\LayoutBuilder\Support\LayoutWidgetData;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Schema;
@@ -32,6 +34,11 @@ final class LayoutBuilderEditableRegionContributor
             return [];
         }
 
+        // A page whose form is title and content only offers no layout tools, on the page or here.
+        if (! PageEditingMode::forPage($page)->showsLayout()) {
+            return [];
+        }
+
         $layoutId = (int) ($page->getAttribute('layout_id') ?? 0);
         if ($layoutId <= 0) {
             return [];
@@ -46,8 +53,8 @@ final class LayoutBuilderEditableRegionContributor
             $this->pageLayoutRegion($pageUrl, $page, $layout),
         ];
 
-        $containers = $layout->getAttribute('containers');
-        $containers = is_array($containers) ? $containers : [];
+        // A hidden container has no markup on the page, so it has no region to edit there.
+        $containers = LayoutContainerVisibility::visible($layout->getAttribute('containers'));
 
         $widgetKeys = collect($containers)
             ->flatMap(fn (mixed $container): array => LayoutWidgetData::fromContainer(is_array($container) ? $container : []))

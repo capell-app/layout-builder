@@ -18,6 +18,11 @@
                 <span aria-hidden="true">,</span>
                 {{ trans_choice('capell-layout-builder::message.layout_tree_widget_count', $tree->widgetCount, ['count' => $tree->widgetCount]) }}
             </p>
+            @if ($tree->layoutPageCount !== null && $tree->layoutPageCount > 1)
+                <p class="layout-builder-tree-counts" data-layout-builder-tree-page-count>
+                    {{ trans_choice('capell-layout-builder::message.layout_tree_shared_by_pages', $tree->layoutPageCount, ['count' => $tree->layoutPageCount]) }}
+                </p>
+            @endif
         </div>
 
         <div class="layout-builder-tree-header-actions">
@@ -125,6 +130,7 @@
                     $container->label,
                     $container->key,
                     $container->areaLabel,
+                    $container->isHidden ? __('capell-layout-builder::generic.hidden') : null,
                     trans_choice('capell-layout-builder::message.layout_tree_widget_count', $container->widgetCount, ['count' => $container->widgetCount]),
                 ])->filter()->implode(' ');
             @endphp
@@ -154,6 +160,7 @@
                     @class([
                         'layout-builder-tree-row layout-builder-tree-row-container',
                         'layout-builder-tree-row-selected' => $container->isSelected,
+                        'layout-builder-tree-row-hidden' => $container->isHidden,
                     ])
                     tabindex="-1"
                     x-on:click="selectFromTree(@js($container->nodeId), () => $wire.selectContainer(@js($container->key)))"
@@ -164,6 +171,23 @@
                     <span class="layout-builder-tree-row-main">
                         <span>{{ $container->label }}</span>
                     </span>
+                    @if ($container->isHidden)
+                        <span
+                            class="layout-builder-tree-badge layout-builder-tree-badge-hidden"
+                            data-layout-builder-hidden-marker
+                            title="{{ __('capell-layout-builder::message.container_hidden_from_visitors') }}"
+                        >
+                            {{ __('capell-layout-builder::generic.hidden') }}
+                        </span>
+                    @endif
+                    @if ($container->isShownOnEveryPage)
+                        <span
+                            class="layout-builder-tree-badge"
+                            data-layout-builder-every-page-marker
+                        >
+                            {{ __('capell-layout-builder::message.container_shown_on_every_page') }}
+                        </span>
+                    @endif
                     @if ($container->widgetCount > 0)
                         <span
                             class="layout-builder-tree-badge"
