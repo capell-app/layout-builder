@@ -8,15 +8,20 @@ use Capell\Admin\Enums\ResourceEnum;
 use Capell\Admin\Filament\Resources\Pages\PageResource;
 use Capell\Admin\Support\AdminSurfaceLookup;
 use Capell\Admin\Support\Pages\PageLayoutEditAccess;
+use Capell\Admin\Support\PageUrlPresenter;
+use Capell\Core\Actions\PublicRead\PageUrlIsPubliclyReadableAction;
 use Capell\Core\Enums\PageEditingMode;
 use Capell\Core\Models\Layout;
 use Capell\Core\Models\Page;
+use Capell\Core\Models\PageUrl;
 use Capell\LayoutBuilder\Enums\LivewireComponentsEnum;
 use Capell\LayoutBuilder\Filament\Resources\Pages\Pages\Concerns\PublishesFromTheVisualEditor;
 use Filament\Facades\Filament;
+use Filament\Notifications\Notification;
 use Filament\Resources\Pages\Concerns\InteractsWithRecord;
 use Filament\Resources\Pages\Page as FilamentPage;
 use Illuminate\Contracts\Support\Htmlable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Livewire\Attributes\Locked;
 use Override;
@@ -35,6 +40,12 @@ class VisualEditorPage extends FilamentPage
     use PublishesFromTheVisualEditor;
 
     public const string NAME = 'visual-editor';
+
+    /**
+     * Session key holding the page just given its own copy of a shared layout. Not flash data: the closing editor's
+     * page-lock release is a request of its own and would use a flash up before the editor is loaded again.
+     */
+    public const string OWN_LAYOUT_NOTICE = 'capell-layout-builder.page-has-own-layout';
 
     /** Query parameters that open the editor on one section, and on one widget in it. */
     public const string CONTAINER_QUERY = 'container';
@@ -154,10 +165,17 @@ class VisualEditorPage extends FilamentPage
 
         abort_unless(static::canAccess(['record' => $resolvedRecord]), 403);
 
-        $this->initialContainerKey = self::containerFromQuery(request()->query(self::CONTAINER_QUERY));
+        $this->initialContainerKey = $this->containerFromQuery(request()->query(self::CONTAINER_QUERY));
         $this->initialWidgetIndex = $this->initialContainerKey === null
             ? null
-            : self::widgetFromQuery(request()->query(self::WIDGET_QUERY));
+            : $this->widgetFromQuery(request()->query(self::WIDGET_QUERY));
+
+        if (session()->pull(self::OWN_LAYOUT_NOTICE) === $resolvedRecord->getKey()) {
+            Notification::make('page-has-own-layout')
+                ->body(__('capell-layout-builder::message.page_only_layout_done'))
+                ->success()
+                ->send();
+        }
     }
 
     #[Override]
@@ -176,6 +194,35 @@ class VisualEditorPage extends FilamentPage
     public function layout(): ?Layout
     {
         return static::layoutFor($this->record);
+    }
+
+    /**
+     * The page's public address, only while visitors can see it. A page with addresses in several languages gives the
+     * one in the site's own language, which is what the canvas shows.
+     */
+    public function publicPageUrl(): ?string
+    {
+        $state = $this->publishState();
+
+        if ($this->record->trashed() || ! $state->isLive() || $state->enabled === false) {
+            return null;
+        }
+
+        $siteLanguageId = $this->record->site?->language_id;
+
+        $pageUrl = $this->record->pageUrls()
+            ->where('site_id', $this->record->getAttribute('site_id'))
+            ->whereNull('type')
+            ->enabled()
+            ->whereHas('siteDomain', static fn (Builder $domain): Builder => $domain->where('status', true))
+            ->with('siteDomain')
+            ->orderBy('id')
+            ->get()
+            ->whereInstanceOf(PageUrl::class)
+            ->sortBy(static fn (PageUrl $url): int => $url->language_id === $siteLanguageId ? 0 : 1)
+            ->first(static fn (PageUrl $url): bool => PageUrlIsPubliclyReadableAction::run($url));
+
+        return PageUrlPresenter::fullUrl($pageUrl);
     }
 
     public function backUrl(): string
@@ -209,14 +256,14 @@ class VisualEditorPage extends FilamentPage
     }
 
     /** One section key, of the length layouts store; the builder ignores a key the layout lacks. */
-    private static function containerFromQuery(mixed $value): ?string
+    private function containerFromQuery(mixed $value): ?string
     {
         return is_string($value) && $value !== '' && mb_strlen($value) <= 255 && preg_match('/[[:cntrl:]]/', $value) !== 1
             ? $value
             : null;
     }
 
-    private static function widgetFromQuery(mixed $value): ?int
+    private function widgetFromQuery(mixed $value): ?int
     {
         return is_string($value) && preg_match('/\A\d{1,4}\z/', $value) === 1 ? (int) $value : null;
     }

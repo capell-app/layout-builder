@@ -105,7 +105,7 @@ Source: [`BuildPublicLayoutGraphAction`](src/Actions/BuildPublicLayoutGraphActio
 - Database changes: package migrations are declared.
 - Config: `config/capell-content-sections.php`, `config/capell-hero.php`, `config/capell-layout-builder.php`.
 - Settings: no package settings declared.
-- Queues or schedules: scheduled commands `capell:layout-builder:prune-bulk-change-runs (daily; manifest declared)`, `capell:widget-snapshots:prune (daily; manifest declared)`, `content-sections:invalidate-due-caches (everyMinute; manifest declared)`; queue jobs `ApplyLayoutBulkChangeRunJob`, `SyncLinkedLayoutPresetJob`.
+- Queues or schedules: scheduled commands `capell:layout-builder:prune-bulk-change-runs (daily; manifest declared)`, `capell:widget-snapshots:prune (daily; manifest declared)`, `content-sections:invalidate-due-caches (everyMinute; manifest declared)`; queue jobs `ApplyLayoutBulkChangeRunJob`, `RebuildPublicWidgetSnapshotsJob`, `SyncLinkedLayoutPresetJob`.
 - Cache tags: `layout-builder`, `content-sections`.
 - Commands: `capell:blocks:list`, `capell:hero-setup`, `capell:layout-builder-install`, `capell:layout-builder-widget-visual-regression`, `capell:layout-builder:prune-bulk-change-runs`, `capell:layouts:bulk-change`, `capell:make:widget`, `capell:widget-snapshots:prune`, `capell:widgets:list`, `content-sections:invalidate-due-caches`, `layout-builder:resync-preset`.
 

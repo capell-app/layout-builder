@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Capell\Core\Data\RenderableDefinitionData;
 use Capell\Core\Data\Rendering\FrontendRuntimeManifestData;
+use Capell\Core\Data\Rendering\RenderHookContext;
 use Capell\Core\Database\Factories\TranslationFactory;
 use Capell\Core\Enums\RenderableTypeEnum;
 use Capell\Core\Enums\Rendering\RenderingStrategyEnum;
@@ -13,9 +14,13 @@ use Capell\Core\Models\Layout;
 use Capell\Core\Models\Page;
 use Capell\Core\Models\Site;
 use Capell\Core\Models\SiteDomain;
+use Capell\Core\Models\Translation;
 use Capell\Core\Support\Renderables\RenderableRegistry;
+use Capell\Frontend\Actions\BuildPublicMainLayoutDataAction;
 use Capell\Frontend\Contracts\FrontendContextReader;
 use Capell\Frontend\Data\FrontendRenderContextData;
+use Capell\Frontend\Data\MainContentRenderHookData;
+use Capell\Frontend\Enums\RenderHookLocation;
 use Capell\Frontend\Facades\Frontend;
 use Capell\Frontend\Support\State\FrontendState;
 use Capell\LayoutBuilder\Actions\BuildPublicLayoutGraphAction;
@@ -28,11 +33,15 @@ use Capell\LayoutBuilder\Enums\LayoutTypeEnum;
 use Capell\LayoutBuilder\Models\PublicWidgetSnapshot;
 use Capell\LayoutBuilder\Models\Widget;
 use Capell\LayoutBuilder\Support\CapellLayoutManager;
+use Capell\LayoutBuilder\Support\Creator\WidgetCreator;
 use Capell\LayoutBuilder\Support\LayoutBuilderRuntimeManifestContributor;
+use Capell\LayoutBuilder\Support\RenderHooks\RegisterMainContentLayoutHook;
 use Capell\LayoutBuilder\Support\WidgetExtensions\WidgetExtensionRegistry;
 use Capell\LayoutBuilder\Tests\Fixtures\LayoutBuilderRuntimePreloadWidget;
 use Capell\LayoutBuilder\Tests\Fixtures\WidgetExtensions\ExampleWidgetExtensionDefinition;
+use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\Blade;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\View;
 use Livewire\Livewire;
 
@@ -86,6 +95,102 @@ it('leaves a hidden container out of the public page and still renders the other
         ->not->toContain('Third-party widget promo:1')
         ->not->toContain('hidden-promo-shell')
         ->not->toContain('layout-container-' . substr(hash('sha256', 'promo'), 0, 16));
+});
+
+/**
+ * @param  array<string, mixed>  $containers
+ */
+function publicPageWithOwnContent(string $themeKey, array $containers): string
+{
+    [$pageUrl] = layoutNativeThemeCreatePage($themeKey, 'Own content');
+    $page = Page::query()
+        ->where('meta->theme_demo->theme_key', $themeKey)
+        ->where('meta->theme_demo->surface', 'homepage')
+        ->firstOrFail();
+    $page->translations()->get()->each(fn (Translation $translation): bool => $translation->forceFill([
+        'title' => 'Opening soon',
+        'content' => '<p>Wording that is still being checked.</p>',
+    ])->save());
+    $layout = $page->layout ?? throw new LogicException('Expected a layout.');
+    $layout->forceFill(['containers' => $containers])->save();
+    CapellLayoutManager::clearContainerWidgets();
+
+    return (string) get($pageUrl->full_url)->assertOk()->getContent();
+}
+
+it('shows nothing of the page when its only main container is hidden', function (string $themeKey): void {
+    $html = publicPageWithOwnContent($themeKey, [
+        'main' => ['meta' => ['hidden' => true], 'widgets' => [['widget_key' => 'page-content', 'occurrence' => 1]]],
+    ]);
+    preg_match('/<main\b.*?<\/main>/s', $html, $main);
+
+    expect($main[0] ?? '')->not->toBe('')
+        ->not->toContain('Wording that is still being checked.')
+        ->not->toContain('Opening soon');
+})->with(['default', 'blog', 'business', 'knowledge', 'platform']);
+
+it('still shows the content of a page without main containers', function (array $containers): void {
+    expect(publicPageWithOwnContent('default', $containers))->toContain('Wording that is still being checked.');
+})->with([
+    'no containers' => [[]],
+    'only a hidden footer container' => [['footer' => ['meta' => ['hidden' => true, 'area' => 'footer'], 'widgets' => []]]],
+]);
+
+it('gives the default Core layout no page content to print for a hidden main container', function (): void {
+    $layout = Layout::factory()->create(['containers' => ['main' => ['meta' => ['hidden' => true], 'widgets' => []]]]);
+    $page = Page::factory()->layout($layout)->withTranslations(Language::factory()->create(), ['title' => 'Opening soon', 'content' => '<p>Wording that is still being checked.</p>'])->create();
+    $page->setRelation('translation', $page->translations()->firstOrFail());
+
+    $data = BuildPublicMainLayoutDataAction::run($layout, $page, null, [], null, null, null);
+
+    expect(trim($data->contentHtml))->toBe('');
+});
+
+it('counts the page slot as handled only when the slot itself is in a hidden container', function (string $widgetKey, bool $handled): void {
+    resolve(WidgetCreator::class)->pageSlotWidget();
+    Widget::factory()->create(['key' => 'opening-hours', 'meta' => null]);
+    $layout = Layout::factory()->create(['containers' => [
+        'main' => ['meta' => ['hidden' => true], 'widgets' => [['widget_key' => $widgetKey, 'occurrence' => 1]]],
+    ]]);
+    $data = new MainContentRenderHookData(layout: $layout, page: Page::factory()->layout($layout)->create(), pageSlot: 'Listing');
+
+    $output = new RegisterMainContentLayoutHook()->render(new RenderHookContext(RenderHookLocation::MainContent->value, $data));
+
+    expect(trim($output))->toBe('')
+        ->and($data->slotRendered)->toBe($handled);
+})->with([
+    'the slot' => ['page-slot', true],
+    'another widget' => ['opening-hours', false],
+]);
+
+it('skips a widget with an unregistered renderable, logs it and renders the rest of the public page', function (): void {
+    [$pageUrl] = layoutNativeThemeCreatePage('default', 'Unregistered widget');
+    $page = Page::query()->where('meta->theme_demo->surface', 'homepage')->firstOrFail();
+    $layout = $page->layout ?? throw new LogicException('Expected a layout.');
+    $broken = Widget::factory()->create(['key' => 'unregistered-probe', 'component' => 'widgets.never-registered']);
+    $working = Widget::factory()->create(['key' => 'registered-probe', 'component' => 'prepared-test-widget']);
+    $layout->forceFill(['containers' => ['main' => ['widgets' => [
+        ['widget_key' => $broken->key, 'occurrence' => 1],
+        ['widget_key' => $working->key, 'occurrence' => 1],
+    ]]]])->save();
+    CapellLayoutManager::clearContainerWidgets();
+    $warnings = [];
+    Event::listen(MessageLogged::class, function (MessageLogged $log) use (&$warnings): void {
+        if ($log->level === 'warning' && isset($log->context['widget_key'])) {
+            $warnings[] = [$log->context['widget_key'], $log->context['reason']];
+        }
+    });
+
+    $html = (string) get($pageUrl->full_url)->assertOk()->getContent();
+
+    expect($html)->toContain('Third-party widget main:1')
+        ->not->toContain('never-registered')
+        ->not->toContain('unregistered-probe')
+        ->not->toContain('is not registered');
+
+    expect($warnings)->toHaveCount(1)
+        ->and($warnings[0][0])->toBe('unregistered-probe')
+        ->and($warnings[0][1])->toContain('widgets.never-registered');
 });
 
 it('leaves a hidden container and its widgets out of the public layout graph', function (): void {
@@ -194,6 +299,7 @@ it('builds no public snapshot or lazy locator for an inline widget in a hidden c
     ]]);
     $page = Page::factory()->site($site)->layout($layout)->withTranslations($language, ['title' => 'Inline page', 'content' => []])->createOne();
     $page->setRelation('translation', $page->translations()->firstOrFail());
+
     $context = new FrontendRenderContextData($page, $site, $language, $layout, $site->theme);
 
     RebuildPublicWidgetSnapshotsAction::run($context);

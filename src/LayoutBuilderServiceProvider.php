@@ -19,6 +19,7 @@ use Capell\Core\Events\PageDeleted;
 use Capell\Core\Events\PageSaved;
 use Capell\Core\Facades\CapellCore;
 use Capell\Core\Models\Layout;
+use Capell\Core\Models\Site;
 use Capell\Core\Support\Capabilities\CapabilityRegistry;
 use Capell\Core\Support\ContentGraph\ContentGraphRegistry;
 use Capell\Core\Support\Packages\AbstractPackageServiceProvider;
@@ -107,6 +108,7 @@ use Capell\LayoutBuilder\Support\WidgetExtensions\WidgetExtensionRegistry;
 use Capell\LayoutBuilder\Support\WidgetExtensions\WidgetExtensionStateWalker;
 use Capell\LayoutBuilder\Support\WidgetExtensions\WidgetExtensionViewResolver;
 use Capell\LayoutBuilder\Support\WidgetPresentationPublicLayoutWidgetPayloadContributor;
+use Capell\LayoutBuilder\Support\Widgets\WidgetPickerCopyRegistry;
 use Capell\LayoutBuilder\Support\WidgetSnapshots\CurrentWidgetSnapshotLocatorCipher;
 use Capell\LayoutBuilder\Support\WidgetSnapshots\PrebuiltWidgetInteractionLocatorResolver;
 use Capell\LayoutBuilder\Support\WidgetSnapshots\WidgetSnapshotWorkflowSubscriber;
@@ -147,6 +149,7 @@ final class LayoutBuilderServiceProvider extends AbstractPackageServiceProvider
         // for the whole process, so the namespace is registered here rather than only at boot.
         $this->loadTranslationsFrom(__DIR__ . '/../resources/lang', self::$name);
         $this->app->singleton(LayoutAreaRegistry::class, fn (): LayoutAreaRegistry => new LayoutAreaRegistry);
+        $this->app->singleton(WidgetPickerCopyRegistry::class);
         $this->app->singleton(LayoutWidgetRegistry::class, fn (): LayoutWidgetRegistry => new LayoutWidgetRegistry);
         $this->app->singleton(WidgetExtensionDefinitionAdapter::class);
         $this->app->singleton(WidgetExtensionRegistrar::class);
@@ -269,6 +272,7 @@ final class LayoutBuilderServiceProvider extends AbstractPackageServiceProvider
         Event::listen(PageSaved::class, [MaintainPublicWidgetSnapshotsListener::class, 'handleSaved']);
         Event::listen(PageDeleted::class, [MaintainPublicWidgetSnapshotsListener::class, 'handleDeleted']);
         Event::listen('eloquent.saved: ' . Layout::class, [MaintainPublicWidgetSnapshotsListener::class, 'handleLayoutSaved']);
+        Event::listen('eloquent.saved: ' . Site::class, [MaintainPublicWidgetSnapshotsListener::class, 'handleSiteSaved']);
         Event::listen(RequestHandled::class, function (RequestHandled $event): void {
             if (! $event->request->is('_fragments/*') || ! $event->response->isSuccessful()) {
                 return;

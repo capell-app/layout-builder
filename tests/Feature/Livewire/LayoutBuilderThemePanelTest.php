@@ -76,11 +76,11 @@ function themeRailCss(Testable $component): string
 function publicPrimaryColour(Site $site): string
 {
     app()->forgetInstance(ThemeStudioSettings::class);
-    $site = Site::query()->with('theme')->findOrFail($site->id);
-    assert($site->theme instanceof Theme);
+    $site = Site::query()->findOrFail($site->id);
+    $theme = Theme::query()->findOrFail($site->theme_id);
 
-    $html = resolve(FrontendState::class)->preserving(function () use ($site): string {
-        resolve(FrontendState::class)->reset()->withSite($site)->withTheme($site->theme);
+    $html = resolve(FrontendState::class)->preserving(function () use ($site, $theme): string {
+        resolve(FrontendState::class)->reset()->withSite($site)->withTheme($theme);
 
         return resolve(ThemeTokenHeadCloseHook::class)->render(new RenderHookContext('head-close', null));
     });
@@ -137,14 +137,15 @@ it('sends unsaved values to the canvas and takes them back when the rail closes'
     expect(themeRailCss($component))->toBe('');
 });
 
-it('shows its fields each time it is opened and sends a typed colour without waiting for the picker to close', function (): void {
-    // Bug caught: the second opening shows an empty rail, and a typed colour stays off the canvas until the picker closes.
+it('shows its fields each time it is opened and sends a typed colour without waiting for the picker to close, then closes it', function (): void {
+    // Bug caught: the second opening shows an empty rail, a typed colour stays off the canvas until the picker closes, and the open picker covers Save theme so the click picks a colour.
     test()->actingAsAdmin();
     [$layout, $page] = themedPageFixtures();
 
     $component = themeRail($layout, $page)
         ->assertSeeHtml('id="themeForm.primaryColor"')
-        ->assertSeeHtml('x-on:input.debounce.500ms="commitState()"')
+        // Once the typed colour is sent the picker closes, so it never sits over Save theme.
+        ->assertSeeHtml('x-on:input.debounce.500ms="commitState(); $refs.panel.close()"')
         ->call('closeThemeRail')
         ->assertDontSeeHtml('id="themeForm.primaryColor"')
         ->callAction('themeSettings')
@@ -187,6 +188,7 @@ it('does not offer a value that the site or the theme record decides', function 
     $theme = Theme::query()->findOrFail($site->theme_id);
     $theme->meta = ['editor' => ['tokens' => ['radius' => 'lg']]];
     $theme->save();
+
     $site->meta = ['branding' => ['theme_key' => 'rail-theme', 'colors' => ['primary' => '#7c2d12']]];
     $site->save();
 
@@ -249,7 +251,7 @@ it('does not offer or save the theme for someone who cannot open Settings', func
 
     expect(SettingsPage::canAccess())->toBeFalse();
 
-    $component = app(LayoutBuilder::class);
+    $component = resolve(LayoutBuilder::class);
 
     expect($component->themeSettingsAction()->isVisible())->toBeFalse()
         ->and(fn () => $component->openThemeRail())->toThrow(AuthorizationException::class)

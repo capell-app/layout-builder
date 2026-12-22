@@ -18,6 +18,7 @@ use Capell\LayoutBuilder\Enums\SchemaExtenderEnum;
 use Capell\LayoutBuilder\Filament\Components\Forms\ActionsRepeater;
 use Capell\LayoutBuilder\Filament\Components\Forms\ColorSchemeComponent;
 use Capell\LayoutBuilder\Filament\Components\Forms\Widget\CreateDetailsSchema;
+use Capell\LayoutBuilder\Filament\Components\Forms\Widget\PageHeadlineInput;
 use Capell\LayoutBuilder\Filament\Components\Forms\Widget\SettingsSchema;
 use Capell\LayoutBuilder\Filament\Components\Forms\Widget\Tab\WidgetAdminTab;
 use Capell\LayoutBuilder\Filament\Components\Forms\Widget\Tab\WidgetAdvancedTab;
@@ -127,6 +128,9 @@ class DefaultWidgetConfigurator implements ConfiguratorInterface
     protected function getEditOptionSchema(Schema $configurator): array
     {
         return [
+            // Shown only for a Hero, in the visual editor: the page's headline is the first thing a new user wants to change.
+            PageHeadlineInput::make(),
+            PageHeadlineInput::seen(),
             TranslationsRepeater::make($configurator),
             ...$this->getExtraSchema($configurator, withSettingsTab: true),
         ];

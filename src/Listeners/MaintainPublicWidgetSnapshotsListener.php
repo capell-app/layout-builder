@@ -17,6 +17,7 @@ use Capell\Core\Models\Site;
 use Capell\Frontend\Data\FrontendRenderContextData;
 use Capell\LayoutBuilder\Actions\WidgetSnapshots\RebuildPublicWidgetSnapshotsAction;
 use Capell\LayoutBuilder\Actions\WidgetSnapshots\RevokePublicWidgetSnapshotsAction;
+use Capell\LayoutBuilder\Jobs\RebuildPublicWidgetSnapshotsJob;
 use Capell\LayoutBuilder\LayoutBuilderServiceProvider;
 use Illuminate\Database\Eloquent\Model;
 use Throwable;
@@ -41,12 +42,15 @@ final readonly class MaintainPublicWidgetSnapshotsListener
             if (! $site instanceof Site) {
                 return;
             }
+
             $layoutIdentifier = $page->getAttribute('layout_id');
             $layout = is_int($layoutIdentifier) ? Layout::query()->find($layoutIdentifier) : null;
             if (! $layout instanceof Layout) {
                 $layout = null;
             }
-            $theme = $site->theme()->first();
+
+            // Rendering prefers the layout's theme, so the snapshot must be built for the same one.
+            $theme = $layout?->theme()->first() ?? $site->theme()->first();
 
             foreach ($page->translations()->get() as $translation) {
                 $language = Language::query()->find($translation->getAttribute('language_id'));
@@ -73,24 +77,22 @@ final readonly class MaintainPublicWidgetSnapshotsListener
         // Read fresh contexts only after widget assets and the layout commit
         // together. Rolled-back changes must not publish snapshots.
         $layout->getConnection()->afterCommit(function () use ($layout): void {
-            try {
-                $types = [Page::class];
-                foreach (CapellCore::getPageTypes() as $type) {
-                    if (is_string($type->model) && is_a($type->model, Model::class, true) && is_a($type->model, Pageable::class, true)) {
-                        $types[] = $type->model;
-                    }
-                }
+            dispatch(new RebuildPublicWidgetSnapshotsJob('layout_id', $layout->id));
+        });
+    }
 
-                foreach (array_unique($types) as $modelClass) {
-                    $modelClass::query()->where('layout_id', $layout->getKey())->eachById(function (Model $page): void {
-                        if ($page instanceof Pageable) {
-                            $this->handleSaved(new PageSaved($page));
-                        }
-                    });
-                }
-            } catch (Throwable $throwable) {
-                report($throwable);
-            }
+    /**
+     * A site's theme decides which theme its snapshots are stored under, so a switch leaves every interaction locator
+     * pointing at the old one until the pages are rebuilt.
+     */
+    public function handleSiteSaved(Site $site): void
+    {
+        if (! $site->wasChanged('theme_id')) {
+            return;
+        }
+
+        $site->getConnection()->afterCommit(function () use ($site): void {
+            dispatch(new RebuildPublicWidgetSnapshotsJob('site_id', $site->id));
         });
     }
 
@@ -102,6 +104,28 @@ final readonly class MaintainPublicWidgetSnapshotsListener
 
         try {
             RevokePublicWidgetSnapshotsAction::run($event->page);
+        } catch (Throwable $throwable) {
+            report($throwable);
+        }
+    }
+
+    public function rebuildPagesWhere(string $column, int $value): void
+    {
+        try {
+            $types = [Page::class];
+            foreach (CapellCore::getPageTypes() as $type) {
+                if (is_string($type->model) && is_a($type->model, Model::class, true) && is_a($type->model, Pageable::class, true)) {
+                    $types[] = $type->model;
+                }
+            }
+
+            foreach (array_unique($types) as $modelClass) {
+                $modelClass::query()->where($column, $value)->eachById(function (Model $page): void {
+                    if ($page instanceof Pageable) {
+                        $this->handleSaved(new PageSaved($page));
+                    }
+                });
+            }
         } catch (Throwable $throwable) {
             report($throwable);
         }

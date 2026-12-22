@@ -97,6 +97,7 @@ Layout Builder is an **Available** Capell package in the **Capell Essentials** p
 - `ComponentSection`
 - `CreateDetailsSchema`
 - `DisplaySection`
+- `PageHeadlineInput`
 - `ResultsOverrideSchema`
 - `ResultsSchema`
 - `SettingsSchema`
@@ -180,6 +181,7 @@ Layout Builder is an **Available** Capell package in the **Capell Essentials** p
 - `AuthorizesLayoutBuilderAccess`
 - `EditsThemeInEditor`
 - `EditsWidgetInInspector`
+- `GivesThePageItsOwnLayout`
 - `HasLayoutActions`
 - `KeepsUnsavedLayoutDraft`
 - `ManagesAssets`
@@ -263,6 +265,7 @@ Layout Builder is an **Available** Capell package in the **Capell Essentials** p
 - `GenerateLayoutPreviewImageAction`
 - `GetLayoutPreviewImageUrlAction`
 - `GetWidgetContainerWidthAction`
+- `GiveThePageItsOwnLayoutAction`
 - `GrantLayoutBuilderDefaultRolePermissionsAction`
 - `HeroWidgetHasPrimaryHeadingAction`
 - `InsertLinkedLayoutPresetAction`
@@ -320,6 +323,7 @@ Layout Builder is an **Available** Capell package in the **Capell Essentials** p
 - `StripLayoutPresetLinkAction`
 - `SummarizeLayoutChangesAction`
 - `SyncLayoutPresetUsagesAction`
+- `SwitchSiteThemeFromEditorAction`
 - `UpdateLinkedLayoutPresetItemAction`
 - `WidgetContractValidatorAction`
 - `BuildPublicWidgetPayloadsAction`
@@ -398,6 +402,7 @@ Layout Builder is an **Available** Capell package in the **Capell Essentials** p
 ### Jobs
 
 - `ApplyLayoutBulkChangeRunJob`
+- `RebuildPublicWidgetSnapshotsJob`
 - `SyncLinkedLayoutPresetJob`
 
 ### Command signatures

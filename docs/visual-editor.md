@@ -41,8 +41,17 @@ the middle of the screen and the page's own fields sit below it.
   with the page, its site and its layout, so permissions, saving, conflict
   checks, undo and the preview are the ones already tested. There is no page
   form here, so the builder shows its own Save layout button, opens on the
-  layout canvas for anyone who may change the layout, and leaves out Clone,
-  which switches the page to a copy through the page form.
+  layout canvas for anyone who may change the layout.
+- **One page's own layout.** Beside the shared-layout note, "Use on this page
+  only" copies the saved layout, points the page at the copy and reopens the
+  editor on it. Unsaved layout changes move to the copy and stay unsaved, so
+  they never reach the pages that keep the original. It needs the same rights
+  as changing the layout, plus the right to add one. Widget content stays
+  shared; "Make independent copy" separates one widget. A page form that was
+  already open, or restored from an autosave, keeps the page on its copy.
+- **View page.** A live page has a link to its public address in the bar and in
+  the published message. With several languages it opens the site's own, which
+  is what the canvas shows.
 - **Entry point.** The page's Layout tab gets a "Visual editor" link beside
   the layout's name, where the reference editor shows its "layout comes from a
   template" notice. The page editor's More menu gets the same entry through
@@ -126,41 +135,31 @@ narrow editor it sits along the bottom, so the page stays in view above it.
 
 ### How a page is edited
 
-Ben settled how a page is edited on 13 December 2026.
+There is one page editor and no mode to choose (December 2026). It replaced the
+**Page form shows** choice that was briefly offered on page types.
 
-- **A normal page stays simple.** Its form shows the title and the content
-  field, never an empty form that only says where the layout comes from. The
-  full layout builder opens from the **Visual editor** button and is no longer
-  built into the page form. In its place the Layout tab shows an outline: a
-  short, read-only list of the layout's containers and widgets, named as in the
+- **A page stays simple.** Its form shows the title and the content field,
+  never an empty form that only says where the layout comes from. The full
+  layout builder opens from the **Visual editor** button and is no longer built
+  into the page form. In its place the Layout tab shows an outline: a short,
+  read-only list of the layout's containers and widgets, named as in the
   editor's structure tree, each opening the editor at that place
   (`?container=<key>&widget=<index>`, checked against the saved layout).
-- **One setting, three values.** **Page form shows** decides what a page's form
-  offers: **Title and content** (`simple`: no button or outline), **Title,
-  content and layout** (`simple_visual`: the content field, the button and the
-  outline) or **Title and layout** (`layout_first`: the button and the outline,
-  no content field). A page type sets it on its blueprint; a page can override
-  it in its Layout tab. It changes the admin form only: the public page is the
+- **No setting in the admin.** The **Page form shows** choice and the older
+  **Allow editors to change layouts** switch are gone from page types and from a
+  page's Layout tab. A migration in Core removed the choice already stored in
+  `meta.editing_mode`, so no page stays in a reduced form.
+- **Code can still set a mode.** Core keeps `PageEditingMode`, read through
+  `PageEditingMode::forPage()`: `simple` (title and content, no button or
+  outline), `simple_visual` (the default: content, button and outline) or
+  `layout_first` (button and outline, no content field). The admin never offers
+  it as a choice; seeders and code set it. The error and maintenance page types
+  are seeded as `simple`. It changes the admin form only: the public page is the
   same in every mode, and a test renders it in each to prove it.
-- **The setting lives in Core and replaces "Allow editors to change
-  layouts".** Core owns the content field, the page type form and the Layout
-  tab, so hiding the field and editing the setting need Core either way, and
-  there is no page type form extender for a package to add a field with. The old
-  switch meant the same as **Title and content** and would have contradicted
-  the new setting, so it went rather than becoming a second toggle. Core names the values neutrally (content and layout); this package reads
-  them through `PageEditingMode::forPage()` to decide whether to show the button
-  and outline.
-- **Seeded defaults.** The error and maintenance page types are **Title and
-  content**, as they had layout changes switched off. Every other seeded page
-  type (Default, Home, System) and the demo and starter page types keep the
-  default, **Title, content and layout**: their pages carry content that their
-  layouts render, so **Title and layout** would hide text people wrote. It is
-  for a page type built only from widgets, which a site defines for itself.
 - **Who sees the button and outline.** Someone who may edit the page and may
   change its layout (the editLayout ability on the page and on its layout, the
-  rules the builder applies). The page's own **Page form shows** choice follows
-  the same rule; it is left out of the form for anyone else, so their save keeps
-  it. The editor itself refuses a page whose mode is **Title and content**.
+  rules the builder applies). The editor itself refuses a page whose mode is
+  `simple`.
 - **Add to this page goes.** The sidebar button put a widget into the builder in
   the page form, which is no longer there. The editor's Add widget button at the
   end of each container does the same job, and the outline opens the editor at

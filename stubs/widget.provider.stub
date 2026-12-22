@@ -1,0 +1,21 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Providers\Widgets;
+
+use Capell\Core\Data\RenderableDefinitionData;
+use Capell\Core\Support\Renderables\RenderableRegistry;
+use Illuminate\Support\ServiceProvider;
+
+final class {{ class }}WidgetServiceProvider extends ServiceProvider
+{
+    public function boot(RenderableRegistry $renderables): void
+    {
+        $renderables->register(new RenderableDefinitionData(
+            key: 'widgets.{{ name }}',
+            type: 'layout-widget',
+            blade: 'widgets.{{ name }}',
+        ));
+    }
+}

@@ -758,7 +758,6 @@ it('builds the layout editor action surface from one factory', function (): void
     $actions = [
         $factory->saveLayoutAction(),
         $factory->duplicateLayoutAction(),
-        $factory->cloneLayoutForPageAction(),
         $factory->undoLayoutMutationAction(),
         $factory->redoLayoutMutationAction(),
         $factory->addContainerAction(),
@@ -791,7 +790,6 @@ it('builds the layout editor action surface from one factory', function (): void
         ->toBe([
             'saveLayout',
             'duplicateLayout',
-            'cloneLayoutForPage',
             'undoLayoutMutation',
             'redoLayoutMutation',
             'addContainer',

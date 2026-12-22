@@ -5,12 +5,12 @@
         "default": {
             "source": {
                 "ref": "HEAD",
-                "commit": "c8959db7ec1c5979cdefb2ab580f0bb2c3bcf7a5",
+                "commit": "8283fa04129fc15b703802d2314f2e0745ab4405",
                 "providers": {
                     "BlockLibrary/Providers/BlockLibraryServiceProvider.php": "2ca168777f85320f16ab7723cb28aac0ba96cb8d0725ab7fa1397788b726b739",
                     "ContentSections/Providers/ContentSectionsServiceProvider.php": "724086d2f7d9a6393d4fc68491943e38abbe98049ac86523db151731c4f27960",
                     "Hero/Providers/HeroServiceProvider.php": "fcb77f05b5a4ef630620679c26b7159c2829958b40d13b3172111200aaae2072",
-                    "LayoutBuilderServiceProvider.php": "4fea87647f43e53197234dcf1aa86d75e3c8d0eb84d64a7595ee58770dd520e8",
+                    "LayoutBuilderServiceProvider.php": "021eb83a9b2d931526cfc901393d2b8195e9dac04ffce6105ce6574593c61ed7",
                     "Providers/AbstractFoundationWidgetServiceProvider.php": "4b8f10bf74dd1b821c7e81558fc3df8a0f0bbba4ee0551446657233441679cf8",
                     "Providers/MigrationMetadataServiceProvider.php": "0351ed482dea2e7136ed1ed1f9052ab3dcf4c80152482cd797b20697d465e582"
                 },
@@ -978,6 +978,12 @@
                             []
                         ]
                     ],
+                    "eloquent.saved: Capell\\Core\\Models\\Site": [
+                        [
+                            "Capell\\LayoutBuilder\\Listeners\\MaintainPublicWidgetSnapshotsListener",
+                            "handleSiteSaved"
+                        ]
+                    ],
                     "eloquent.saved: Capell\\Core\\Models\\Translation": [
                         [
                             "<package>/src/ContentSections/Providers/ContentSectionsServiceProvider.php",
@@ -1177,6 +1183,20 @@
                                 "<package>/src/ContentSections/Providers/ContentSectionsServiceProvider.php",
                                 "static Capell\\ContentSections\\Providers\\ContentSectionsServiceProvider(Capell\\Core\\Models\\Media $media):void source=e95fa194fb34f9cec4d15a0ac1c3cdda",
                                 []
+                            ]
+                        }
+                    ],
+                    "eloquent.saved: Capell\\Core\\Models\\Site": [
+                        {
+                            "after": null,
+                            "before": [
+                                "<package:core>/src/Models/Concerns/HasDefault.php",
+                                "Capell\\Core\\Models\\Site(Illuminate\\Database\\Eloquent\\Model $model):void",
+                                []
+                            ],
+                            "entry": [
+                                "Capell\\LayoutBuilder\\Listeners\\MaintainPublicWidgetSnapshotsListener",
+                                "handleSiteSaved"
                             ]
                         }
                     ],
@@ -11732,12 +11752,12 @@
         "foundation-theme": {
             "source": {
                 "ref": "HEAD",
-                "commit": "c8959db7ec1c5979cdefb2ab580f0bb2c3bcf7a5",
+                "commit": "8283fa04129fc15b703802d2314f2e0745ab4405",
                 "providers": {
                     "BlockLibrary/Providers/BlockLibraryServiceProvider.php": "2ca168777f85320f16ab7723cb28aac0ba96cb8d0725ab7fa1397788b726b739",
                     "ContentSections/Providers/ContentSectionsServiceProvider.php": "724086d2f7d9a6393d4fc68491943e38abbe98049ac86523db151731c4f27960",
                     "Hero/Providers/HeroServiceProvider.php": "fcb77f05b5a4ef630620679c26b7159c2829958b40d13b3172111200aaae2072",
-                    "LayoutBuilderServiceProvider.php": "4fea87647f43e53197234dcf1aa86d75e3c8d0eb84d64a7595ee58770dd520e8",
+                    "LayoutBuilderServiceProvider.php": "021eb83a9b2d931526cfc901393d2b8195e9dac04ffce6105ce6574593c61ed7",
                     "Providers/AbstractFoundationWidgetServiceProvider.php": "4b8f10bf74dd1b821c7e81558fc3df8a0f0bbba4ee0551446657233441679cf8",
                     "Providers/MigrationMetadataServiceProvider.php": "0351ed482dea2e7136ed1ed1f9052ab3dcf4c80152482cd797b20697d465e582"
                 },
@@ -12838,6 +12858,12 @@
                             []
                         ]
                     ],
+                    "eloquent.saved: Capell\\Core\\Models\\Site": [
+                        [
+                            "Capell\\LayoutBuilder\\Listeners\\MaintainPublicWidgetSnapshotsListener",
+                            "handleSiteSaved"
+                        ]
+                    ],
                     "eloquent.saved: Capell\\Core\\Models\\Translation": [
                         [
                             "<package>/src/ContentSections/Providers/ContentSectionsServiceProvider.php",
@@ -13052,6 +13078,20 @@
                                 "<package>/src/ContentSections/Providers/ContentSectionsServiceProvider.php",
                                 "static Capell\\ContentSections\\Providers\\ContentSectionsServiceProvider(Capell\\Core\\Models\\Media $media):void source=e95fa194fb34f9cec4d15a0ac1c3cdda",
                                 []
+                            ]
+                        }
+                    ],
+                    "eloquent.saved: Capell\\Core\\Models\\Site": [
+                        {
+                            "after": null,
+                            "before": [
+                                "<package:core>/src/Models/Concerns/HasDefault.php",
+                                "Capell\\Core\\Models\\Site(Illuminate\\Database\\Eloquent\\Model $model):void",
+                                []
+                            ],
+                            "entry": [
+                                "Capell\\LayoutBuilder\\Listeners\\MaintainPublicWidgetSnapshotsListener",
+                                "handleSiteSaved"
                             ]
                         }
                     ],

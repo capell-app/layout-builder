@@ -209,4 +209,6 @@ return [
     'switch_page' => 'Seiten',
     'open_page' => 'Seite öffnen',
     'save_theme' => 'Design speichern',
+    'use_layout_on_this_page_only' => 'Nur auf dieser Seite verwenden',
+    'make_copy_for_this_page' => 'Kopie für diese Seite erstellen',
 ];

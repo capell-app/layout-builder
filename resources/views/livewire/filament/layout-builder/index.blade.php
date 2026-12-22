@@ -44,7 +44,7 @@
                     {{ __('capell-layout-builder::button.view_pages') }}
                 </x-filament::link>
 
-                @if ($this->cloneLayoutForPageAction->isVisible())
+                @if ($this->useLayoutOnThisPageOnlyAction->isVisible())
                     <span
                         class="layout-builder-impact-note-separator"
                         aria-hidden="true"
@@ -52,7 +52,7 @@
                         &middot;
                     </span>
 
-                    {{ $this->cloneLayoutForPageAction }}
+                    {{ $this->useLayoutOnThisPageOnlyAction }}
                 @endif
             </aside>
         @endif

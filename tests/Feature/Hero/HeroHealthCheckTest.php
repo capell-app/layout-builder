@@ -56,6 +56,78 @@ it('fails the home layout defaults check when the hero container is missing', fu
         ->and($check->homeLayoutDefaultsCheck()->remediation)->toBe('Run capell:hero-setup --force to install the Hero-managed home layout defaults.');
 });
 
+/**
+ * @param  array<string, mixed>  $containers
+ */
+function heroHealthSetHomeContainers(array $containers): void
+{
+    resolve(LayoutCreator::class)->setup();
+
+    Layout::query()
+        ->where('key', LayoutEnum::Home->value)
+        ->firstOrFail()
+        ->update(['containers' => $containers]);
+}
+
+function heroHealthStarterHero(): Widget
+{
+    return Widget::factory()->create(['key' => 'starter-hero', 'status' => true]);
+}
+
+it('accepts a starter home layout whose hero is the first widget in the main area', function (): void {
+    heroHealthStarterHero();
+    heroHealthSetHomeContainers(['main' => ['widgets' => [
+        ['widget_key' => 'starter-hero'],
+        ['widget_key' => 'starter-services'],
+    ]]]);
+
+    $result = (new HeroHealthCheck)->homeLayoutDefaultsCheck();
+
+    expect($result->passed)->toBeTrue()
+        ->and($result->remediation)->toBeNull();
+});
+
+it('accepts a string-form first widget entry', function (): void {
+    heroHealthStarterHero();
+    heroHealthSetHomeContainers(['main' => ['widgets' => ['starter-hero', 'starter-services']]]);
+
+    expect((new HeroHealthCheck)->hasSeededHomeLayoutState())->toBeTrue();
+});
+
+it('fails when the starter hero widget is disabled, deleted or unpublished', function (string $state): void {
+    $widget = heroHealthStarterHero();
+    heroHealthSetHomeContainers(['main' => ['widgets' => [['widget_key' => 'starter-hero']]]]);
+
+    match ($state) {
+        'disabled' => $widget->update(['status' => false]),
+        'deleted' => $widget->delete(),
+        default => $widget->update(['visible_from' => now()->addDay()]),
+    };
+
+    expect((new HeroHealthCheck)->hasSeededHomeLayoutState())->toBeFalse();
+})->with(['disabled', 'deleted', 'unpublished']);
+
+it('fails when the hero widget is not the first widget in the main area', function (): void {
+    heroHealthStarterHero();
+    Widget::factory()->create(['key' => 'pricing-hero', 'status' => true]);
+    heroHealthSetHomeContainers(['main' => ['widgets' => [
+        ['widget_key' => 'page-content'],
+        ['widget_key' => 'pricing-hero'],
+    ]]]);
+
+    expect((new HeroHealthCheck)->hasSeededHomeLayoutState())->toBeFalse();
+});
+
+it('fails when a hero container already has widgets, so a second hero band is not accepted', function (): void {
+    heroHealthStarterHero();
+    heroHealthSetHomeContainers([
+        'hero' => ['widgets' => [['widget_key' => 'something-else']]],
+        'main' => ['widgets' => [['widget_key' => 'starter-hero']]],
+    ]);
+
+    expect((new HeroHealthCheck)->hasSeededHomeLayoutState())->toBeFalse();
+});
+
 it('fails the view namespace check when the hero views cannot be resolved', function (): void {
     View::replaceNamespace('capell-hero', sys_get_temp_dir() . '/capell-hero-missing-' . uniqid());
 

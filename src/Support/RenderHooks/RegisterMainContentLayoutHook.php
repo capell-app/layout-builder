@@ -13,6 +13,8 @@ use Capell\Frontend\Contracts\FrontendContextReader;
 use Capell\Frontend\Data\MainContentRenderHookData;
 use Capell\LayoutBuilder\Models\Widget;
 use Capell\LayoutBuilder\Support\CapellLayoutManager;
+use Capell\LayoutBuilder\Support\LayoutAreas\LayoutAreaRegistry;
+use Capell\LayoutBuilder\Support\LayoutContainerVisibility;
 use Capell\LayoutBuilder\Support\LayoutWidgetData;
 use Capell\LayoutBuilder\Support\Loader\LayoutLoader;
 use Illuminate\Support\Facades\View;
@@ -23,6 +25,10 @@ final class RegisterMainContentLayoutHook implements RenderHookExtensionInterfac
     public const string Scenario = 'frontend-main-layout';
 
     public const string Target = 'capell::layout.main';
+
+    private const string PAGE_SLOT_WIDGET_KEY = 'page-slot';
+
+    private const string NOTHING_TO_SHOW = "\n";
 
     #[Override]
     public function render(RenderHookContext $context): string
@@ -48,7 +54,51 @@ final class RegisterMainContentLayoutHook implements RenderHookExtensionInterfac
         // share the compiled cache with previews and later public renders.
         $output = $view->render();
 
-        return is_string($output) && trim($output) !== '' ? $output : '';
+        $hiddenMainContainers = $this->hiddenMainContainers($containers);
+        if ($hiddenMainContainers === []) {
+            return is_string($output) && trim($output) !== '' ? $output : '';
+        }
+
+        // A layout prints a slot that no widget rendered, so a slot placed in a hidden container counts as handled.
+        if ($context->item->pageSlot && ! $context->item->slotRendered && $this->hasSlotWidget($hiddenMainContainers)) {
+            $context->item->slotRendered = true;
+        }
+
+        // Empty output tells a layout the page has no containers, and it prints the page's own content instead.
+        return is_string($output) && trim($output) !== '' ? $output : self::NOTHING_TO_SHOW;
+    }
+
+    /**
+     * @param  array<mixed, mixed>  $containers
+     * @return array<string, array<string, mixed>>
+     */
+    private function hiddenMainContainers(array $containers): array
+    {
+        $areas = resolve(LayoutAreaRegistry::class);
+
+        return array_filter(
+            $this->validContainers($containers),
+            static fn (array $container): bool => LayoutContainerVisibility::isHidden($container)
+                && $areas->containerArea($container) === LayoutAreaRegistry::MAIN,
+        );
+    }
+
+    /**
+     * Reads the saved layout, because a hidden container's widgets are never loaded for public output.
+     *
+     * @param  array<string, array<string, mixed>>  $containers
+     */
+    private function hasSlotWidget(array $containers): bool
+    {
+        foreach ($containers as $container) {
+            foreach (LayoutWidgetData::fromContainer($container) as $widgetData) {
+                if (LayoutWidgetData::key($widgetData) === self::PAGE_SLOT_WIDGET_KEY) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     /** @return view-string|null */
@@ -123,7 +173,7 @@ final class RegisterMainContentLayoutHook implements RenderHookExtensionInterfac
             if (is_string($containerKey) && is_array($container)) {
                 $validContainers[$containerKey] = array_filter(
                     $container,
-                    static fn (int|string $key): bool => is_string($key),
+                    is_string(...),
                     ARRAY_FILTER_USE_KEY,
                 );
             }

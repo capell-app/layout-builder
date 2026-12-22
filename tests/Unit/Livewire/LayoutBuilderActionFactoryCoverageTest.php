@@ -27,12 +27,11 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Translation\Translator;
 
-it('shows layout cloning actions only when the page context and layout permissions allow them', function (
+it('shows the layout copy action only when the page context and layout permissions allow them', function (
     bool $inPageContext,
     bool $shared,
     bool $canEditPageLayout,
     bool $canEditLayout,
-    bool $cloneVisible,
     bool $duplicateVisible,
 ): void {
     test()->actingAs(User::factory()->create());
@@ -74,15 +73,14 @@ it('shows layout cloning actions only when the page context and layout permissio
     $factory = new LayoutBuilderActionFactory($layoutBuilder);
 
     expect($layoutBuilder->canEditContent())->toBeTrue()
-        ->and($factory->cloneLayoutForPageAction()->livewire($layoutBuilder)->isVisible())->toBe($cloneVisible)
         ->and($factory->duplicateLayoutAction()->livewire($layoutBuilder)->isVisible())->toBe($duplicateVisible);
 })->with([
-    'shared layout editor' => [true, true, true, true, true, true],
-    'shared content only editor' => [true, true, false, false, false, false],
-    'shared page layout permission only' => [true, true, true, false, false, false],
-    'shared layout permission only' => [true, true, false, true, false, false],
-    'unshared layout editor' => [true, false, true, true, false, true],
-    'layout editor outside page context' => [false, true, true, true, false, false],
+    'shared layout editor' => [true, true, true, true, true],
+    'shared content only editor' => [true, true, false, false, false],
+    'shared page layout permission only' => [true, true, true, false, false],
+    'shared layout permission only' => [true, true, false, true, false],
+    'unshared layout editor' => [true, false, true, true, true],
+    'layout editor outside page context' => [false, true, true, true, false],
 ]);
 
 it('builds every layout builder action with stable names', function (): void {
@@ -101,7 +99,6 @@ it('builds every layout builder action with stable names', function (): void {
     $actions = [
         $factory->saveLayoutAction(),
         $factory->duplicateLayoutAction(),
-        $factory->cloneLayoutForPageAction(),
         $factory->undoLayoutMutationAction(),
         $factory->redoLayoutMutationAction(),
         $factory->addContainerAction(),
@@ -136,7 +133,6 @@ it('builds every layout builder action with stable names', function (): void {
         ))->toBe([
             'saveLayout',
             'duplicateLayout',
-            'cloneLayoutForPage',
             'undoLayoutMutation',
             'redoLayoutMutation',
             'addContainer',
@@ -365,7 +361,6 @@ it('evaluates layout builder action presentation and modal workflows from editor
 
     try {
         invokeLayoutBuilderAction($factory->duplicateLayoutAction(), $layoutBuilder);
-        invokeLayoutBuilderAction($factory->cloneLayoutForPageAction(), $layoutBuilder);
         invokeLayoutBuilderAction($factory->changeLayoutAction(), $layoutBuilder, data: ['layout_id' => Layout::factory()->create()->getKey()]);
     } catch (ActionNotResolvableException) {
         // These actions normally run while mounted by Filament; the layout mutation path above is still exercised.

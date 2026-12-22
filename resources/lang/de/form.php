@@ -188,6 +188,8 @@ return [
     'grid_settings' => 'Raster-Einstellungen',
     'group' => 'Gruppe',
     'add_reference_section' => 'Referenzabschnitt hinzufügen',
+    'page_headline' => 'Überschrift',
+    'page_headline_help' => 'Der große Text oben auf dieser Seite. Beim Speichern wird er direkt auf der Seite geändert.',
     'reference_family' => 'Referenzfamilie',
     'reference_section_key' => 'Abschnittsschlüssel',
     'reference_sections' => 'Referenzabschnitte',

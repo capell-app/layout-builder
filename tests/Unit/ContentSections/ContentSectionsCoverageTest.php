@@ -265,9 +265,11 @@ it('declares content sections manifest surfaces accurately', function (): void {
             'ForceDeleteAny:Section',
             'Reorder:Section',
         )
-        ->and($manifest['capabilities'] ?? [])->toContain(
-            'content-sections-layout-builder-payloads',
-        )
+        // The retired Content Sections package's capability names are not declared any more.
+        ->and(array_filter(
+            is_array($manifest['capabilities'] ?? null) ? $manifest['capabilities'] : [],
+            static fn (mixed $capability): bool => is_string($capability) && str_starts_with($capability, 'content-sections'),
+        ))->toBe([])
         ->and($contributions->pluck('type')->all())->toContain(
             'admin-resource',
             'asset',

@@ -100,7 +100,7 @@ it('renders one toolbar row with a preview toggle, history, a labelled structure
         ->and($document->count('//*[@data-layout-builder-surface="editor-mode"]'))->toBe(0);
 });
 
-it('summarises a shared layout in one line with view pages and clone links', function (): void {
+it('summarises a shared layout in one line with view pages and page-only links', function (): void {
     $site = Site::factory()->createOne();
     $layout = Layout::factory()->site($site)->create(['containers' => ['main' => ['widgets' => []]]]);
     $page = Page::factory()->for($site)->createOne(['layout_id' => $layout->getKey()]);
@@ -111,6 +111,7 @@ it('summarises a shared layout in one line with view pages and clone links', fun
         'layoutId' => $layout->getKey(),
         'pageId' => $page->getKey(),
         'pageClass' => Page::class,
+        'fullScreen' => true,
     ])
         ->assertSee('Shared with 2 other pages')
         ->assertDontSee('Changes here will affect every other page using this layout.')
@@ -122,7 +123,7 @@ it('summarises a shared layout in one line with view pages and clone links', fun
     expect($document->count($notice))->toBe(1)
         ->and($document->count($notice . '//p'))->toBe(0)
         ->and($document->count($notice . '/a[normalize-space()="' . __('capell-layout-builder::button.view_pages') . '"]'))->toBe(1)
-        ->and($document->count($notice . '//*[@*[name()="wire:click" and contains(., "cloneLayoutForPage")]][normalize-space()="' . __('capell-layout-builder::button.clone') . '"]'))->toBe(1);
+        ->and($document->count($notice . '//*[@*[name()="wire:click" and contains(., "useLayoutOnThisPageOnly")]][normalize-space()="' . __('capell-layout-builder::button.use_layout_on_this_page_only') . '"]'))->toBe(1);
 });
 
 it('leaves layout changes out of the canvas for people who can only edit content', function (): void {

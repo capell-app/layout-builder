@@ -246,6 +246,8 @@
                         group.appendChild(button);
                     });
                     if (movable) this.addCanvasFrameMoveControls(group, element, labels);
+                    // A bar wider than the frame (a phone preview) wraps onto a second row instead of running off the edge.
+                    group.style.maxWidth = `${Math.max(0, doc.documentElement.clientWidth - 8)}px`;
                     overlay.appendChild(group);
 
                     const [left, top] = place(rect, group);
@@ -296,8 +298,10 @@
                         const widgetBar = bar(active, 'clb-canvas-widget', controls, (rect) => [rect.left + 8, rect.top + 8], canMove(active));
 
                         // On a narrow canvas the two bars meet, so the widget's drops below the section's.
-                        if (sectionBar && widgetBar.offsetLeft + widgetBar.offsetWidth > sectionBar.offsetLeft
-                            && Math.abs(widgetBar.offsetTop - sectionBar.offsetTop) < sectionBar.offsetHeight) {
+                        const meets = (a, b) => a.offsetLeft < b.offsetLeft + b.offsetWidth && b.offsetLeft < a.offsetLeft + a.offsetWidth
+                            && a.offsetTop < b.offsetTop + b.offsetHeight && b.offsetTop < a.offsetTop + a.offsetHeight;
+
+                        if (sectionBar && meets(widgetBar, sectionBar)) {
                             widgetBar.style.top = `${sectionBar.offsetTop + sectionBar.offsetHeight + 4}px`;
                         }
                     }
@@ -379,7 +383,7 @@
                     [data-clb-drop="right"] { box-shadow: inset -4px 0 0 rgb(37 99 235) !important; }
                     [data-clb-drop="inside"] { box-shadow: inset 0 0 0 4px rgb(37 99 235) !important; }
                     #clb-canvas-overlay { position: absolute; inset: 0 auto auto 0; width: 0; height: 0; z-index: 2147483000; }
-                    #clb-canvas-overlay .clb-canvas-bar { position: absolute; display: flex; gap: 2px; width: max-content; padding: 3px; border-radius: 8px; background: #111827; box-shadow: 0 2px 8px rgb(0 0 0 / .25); outline: none; }
+                    #clb-canvas-overlay .clb-canvas-bar { position: absolute; display: flex; flex-wrap: wrap; gap: 2px; width: max-content; padding: 3px; border-radius: 8px; background: #111827; box-shadow: 0 2px 8px rgb(0 0 0 / .25); outline: none; }
                     #clb-canvas-overlay .clb-canvas-insert, #clb-canvas-overlay .clb-canvas-widget { background: #2563eb; }
                     #clb-canvas-overlay .clb-canvas-insert { border-radius: 999px; }
                     #clb-canvas-overlay button { all: unset; box-sizing: border-box; cursor: pointer; padding: 5px 9px; border-radius: 6px; color: #fff; font: 500 12px/1.2 ui-sans-serif, system-ui, sans-serif; }
@@ -388,6 +392,8 @@
                     #clb-canvas-overlay.clb-keyboard button:focus { outline: 2px solid #fff; outline-offset: -2px; }
                     #clb-canvas-overlay button:hover, #clb-canvas-overlay.clb-keyboard button:focus { background: rgb(255 255 255 / .16); }
                     #clb-canvas-overlay .clb-canvas-insert button { border-radius: 999px; }
+                    #clb-canvas-overlay button[data-clb-preview-action="toggle-hidden"] { margin-left: 10px; }
+                    #clb-canvas-overlay button[data-clb-preview-action="delete-container"] { margin-left: 4px; }
                 `;
             },
 {{-- format-ignore-end --}}

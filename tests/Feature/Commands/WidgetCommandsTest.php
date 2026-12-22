@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Capell\Core\Models\Blueprint;
 use Capell\LayoutBuilder\Models\Widget;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Process;
 
@@ -30,10 +31,14 @@ beforeEach(function (): void {
     $this->originalBootstrapPath = app()->bootstrapPath();
     $this->originalLangPath = lang_path();
     $this->widgetApplicationPath = sys_get_temp_dir() . '/widget-commands-' . bin2hex(random_bytes(8));
-    $this->widgetViews = $this->widgetApplicationPath . '/resources/views/widgets';
+    $this->widgetViews = $this->widgetApplicationPath . '/resources/views/components/widgets';
+    File::ensureDirectoryExists($this->widgetApplicationPath . '/bootstrap');
+    File::put($this->widgetApplicationPath . '/composer.json', '{"autoload":{"psr-4":{"App\\\\":"app/"}}}');
+    File::put($this->widgetApplicationPath . '/bootstrap/providers.php', "<?php\n\nreturn [];\n");
 
     app()->useAppPath($this->widgetApplicationPath . '/app');
     app()->setBasePath($this->widgetApplicationPath);
+    app()->useBootstrapPath($this->widgetApplicationPath . '/bootstrap');
 });
 
 afterEach(function (): void {
@@ -59,14 +64,46 @@ it('creates a widget view and a PHPUnit test in an app without Pest, and prints 
         ->and(File::get($testPath))
         ->toContain('final class PricingTableWidgetTest extends TestCase')
         ->toContain('public function test_it_renders_the_pricing_table_widget(): void')
-        ->toContain("view('widgets.pricing-table', ['widget' => (object) ['name' => 'Pricing Table']])")
+        ->toContain("view('components.widgets.pricing-table', ['widget' => (object) ['name' => 'Pricing Table']])")
         ->not->toContain('it(')
         ->and($lint->successful())->toBeTrue($lint->output() . $lint->errorOutput());
 
     // The generated test's render passes against the generated view.
-    expect(view()->file(resource_path('views/widgets/pricing-table.blade.php'), ['widget' => (object) ['name' => 'Pricing Table']])->render())
+    expect(view()->file(resource_path('views/components/widgets/pricing-table.blade.php'), ['widget' => (object) ['name' => 'Pricing Table']])->render())
         ->toContain('capell-layout-widget-pricing-table')
         ->toContain('Pricing Table');
+});
+
+it('makes a widget that renders on a layout after following the command, seeder and placement', function (): void {
+    expect(Artisan::call('capell:make:widget', ['name' => 'OpeningHours']))->toBe(0);
+    $output = Artisan::output();
+
+    // What a fresh request does: boot every provider listed in bootstrap/providers.php.
+    $providers = require app()->getBootstrapProvidersPath();
+    expect($providers)->toBe(['App\\Providers\\Widgets\\OpeningHoursWidgetServiceProvider']);
+    require app_path('Providers/Widgets/OpeningHoursWidgetServiceProvider.php');
+    app()->register($providers[0]);
+    view()->addLocation(resource_path('views'));
+    Blade::anonymousComponentPath(resource_path('views/components'));
+
+    $seederPath = base_path('seed.php');
+    File::put($seederPath, "<?php\n" . substr($output, (int) strpos($output, 'use Capell')));
+    require $seederPath;
+
+    $widget = Widget::query()->where('key', 'opening-hours')->sole();
+
+    expect($widget->getComponent())->toBe('widgets.opening-hours')
+        ->and(Blade::render('<x-dynamic-component :component="$component" :$widget />', ['component' => $widget->getComponent(), 'widget' => $widget]))
+        ->toContain('capell-layout-widget-opening-hours')
+        ->toContain('Opening Hours');
+});
+
+it('warns when there is no bootstrap providers file to register the widget in', function (): void {
+    File::delete(app()->getBootstrapProvidersPath());
+
+    $this->artisan('capell:make:widget', ['name' => 'PricingTable'])
+        ->expectsOutputToContain('Register that provider yourself')
+        ->assertSuccessful();
 });
 
 it('creates a Pest test in an app that uses Pest', function (): void {
@@ -94,13 +131,13 @@ it('keeps an existing widget view unless forced, and adds a Livewire component o
         ->expectsOutputToContain('Kept the existing widget view')
         ->expectsOutputToContain('Kept the existing widget test')
         ->assertSuccessful();
-    expect(File::get(resource_path('views/widgets/pricing-table.blade.php')))->toBe('hand-edited')
+    expect(File::get(resource_path('views/components/widgets/pricing-table.blade.php')))->toBe('hand-edited')
         ->and(File::get(base_path('tests/Feature/Widgets/PricingTableWidgetTest.php')))->toBe('hand-edited test');
 
     $this->artisan('capell:make:widget', ['name' => 'PricingTable', '--force' => true, '--livewire' => true])
         ->expectsOutputToContain('Created the widget view')
         ->assertSuccessful();
-    expect(File::get(resource_path('views/widgets/pricing-table.blade.php')))->not->toBe('hand-edited')
+    expect(File::get(resource_path('views/components/widgets/pricing-table.blade.php')))->not->toBe('hand-edited')
         ->and(File::exists(app_path('Livewire/Widgets/PricingTableWidget.php')))->toBeTrue();
 });
 
@@ -113,6 +150,8 @@ it('refuses a widget name that is empty or would leave the widgets directory', f
         ...File::glob(resource_path('*vil*')),
         ...File::glob(resource_path('views/*vil*')),
         ...File::glob(resource_path('views/widgets/*vil*')),
+        ...File::glob(resource_path('views/components/widgets/*vil*')),
+        ...File::glob(app_path('Providers/Widgets/*vil*')),
         ...File::glob(base_path('*vil*')),
         ...File::glob(base_path('tests/*vil*')),
         ...File::glob(base_path('tests/Feature/*vil*')),

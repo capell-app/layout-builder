@@ -209,4 +209,6 @@ return [
     'switch_page' => 'Pages',
     'open_page' => 'Open page',
     'save_theme' => 'Save theme',
+    'use_layout_on_this_page_only' => 'Use on this page only',
+    'make_copy_for_this_page' => 'Make a copy for this page',
 ];

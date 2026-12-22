@@ -10,8 +10,8 @@ use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
 
 /**
- * Scaffolds a Layout Builder widget view (and, with --livewire, its component) and a Pest test that renders
- * it, then prints the seeder snippet that registers the widget, so a site builder or an agent gets a
+ * Scaffolds a Layout Builder widget view (and, with --livewire, its component), the provider that registers
+ * its renderable and a test that renders it, then prints the seeder snippet that creates the widget record, so a site builder or an agent gets a
  * working, tested widget in one command.
  */
 final class MakeWidgetCommand extends Command
@@ -41,6 +41,12 @@ final class MakeWidgetCommand extends Command
         $this->components->info($result->created
             ? __('capell-layout-builder::message.make_widget_created', ['path' => $result->viewPath])
             : __('capell-layout-builder::message.make_widget_kept', ['path' => $result->viewPath]));
+        if ($result->providerRegistered) {
+            $this->components->info(__('capell-layout-builder::message.make_widget_provider_registered', ['path' => $result->providerPath]));
+        } else {
+            $this->components->warn(__('capell-layout-builder::message.make_widget_provider_unregistered', ['path' => $result->providerPath]));
+        }
+
         $this->writeTest(Str::studly($name), $force);
         $this->line(__('capell-layout-builder::message.make_widget_register'));
         $this->newLine();

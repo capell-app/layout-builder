@@ -50,6 +50,7 @@ use Capell\LayoutBuilder\Enums\LayoutPresetMode;
 use Capell\LayoutBuilder\Livewire\Filament\Concerns\AuthorizesLayoutBuilderAccess;
 use Capell\LayoutBuilder\Livewire\Filament\Concerns\EditsThemeInEditor;
 use Capell\LayoutBuilder\Livewire\Filament\Concerns\EditsWidgetInInspector;
+use Capell\LayoutBuilder\Livewire\Filament\Concerns\GivesThePageItsOwnLayout;
 use Capell\LayoutBuilder\Livewire\Filament\Concerns\HasLayoutActions;
 use Capell\LayoutBuilder\Livewire\Filament\Concerns\KeepsUnsavedLayoutDraft;
 use Capell\LayoutBuilder\Livewire\Filament\Concerns\ManagesAssets;
@@ -93,9 +94,10 @@ use Throwable;
 /**
  * @property-read ?Pageable $page
  * @property-read bool $pageIsHeldBySomeoneElse
+ * @property-read bool $layoutIsSharedWithOtherPages
  * @property-read array<string, mixed>|null $pageLockConfiguration
  * @property-read mixed $changeLayoutAction
- * @property-read mixed $cloneLayoutForPageAction
+ * @property-read mixed $useLayoutOnThisPageOnlyAction
  * @property-read mixed $duplicateLayoutAction
  * @property-read mixed $addWidgetAction
  * @property-read mixed $editWidgetAssetAction
@@ -109,6 +111,7 @@ class LayoutBuilder extends Component implements HasActions, HasForms, HasPageRe
     use AuthorizesLayoutBuilderAccess;
     use EditsThemeInEditor;
     use EditsWidgetInInspector;
+    use GivesThePageItsOwnLayout;
     use HasLayoutActions;
     use InteractsWithActions;
     use InteractsWithForms;
@@ -213,6 +216,13 @@ class LayoutBuilder extends Component implements HasActions, HasForms, HasPageRe
 
     public string $visualPreviewStatus = 'stale';
 
+    /**
+     * Counts saves that change what the canvas shows without changing the layout (a widget's own text, the page's hero
+     * text). The canvas frame reloads when its address changes, so this keeps that address moving.
+     */
+    #[Locked]
+    public int $canvasRevision = 0;
+
     public bool $layoutStateStoredServerSide = false;
 
     /**
@@ -264,8 +274,9 @@ class LayoutBuilder extends Component implements HasActions, HasForms, HasPageRe
         $this->loadNew();
         $this->openLayoutEditOnTheLayoutBuilder();
         $this->rememberLayoutVersion();
-        $this->initializeVisualEditor($initialContainerKey, $initialWidgetIndex);
+        // Changes carried over with a page's own layout are put back first, so the canvas is drawn once, with them.
         $this->offerUnsavedLayoutDraft();
+        $this->initializeVisualEditor($initialContainerKey, $initialWidgetIndex);
         $this->takePageLock();
     }
 
@@ -285,12 +296,10 @@ class LayoutBuilder extends Component implements HasActions, HasForms, HasPageRe
 
         $state = SessionFacade::get($this->serverSideLayoutStateKey());
 
-        if (! is_array($state)) {
-            // End the whole request before Livewire applies any stale edits.
-            abort(response(__('capell-layout-builder::message.layout_draft_expired'), 409, [
-                'Content-Type' => 'text/plain; charset=UTF-8',
-            ]));
-        }
+        // End the whole request before Livewire applies any stale edits.
+        abort_unless(is_array($state), response(__('capell-layout-builder::message.layout_draft_expired'), 409, [
+            'Content-Type' => 'text/plain; charset=UTF-8',
+        ]));
 
         /** @var array<string, mixed> $state */
         $this->restoreServerSideLayoutState($state);
@@ -441,8 +450,8 @@ class LayoutBuilder extends Component implements HasActions, HasForms, HasPageRe
                 linkedPresetLink: $linkedPresetLink,
                 linkedContainerKey: $linkedContainerKey,
             );
-        } catch (LogicException $exception) {
-            return $this->failSave('layoutConflict', $exception->getMessage());
+        } catch (LogicException $logicException) {
+            return $this->failSave('layoutConflict', $logicException->getMessage());
         }
 
         $this->rememberLayoutVersion();
@@ -716,8 +725,30 @@ class LayoutBuilder extends Component implements HasActions, HasForms, HasPageRe
 
         return route('capell-layout-builder.canvas', [
             'token' => $this->canvasDraftToken,
-            'v' => substr(hash('xxh128', (string) json_encode([$containers, $this->assets])), 0, 16),
+            'v' => substr(hash('xxh128', (string) json_encode([$containers, $this->assets, $this->canvasRevision])), 0, 16),
         ], absolute: false);
+    }
+
+    /**
+     * Makes the canvas draw again after a save that changed a widget or the page rather than the layout.
+     */
+    public function markCanvasStale(): void
+    {
+        $this->canvasRevision++;
+        $this->visualPreview = null;
+    }
+
+    /**
+     * Brings the editor in line with a widget that was just saved: the canvas draws it again, and an open panel on the
+     * same widget shows what was saved instead of the values it opened with, so its own Save cannot put them back.
+     */
+    public function widgetWasSaved(Widget $widget): void
+    {
+        $this->markCanvasStale();
+
+        if ($this->inspectorWidgetId === $widget->getKey()) {
+            $this->inspectorWidgetForm->fill($widget->fresh()?->attributesToArray() ?? []);
+        }
     }
 
     public function visualPreviewHtml(): string
@@ -1007,6 +1038,7 @@ class LayoutBuilder extends Component implements HasActions, HasForms, HasPageRe
         if (! $this->site instanceof Site) {
             throw new LogicException('A site is required to create a linked layout preset.');
         }
+
         $preset = CreateLinkedLayoutPresetAction::run(
             layout: $this->layout,
             site: $this->site,
@@ -1035,6 +1067,7 @@ class LayoutBuilder extends Component implements HasActions, HasForms, HasPageRe
             if (! is_numeric($presetKey)) {
                 continue;
             }
+
             $meta['preset'] = new LayoutPresetLinkData((int) $presetKey, $item['id'], $preset->key)->toArray();
             $container['meta'] = $meta;
             $this->containers[$item['source_key']] = $container;
@@ -1045,7 +1078,7 @@ class LayoutBuilder extends Component implements HasActions, HasForms, HasPageRe
 
     public function containerIsLinkedToPreset(string $containerKey): bool
     {
-        return $this->linkedPresetLink($containerKey) !== null;
+        return $this->linkedPresetLink($containerKey) instanceof LayoutPresetLinkData;
     }
 
     public function detachContainerFromPreset(string $containerKey): void
@@ -1204,7 +1237,6 @@ class LayoutBuilder extends Component implements HasActions, HasForms, HasPageRe
             state: $this->layoutState(),
             fragment: $fragment,
             targetContainerKey: $targetContainerKey,
-            targetIndex: null,
         ));
 
         $this->trackNewContainerKeysSince($knownContainerKeys);
@@ -1394,7 +1426,7 @@ class LayoutBuilder extends Component implements HasActions, HasForms, HasPageRe
     {
         $link = $this->linkedPresetLink($containerKey);
 
-        if ($link === null) {
+        if (! $link instanceof LayoutPresetLinkData) {
             return null;
         }
 

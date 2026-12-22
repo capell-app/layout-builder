@@ -140,9 +140,18 @@ trait PublishesFromTheVisualEditor
 
         $this->record->refresh();
 
+        $publicPageUrl = $this->publicPageUrl();
+
         Notification::make()
             ->title($message)
             ->success()
+            ->actions($publicPageUrl === null ? [] : [
+                Action::make('view-page')
+                    ->label(__('capell-admin::button.view_page'))
+                    ->url($publicPageUrl)
+                    ->openUrlInNewTab()
+                    ->button(),
+            ])
             ->send();
     }
 }

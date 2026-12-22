@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Capell\LayoutBuilder\Livewire\Filament\Concerns;
 
+use Capell\Core\Models\Layout;
 use Filament\Facades\Filament;
 use Illuminate\Support\Facades\Cache;
 use Livewire\Attributes\Locked;
@@ -49,10 +50,43 @@ trait KeepsUnsavedLayoutDraft
 
     protected function offerUnsavedLayoutDraft(): void
     {
-        $this->unsavedLayoutDraftAvailable = $this->canEditLayout() && $this->restorableLayoutDraft() !== null;
+        $draft = $this->canEditLayout() ? $this->restorableLayoutDraft() : null;
+        $this->unsavedLayoutDraftAvailable = $draft !== null;
+
+        // Changes carried over to a page's own copy are put back at once: the person asked for them to come along.
+        if ($draft !== null && $draft['restoreOnOpen'] && ! $this->reorderIsLocked()) {
+            $this->restoreUnsavedLayoutDraft();
+        }
     }
 
-    protected function keepUnsavedLayoutDraft(): void
+    /**
+     * Points the builder at a page's own copy of its layout and takes the unsaved changes along, so none of them is
+     * lost or written to the layout the page used before.
+     */
+    protected function moveUnsavedLayoutDraftTo(Layout $copy): void
+    {
+        $previousKey = $this->unsavedLayoutDraftKey();
+        // Changes from an earlier visit that have not been restored stay on offer.
+        $earlier = $this->layoutModified ? null : $this->restorableLayoutDraft();
+
+        $this->layout = $copy;
+        $this->rememberLayoutVersion();
+
+        if ($this->layoutModified) {
+            $this->keepUnsavedLayoutDraft(restoreOnOpen: true);
+        } elseif ($earlier !== null) {
+            $this->containers = $earlier['containers'];
+            $this->assets = $earlier['assets'];
+            $this->originalAssets = $earlier['originalAssets'];
+            $this->keepUnsavedLayoutDraft();
+        }
+
+        if ($previousKey !== null) {
+            Cache::forget($previousKey);
+        }
+    }
+
+    protected function keepUnsavedLayoutDraft(bool $restoreOnOpen = false): void
     {
         $key = $this->unsavedLayoutDraftKey();
 
@@ -68,6 +102,7 @@ trait KeepsUnsavedLayoutDraft
             'assets' => $this->assets,
             // Saving finds removed assets by position, so the baseline must travel with the reordered state.
             'originalAssets' => $this->originalAssets ?? [],
+            'restoreOnOpen' => $restoreOnOpen,
         ], now()->addDays(14));
     }
 
@@ -82,7 +117,7 @@ trait KeepsUnsavedLayoutDraft
         $this->unsavedLayoutDraftAvailable = false;
     }
 
-    /** @return array{containers: array<string, array<string, mixed>>, assets: array<array-key, mixed>, originalAssets: array<array-key, mixed>}|null */
+    /** @return array{containers: array<string, array<string, mixed>>, assets: array<array-key, mixed>, originalAssets: array<array-key, mixed>, restoreOnOpen: bool}|null */
     private function restorableLayoutDraft(): ?array
     {
         $key = $this->unsavedLayoutDraftKey();
@@ -96,6 +131,7 @@ trait KeepsUnsavedLayoutDraft
             'containers' => $this->normalizeRestoredContainers($draft['containers']),
             'assets' => $draft['assets'],
             'originalAssets' => $draft['originalAssets'],
+            'restoreOnOpen' => ($draft['restoreOnOpen'] ?? false) === true,
         ];
     }
 
@@ -106,7 +142,7 @@ trait KeepsUnsavedLayoutDraft
         $layoutId = $this->layout->getKey();
         $pageId = $this->page?->getKey() ?? 'none';
 
-        if (! (is_int($userId) || is_string($userId)) || ! (is_int($layoutId) || is_string($layoutId)) || ! (is_int($pageId) || is_string($pageId))) {
+        if (! is_int($userId) && ! is_string($userId) || ! is_int($layoutId) && ! is_string($layoutId) || ! is_int($pageId) && ! is_string($pageId)) {
             return null;
         }
 

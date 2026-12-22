@@ -83,8 +83,9 @@ final class RestoreWidgetInteractionContextAction
                 return null;
             }
 
-            $siteThemeId = $site->getAttribute('theme_id');
-            if ($siteThemeId !== null && (! $theme instanceof Theme || $this->positiveId($siteThemeId) !== $this->positiveId($theme->getKey()))) {
+            // Rendering prefers the layout's theme, so the snapshot is stored under it and must be checked against it.
+            $expectedThemeId = ($layout instanceof Layout ? $layout->getAttribute('theme_id') : null) ?? $site->getAttribute('theme_id');
+            if ($expectedThemeId !== null && (! $theme instanceof Theme || $this->positiveId($expectedThemeId) !== $this->positiveId($theme->getKey()))) {
                 return null;
             }
 

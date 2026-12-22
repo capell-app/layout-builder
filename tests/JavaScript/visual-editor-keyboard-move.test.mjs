@@ -52,6 +52,18 @@ const payloadFor = (order) => {
     return { containers, widgets }
 }
 
+// Waits on the state of the work, never on a fixed delay, so a slow machine cannot make a test fail.
+const turn = () => new Promise((resolve) => setImmediate(resolve))
+
+const until = async (condition, what) => {
+    const deadline = Date.now() + 10000
+
+    while (!condition()) {
+        if (Date.now() > deadline) assert.fail(`Timed out waiting for ${what}`)
+        await turn()
+    }
+}
+
 // The canvas as the browser runs it: a page in a frame that reloads when the server accepts a new order.
 const openCanvas = (t, order, { takenOnArrival = false } = {}) => {
     const page = new JSDOM('<p id="announcer"></p>', {
@@ -61,6 +73,7 @@ const openCanvas = (t, order, { takenOnArrival = false } = {}) => {
     const payloadElement = { dataset: {} }
     const reloads = []
     const calls = []
+    let busy = 0
     let payload = payloadFor(order)
 
     const load = () => {
@@ -149,16 +162,28 @@ const openCanvas = (t, order, { takenOnArrival = false } = {}) => {
         },
         editorWire: () => ({
             $call: async (method, ...args) => {
-                if (method !== 'refreshVisualPreview') move(method, args)
+                busy++
+
+                try {
+                    if (method !== 'refreshVisualPreview') move(method, args)
+                } finally {
+                    busy--
+                }
             },
         }),
         afterLivewirePreviewMutation: async () => {
-            // The frame loads once for the move and once more for the refresh that follows it.
-            for (const url of reloads.splice(0)) {
-                canvas = component()
-                payloadElement.dataset.url = url
-                canvas.syncCanvasFrame()
-                load()
+            busy++
+
+            try {
+                // The frame loads once for the move and once more for the refresh that follows it.
+                for (const url of reloads.splice(0)) {
+                    canvas = component()
+                    payloadElement.dataset.url = url
+                    canvas.syncCanvasFrame()
+                    load()
+                }
+            } finally {
+                busy--
             }
         },
     })
@@ -172,6 +197,15 @@ const openCanvas = (t, order, { takenOnArrival = false } = {}) => {
     load()
 
     const active = () => frame.contentDocument.activeElement
+    // Done once no move is in flight and the event loop has stayed idle for a few turns in a row.
+    const settle = async () => {
+        for (let quiet = 0; quiet < 3;) {
+            await turn()
+            quiet = busy === 0 ? quiet + 1 : 0
+        }
+    }
+    const said = () =>
+        page.window.document.querySelector('#announcer').textContent
 
     return {
         calls,
@@ -195,7 +229,7 @@ const openCanvas = (t, order, { takenOnArrival = false } = {}) => {
                     cancelable: true,
                 }),
             )
-            await new Promise((resolve) => setTimeout(resolve, 80))
+            await settle()
         },
         click: async (name) => {
             const button = [
@@ -205,13 +239,18 @@ const openCanvas = (t, order, { takenOnArrival = false } = {}) => {
             ].find((item) => item.getAttribute('aria-label') === name)
             button.focus()
             button.click()
-            await new Promise((resolve) => setTimeout(resolve, 80))
+            await settle()
         },
         owner: () =>
             active().closest('[data-clb-preview-node]')?.dataset.clbPreviewNode,
         name: () => active().getAttribute('aria-label'),
-        said: () =>
-            page.window.document.querySelector('#announcer').textContent,
+        settle,
+        said,
+        // The announcement is spoken a moment after the move, so wait for it rather than for a set time.
+        announced: async (text) => {
+            await until(() => said() === text, `the announcement "${text}"`)
+            assert.equal(said(), text)
+        },
     }
 }
 const sections = () => [
@@ -256,7 +295,7 @@ test('an arrow key moves a section one place and keeps the focus on it', async (
     assert.deepEqual(canvas.calls, [['moveContainerDown', 'offers', undefined]])
     assert.equal(canvas.owner(), 'offers')
     assert.equal(canvas.name(), 'Move section')
-    assert.equal(canvas.said(), 'offers moved. Position 3 of 3.')
+    await canvas.announced('offers moved. Position 3 of 3.')
 
     // The canvas redraws its bars as the page settles, and with the pointer still lying over another section.
     canvas.redraw()
@@ -267,7 +306,7 @@ test('an arrow key moves a section one place and keeps the focus on it', async (
     await canvas.press('ArrowDown')
 
     assert.equal(canvas.calls.length, 1)
-    assert.equal(canvas.said(), 'offers cannot move any further.')
+    await canvas.announced('offers cannot move any further.')
 })
 
 test('a section steps over one in another area', async (t) => {
@@ -279,7 +318,7 @@ test('a section steps over one in another area', async (t) => {
     await canvas.press('ArrowUp')
 
     assert.deepEqual(canvas.calls, [['reorderContainers', 'offers', 0]])
-    assert.equal(canvas.said(), 'offers moved. Position 1 of 3.')
+    await canvas.announced('offers moved. Position 1 of 3.')
 })
 
 test('the buttons move a widget, and focus follows it to its new place', async (t) => {
@@ -293,7 +332,7 @@ test('the buttons move a widget, and focus follows it to its new place', async (
     assert.equal(canvas.owner(), 'intro-1')
     // Move down is off at the end, so focus falls to the handle.
     assert.equal(canvas.name(), 'Move widget')
-    assert.equal(canvas.said(), 'Banner moved. Position 2 of 2.')
+    await canvas.announced('Banner moved. Position 2 of 2.')
 })
 
 test('a key moves nothing once the page is locked', async (t) => {
@@ -305,7 +344,7 @@ test('a key moves nothing once the page is locked', async (t) => {
     await canvas.press('ArrowDown')
 
     assert.deepEqual(canvas.calls, [])
-    assert.equal(canvas.said(), 'Nothing was moved.')
+    await canvas.announced('Nothing was moved.')
 })
 
 test('a move the server refuses is not announced as done, and focus stays on the item', async (t) => {
@@ -317,7 +356,7 @@ test('a move the server refuses is not announced as done, and focus stays on the
     await canvas.press('ArrowDown')
 
     assert.equal(canvas.calls.length, 1)
-    assert.equal(canvas.said(), 'Nothing was moved.')
+    await canvas.announced('Nothing was moved.')
     assert.equal(canvas.owner(), 'intro-0')
     assert.deepEqual(canvas.canvas.canvasKeyboard(), {
         focus: null,
@@ -327,7 +366,7 @@ test('a move the server refuses is not announced as done, and focus stays on the
 })
 
 test('the rows view moves from the same buttons and turns off the ones that lead nowhere', async (t) => {
-    const { canvas, calls, said } = openCanvas(t, sections())
+    const { canvas, calls, announced, settle } = openCanvas(t, sections())
     const rows = new JSDOM('<div id="host"></div>')
     const button = (handle, action) =>
         `<section data-clb-preview-node="${handle}" data-clb-preview-node-type="container"><button data-clb-preview-action="${action}"></button></section>`
@@ -350,13 +389,20 @@ test('the rows view moves from the same buttons and turns off the ones that lead
     assert.equal(last.disabled, false)
 
     last.click()
-    await new Promise((resolve) => setTimeout(resolve, 80))
+    await settle()
 
     assert.deepEqual(calls, [['moveContainerUp', 'terms', undefined]])
-    assert.equal(said(), 'terms moved. Position 2 of 3.')
+    await announced('terms moved. Position 2 of 3.')
     assert.equal(
         host.shadowRoot.activeElement?.closest('section').dataset
             .clbPreviewNode,
         'terms',
     )
+})
+
+test('this file waits on state, never on a fixed delay', () => {
+    // Bug caught: 80 ms waits let a loaded machine fail the file at random. Use settle() or announced() instead.
+    const source = readFileSync(new URL(import.meta.url), 'utf8')
+
+    assert.doesNotMatch(source, /setTimeout\(/)
 })

@@ -25,11 +25,6 @@ trait HasLayoutActions
         return $this->layoutBuilderActionFactory()->duplicateLayoutAction();
     }
 
-    public function cloneLayoutForPageAction(): Action
-    {
-        return $this->layoutBuilderActionFactory()->cloneLayoutForPageAction();
-    }
-
     public function undoLayoutMutationAction(): Action
     {
         return $this->layoutBuilderActionFactory()->undoLayoutMutationAction();

@@ -79,6 +79,7 @@ final class LayoutBuilderAdminRegistrar implements ExtensionContribution, Regist
         $this->registerResources();
         $this->registerConfigurators();
         $this->registerSchemaExtenders();
+        PageLayoutSplits::guardPageForm();
         $this->registerLivewireComponents();
         $this->registerFilamentAssets();
     }

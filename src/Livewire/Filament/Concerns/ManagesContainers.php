@@ -16,11 +16,15 @@ use Capell\LayoutBuilder\Filament\Configurators\Layouts\DefaultLayoutContainerCo
 use Capell\LayoutBuilder\Support\LayoutAreas\LayoutAreaRegistry;
 use Capell\LayoutBuilder\Support\LayoutContainerVisibility;
 use Closure;
+use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
+use Filament\Notifications\Notification;
 use Filament\Schemas\Schema;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Collection as SupportCollection;
+use Illuminate\Support\Str;
+use Livewire\Attributes\On;
 use LogicException;
 use ReflectionMethod;
 
@@ -193,10 +197,49 @@ trait ManagesContainers
             return;
         }
 
+        $wasHidden = LayoutContainerVisibility::isHidden($this->containers[$containerKey]);
+
         $this->applyLayoutMutationResult(ToggleLayoutContainerVisibilityAction::run(
             state: LayoutBuilderStateData::fromLivewire($this->containers, $this->assets, $this->originalAssets, $this->selectedRecords),
             containerKey: $containerKey,
         ));
+
+        if (! $wasHidden) {
+            // One click on the canvas hides a section, so say so and offer the way back.
+            Notification::make('layout-container-hidden')
+                ->title(__('capell-layout-builder::message.container_hidden_toast', ['container' => $this->containerLabel($containerKey)]))
+                ->body(__('capell-layout-builder::message.container_hidden_from_visitors'))
+                ->success()
+                ->actions([
+                    Action::make('undo')
+                        ->label(__('capell-layout-builder::button.undo'))
+                        ->button()
+                        ->dispatchTo($this->getName(), 'show-hidden-container', ['containerKey' => $containerKey, 'builderId' => $this->getId()])
+                        ->close(),
+                ])
+                ->send();
+        }
+    }
+
+    /**
+     * The Undo on the "hidden" notice. It only shows a container that is still hidden, so a second
+     * click, or Show used first, leaves it as it is.
+     */
+    #[On('show-hidden-container')]
+    public function showHiddenContainer(string $containerKey, ?string $builderId = null): void
+    {
+        // The event is addressed to this component class, so another builder on the page must ignore it.
+        if ($builderId !== null && $builderId !== $this->getId()) {
+            return;
+        }
+
+        $this->ensureLoaded();
+
+        if (! isset($this->containers[$containerKey]) || ! LayoutContainerVisibility::isHidden($this->containers[$containerKey])) {
+            return;
+        }
+
+        $this->toggleContainerHidden($containerKey);
     }
 
     /**
@@ -435,6 +478,17 @@ trait ManagesContainers
             LogicException::class,
             'Detach the linked preset before changing this container.',
         );
+    }
+
+    /**
+     * The name the editor sees for a container, the same one the layout tree shows.
+     */
+    private function containerLabel(string $containerKey): string
+    {
+        $meta = $this->containers[$containerKey]['meta'] ?? null;
+        $name = is_array($meta) ? ($meta['name'] ?? null) : null;
+
+        return is_string($name) && $name !== '' ? $name : Str::of($containerKey)->headline()->toString();
     }
 
     private function moveContainer(string $containerKey, int $direction): void

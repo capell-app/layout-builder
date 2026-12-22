@@ -385,11 +385,6 @@
         "layout-builder-content-first",
         "layout-builder-public-rendering",
         "block-rich-text-render-sanitization",
-        "content-sections",
-        "content-sections-admin",
-        "content-sections-layout-builder-payloads",
-        "content-sections-publishing-studio-bridge",
-        "content-sections-public-actions-bridge",
         "requires-livewire"
     ],
     "security": {

@@ -109,8 +109,9 @@ trait EditsThemeInEditor
                 ->label($label)
                 ->regex(EditorThemeProfile::COLOUR_PATTERN)
                 ->live(debounce: 250)
-                // The picker sends a dragged colour at once but holds a typed one until it closes.
-                ->extraInputAttributes(['x-on:input.debounce.500ms' => 'commitState()']);
+                // The picker sends a dragged colour at once but holds a typed one until it closes, so a typed
+                // colour is sent after a pause and the picker closed: left open, it covers Save theme.
+                ->extraInputAttributes(['x-on:input.debounce.500ms' => 'commitState(); $refs.panel.close()']);
         }
 
         foreach ($choices as $key => [$label, $options]) {

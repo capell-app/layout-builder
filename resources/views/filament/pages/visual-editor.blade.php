@@ -1,5 +1,6 @@
 @php
     $layout = $this->layout();
+    $publicPageUrl = $this->publicPageUrl();
 @endphp
 
 <div
@@ -31,6 +32,20 @@
                 </p>
             @endif
         </div>
+
+        @if ($publicPageUrl !== null)
+            <x-filament::link
+                :href="$publicPageUrl"
+                target="_blank"
+                rel="noopener noreferrer"
+                size="sm"
+                icon="heroicon-m-arrow-top-right-on-square"
+                class="layout-builder-fullscreen-view-page"
+                data-layout-builder-action="view-page"
+            >
+                {{ __('capell-admin::button.view_page') }}
+            </x-filament::link>
+        @endif
 
         @if ($layout)
             <div

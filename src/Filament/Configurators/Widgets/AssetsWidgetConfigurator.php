@@ -9,6 +9,7 @@ use Capell\Admin\Filament\Components\Forms\ImageSourcePicker;
 use Capell\LayoutBuilder\Filament\Components\Forms\AssetsRepeater;
 use Capell\LayoutBuilder\Filament\Components\Forms\ColorSchemeComponent;
 use Capell\LayoutBuilder\Filament\Components\Forms\Widget\CreateDetailsSchema;
+use Capell\LayoutBuilder\Filament\Components\Forms\Widget\PageHeadlineInput;
 use Capell\LayoutBuilder\Filament\Components\Forms\Widget\ResultsSchema;
 use Capell\LayoutBuilder\Filament\Components\Forms\Widget\SettingsSchema;
 use Capell\LayoutBuilder\Filament\Components\Forms\Widget\Tab\WidgetAdminTab;
@@ -46,6 +47,8 @@ class AssetsWidgetConfigurator extends DefaultWidgetConfigurator
     protected function getOptionSchema(Schema $configurator): array
     {
         return [
+            PageHeadlineInput::make(),
+            PageHeadlineInput::seen(),
             CreateDetailsSchema::make($configurator),
             WidgetAdvancedTab::apply(Tabs::make()
                 ->columnSpanFull()

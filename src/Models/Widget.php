@@ -41,6 +41,9 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphOne;
 use Illuminate\Database\Eloquent\Relations\MorphToMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Facades\Context;
+use Illuminate\Support\Facades\Log;
+use InvalidArgumentException;
 use Override;
 use Spatie\MediaLibrary\HasMedia;
 use Spatie\MediaLibrary\MediaCollections\Models\Media;
@@ -175,13 +178,23 @@ class Widget extends Model implements Blueprintable, HasMedia, Publishable, Stat
         return 'blade';
     }
 
+    /**
+     * Null when the widget's renderable cannot be resolved. Every public layout view skips such a widget, so
+     * one unregistered component cannot take the rest of the page down; the reason goes to the log only.
+     */
     public function getComponent(): ?string
     {
-        return ResolveRenderableComponentAction::run(
-            'layout-widget',
-            $this->getMetaComponent() ?? config('capell-layout-builder.default_widget', 'capell.widget.default'),
-            $this->getMetaComponentType(),
-        );
+        try {
+            return ResolveRenderableComponentAction::run(
+                'layout-widget',
+                $this->getMetaComponent() ?? config('capell-layout-builder.default_widget', 'capell.widget.default'),
+                $this->getMetaComponentType(),
+            );
+        } catch (InvalidArgumentException $invalidArgumentException) {
+            $this->logUnrenderableComponent($invalidArgumentException);
+
+            return null;
+        }
     }
 
     public function getMetaComponent(): ?string
@@ -399,6 +412,24 @@ class Widget extends Model implements Blueprintable, HasMedia, Publishable, Stat
             'visible_until' => 'datetime',
             'status' => 'boolean',
         ];
+    }
+
+    private function logUnrenderableComponent(InvalidArgumentException $reason): void
+    {
+        // The loader and the views each ask, so warn once per widget per request or job.
+        $context = 'capell-layout-builder.unrenderable-widget.' . $this->id;
+
+        if (Context::hasHidden($context)) {
+            return;
+        }
+
+        Context::addHidden($context, true);
+
+        Log::warning('Skipped a layout widget that cannot be rendered.', [
+            'widget_id' => $this->id,
+            'widget_key' => $this->key,
+            'reason' => $reason->getMessage(),
+        ]);
     }
 
     private function loadedBlueprint(): ?CoreBlueprint

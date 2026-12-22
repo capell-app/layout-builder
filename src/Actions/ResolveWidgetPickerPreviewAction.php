@@ -12,6 +12,7 @@ use Capell\Core\Facades\CapellCore;
 use Capell\Core\Models\Blueprint;
 use Capell\LayoutBuilder\Data\WidgetPickerPreviewData;
 use Capell\LayoutBuilder\Models\Widget;
+use Capell\LayoutBuilder\Support\Widgets\WidgetPickerCopyRegistry;
 use Illuminate\Support\Str;
 use Lorisleiva\Actions\Concerns\AsFake;
 use Lorisleiva\Actions\Concerns\AsObject;
@@ -55,12 +56,16 @@ final class ResolveWidgetPickerPreviewAction
             $imageUrl ??= $this->imageUrl($package, $path);
         }
 
+        $registry = resolve(WidgetPickerCopyRegistry::class);
+        $copy = $registry->forComponent($widget->getMetaComponent());
+        $generated = $copy !== null && $registry->isGeneratedName($widget->getMetaComponent(), $name);
+
         return new WidgetPickerPreviewData(
-            name: $name !== '' ? $name : __('capell-layout-builder::generic.widget'),
+            name: $generated && $copy !== null ? $this->plainName($copy['name'], $name) : ($name !== '' ? $name : __('capell-layout-builder::generic.widget')),
             imageUrl: $imageUrl,
             icon: $this->icon($icon),
             disabled: $widget->status === false,
-            description: $this->description($widget, $blueprint),
+            description: $this->description($widget, $blueprint, $copy['description'] ?? null),
         );
     }
 
@@ -138,11 +143,26 @@ final class ResolveWidgetPickerPreviewAction
         return is_string($bytes) ? 'data:' . $mime . ';base64,' . base64_encode($bytes) : null;
     }
 
-    private function description(Widget $widget, mixed $blueprint): string
+    /**
+     * A package names each widget it creates for a page, such as "Foundation Hero (homepage)". The card
+     * shows the plain name and keeps the part in brackets, which tells copies of one widget apart.
+     */
+    private function plainName(string $plain, string $stored): string
     {
-        foreach ([$widget->admin['notes'] ?? null, $blueprint instanceof Blueprint ? ($blueprint->admin['notes'] ?? null) : null] as $notes) {
-            if (is_string($notes) && trim(strip_tags($notes)) !== '') {
-                return Str::limit(trim(strip_tags($notes)), 120);
+        if (preg_match('/\(([^()]+)\)\s*$/', $stored, $matches) === 1) {
+            return $plain . ' (' . Str::headline($matches[1]) . ')';
+        }
+
+        return $plain;
+    }
+
+    private function description(Widget $widget, mixed $blueprint, ?string $packageCopy): string
+    {
+        $notes = [$widget->admin['notes'] ?? null, $packageCopy, $blueprint instanceof Blueprint ? ($blueprint->admin['notes'] ?? null) : null];
+
+        foreach ($notes as $note) {
+            if (is_string($note) && trim(strip_tags($note)) !== '') {
+                return Str::limit(trim(strip_tags($note)), 120);
             }
         }
 

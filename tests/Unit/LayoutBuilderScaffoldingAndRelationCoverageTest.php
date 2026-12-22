@@ -84,10 +84,10 @@ it('previews and runs the layout builder widget maker with livewire files', func
         $result = $maker->run($input);
 
         expect($definition->key)->toBe('layout-builder.widget')
-            ->and($preview->files)->toHaveCount(3)
+            ->and($preview->files)->toHaveCount(4)
             ->and($preview->commands->first())->toContain('capell:layout-builder-make-widget')
             ->and($result->successful)->toBeTrue()
-            ->and($result->files)->toHaveCount(3)
+            ->and($result->files)->toHaveCount(4)
             ->and($result->notes->first())->toContain('maker-coverage-card');
     } finally {
         app()->useAppPath($previousAppPath);

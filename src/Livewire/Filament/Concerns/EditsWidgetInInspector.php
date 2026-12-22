@@ -113,11 +113,18 @@ trait EditsWidgetInInspector
         // Reading the state saves the form's relationships, so the check comes first.
         $this->assertCanChangeSharedWidget($record);
 
-        $this->layoutBuilderActionFactory()->saveWidgetForm($form, $record, $form->getState());
+        $rawState = $form->getRawState();
+
+        if (! $this->layoutBuilderActionFactory()->headlineAllowsSave($record, is_array($rawState) ? $rawState : [])) {
+            return;
+        }
+
+        if (! $this->layoutBuilderActionFactory()->saveWidgetForm($form, $record, $form->getState())) {
+            return;
+        }
 
         // The canvas renders from the loaded widget, so it must not show the values from before the save.
         $widget->refresh();
-        $this->visualPreview = null;
 
         Notification::make()
             ->title(__('capell-layout-builder::message.widget_updated'))
@@ -158,7 +165,7 @@ trait EditsWidgetInInspector
         }
 
         $widget->refresh();
-        $this->visualPreview = null;
+        $this->markCanvasStale();
 
         // An open panel would otherwise save the old heading back over this one.
         if ($this->inspectorWidgetId === $widgetId) {

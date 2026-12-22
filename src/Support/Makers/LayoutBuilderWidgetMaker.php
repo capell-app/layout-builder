@@ -51,7 +51,8 @@ class LayoutBuilderWidgetMaker extends AbstractFileMaker
         $studly = $this->studlyName($input);
         $kebab = Str::kebab($studly);
         $files = collect([
-            $this->fileData(resource_path('views/widgets/' . $kebab . '.blade.php'), $this->renderStub(__DIR__ . '/../../../stubs/widget.view.stub', ['class' => $studly, 'name' => $kebab]), $input->force),
+            $this->fileData(resource_path('views/components/widgets/' . $kebab . '.blade.php'), $this->renderStub(__DIR__ . '/../../../stubs/widget.view.stub', ['class' => $studly, 'name' => $kebab]), $input->force),
+            $this->fileData(app_path('Providers/Widgets/' . $studly . 'WidgetServiceProvider.php'), $this->renderStub(__DIR__ . '/../../../stubs/widget.provider.stub', ['class' => $studly, 'name' => $kebab]), $input->force),
         ]);
 
         if (($input->values['livewire'] ?? false) === true) {

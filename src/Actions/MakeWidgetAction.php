@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Capell\LayoutBuilder\Actions;
 
 use Capell\LayoutBuilder\Data\WidgetScaffoldData;
+use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
 use Lorisleiva\Actions\Concerns\AsFake;
 use Lorisleiva\Actions\Concerns\AsObject;
@@ -27,7 +28,7 @@ class MakeWidgetAction
         $kebab = Str::kebab($studly);
         $headline = Str::headline($studly);
 
-        $viewDirectory = $viewsDirectory ?? resource_path('views/widgets');
+        $viewDirectory = $viewsDirectory ?? resource_path('views/components/widgets');
         $viewPath = $viewDirectory . DIRECTORY_SEPARATOR . $kebab . '.blade.php';
 
         $created = false;
@@ -56,9 +57,14 @@ class MakeWidgetAction
             $this->writeLivewireFiles($studly, $kebab, $force);
         }
 
+        $providerPath = app_path('Providers/Widgets/' . $studly . 'WidgetServiceProvider.php');
+        $providerRegistered = $this->writeServiceProvider($providerPath, $studly, $kebab, $force);
+
         return new WidgetScaffoldData(
             viewPath: $viewPath,
             created: $created,
+            providerPath: $providerPath,
+            providerRegistered: $providerRegistered,
             seederSnippet: $this->seederSnippet($kebab, $headline),
         );
     }
@@ -83,6 +89,31 @@ class MakeWidgetAction
                 ],
             );
             PHP;
+    }
+
+    /**
+     * A widget record only names its component. Without a `layout-widget` renderable registered under that
+     * name on every boot the widget cannot render, so the scaffold ships the provider that registers it.
+     */
+    private function writeServiceProvider(string $path, string $studly, string $kebab, bool $force): bool
+    {
+        if (! is_dir(dirname($path))) {
+            mkdir(dirname($path), 0755, true);
+        }
+
+        if ($force || ! file_exists($path)) {
+            file_put_contents($path, str_replace(
+                ['{{ class }}', '{{ name }}'],
+                [$studly, $kebab],
+                // capell-security-scan: local-stream reads a widget stub shipped in this package's stubs directory
+                (string) file_get_contents(__DIR__ . '/../../stubs/widget.provider.stub'),
+            ));
+        }
+
+        return ServiceProvider::addProviderToBootstrapFile(
+            'App\\Providers\\Widgets\\' . $studly . 'WidgetServiceProvider',
+            app()->getBootstrapProvidersPath(),
+        );
     }
 
     private function writeLivewireFiles(string $studly, string $kebab, bool $force): void

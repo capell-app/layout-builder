@@ -17,6 +17,7 @@ use Capell\Core\Models\Translation;
 use Capell\LayoutBuilder\Bridges\HtmlCache\LayoutBuilderHtmlCacheBridge;
 use Capell\LayoutBuilder\Enums\ConfiguratorTypeEnum;
 use Capell\LayoutBuilder\Exceptions\MissingWidgetAssetException;
+use Capell\LayoutBuilder\Exceptions\PageHeadlineNotSavedException;
 use Capell\LayoutBuilder\Filament\Configurators\Widgets\DefaultWidgetConfigurator;
 use Capell\LayoutBuilder\Filament\Resources\Pages\Tables\PageSelectionTable;
 use Capell\LayoutBuilder\Filament\Resources\Widgets\Schemas\WidgetAssetForm;
@@ -25,6 +26,7 @@ use Capell\LayoutBuilder\Livewire\Filament\LayoutBuilder;
 use Capell\LayoutBuilder\Livewire\Filament\WidgetPicker;
 use Capell\LayoutBuilder\Models\Widget;
 use Capell\LayoutBuilder\Models\WidgetAsset;
+use Capell\LayoutBuilder\Support\PageHeadline;
 use Exception;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
@@ -112,33 +114,6 @@ final class LayoutBuilderActionFactory
                 $this->duplicateLayout();
 
                 $livewire->layoutUpdated();
-
-                $action->success();
-            });
-    }
-
-    public function cloneLayoutForPageAction(): Action
-    {
-        return Action::make('cloneLayoutForPage')
-            ->label(__('capell-layout-builder::button.clone'))
-            ->tooltip(__('capell-layout-builder::button.clone_layout_for_page'))
-            ->color('primary')
-            ->size(Size::Small)
-            ->link()
-            ->modalWidth(Width::ScreenSmall)
-            ->requiresConfirmation()
-            ->modalDescription(__('capell-layout-builder::message.clone_layout_for_page_confirmation'))
-            // The page form switches the page to the copy; the full-screen editor has no page form to do that.
-            ->visible(fn (): bool => ! $this->livewire->fullScreen && $this->livewire->layoutIsSharedWithOtherPages() && $this->livewire->canEditLayout())
-            ->action(function (Action $action, LayoutBuilder $livewire): void {
-                $this->duplicateLayout();
-
-                $livewire->layoutUpdated();
-
-                Notification::make('layout-cloned-for-page')
-                    ->body(__('capell-layout-builder::message.layout_cloned_for_page'))
-                    ->success()
-                    ->send();
 
                 $action->success();
             });
@@ -455,7 +430,7 @@ final class LayoutBuilderActionFactory
             ->action(function (array $data, array $arguments, LayoutBuilder $livewire): void {
                 $widgetId = $arguments['widget'] ?? null;
 
-                if (! is_int($widgetId) && ! (is_string($widgetId) && ctype_digit($widgetId))) {
+                if (! is_int($widgetId) && (! is_string($widgetId) || ! ctype_digit($widgetId))) {
                     return;
                 }
 
@@ -520,12 +495,7 @@ final class LayoutBuilderActionFactory
                     : $this->livewire->getContainerWidget($arguments['containerKey'], $arguments['widgetIndex']),
             )
             ->modalHeading(fn (Widget $record): string => $record->name)
-            ->modalDescription(
-                fn (Widget $record): string => __(
-                    'capell-layout-builder::heading.widget_type',
-                    ['type' => $record->type?->name],
-                ) . ' ' . __('capell-layout-builder::message.edit_widget_linked'),
-            )
+            ->modalDescription(__('capell-layout-builder::message.edit_widget_linked'))
             ->modalSubmitActionLabel(
                 fn (array $arguments): string => __(
                     $this->isDraftableAssetType($arguments)
@@ -536,7 +506,7 @@ final class LayoutBuilderActionFactory
             ->successNotificationTitle(__('capell-layout-builder::message.widget_updated'))
             ->fillForm(fn (Widget $record): array => $record->attributesToArray())
             ->schema(
-                fn (Action $action, Schema $schema): Schema => ! $action->getRecord() instanceof Widget ? $schema : WidgetForm::configure(
+                fn (Action $action, Schema $schema): Schema => $action->getRecord() instanceof Widget ? WidgetForm::configure(
                     $schema->operation('editOption')
                         ->record(function () use ($action): Widget {
                             $record = $action->getRecord();
@@ -549,12 +519,24 @@ final class LayoutBuilderActionFactory
 
                             return $widget;
                         }),
-                ),
+                ) : $schema,
             )
             // Filament saves the form's relationships while reading its state, before the action runs.
-            ->beforeFormValidated(fn (Widget $record) => $this->livewire->assertCanChangeSharedWidget($record))
+            ->beforeFormValidated(function (Action $action, Widget $record): void {
+                $this->livewire->assertCanUpdateLayout();
+                $this->livewire->assertCanChangeSharedWidget($record);
+
+                // Reading the form saves the widget's translations, so a headline that cannot be saved stops it here.
+                $rawState = $this->livewire->getLayoutBuilderMountedActionSchema()?->getRawState();
+
+                if (! $this->headlineAllowsSave($record, is_array($rawState) ? $rawState : [])) {
+                    $action->halt();
+                }
+            })
             ->action(function (Action $action, Widget $record, Schema $schema, array $data): void {
-                $this->saveWidgetForm(configurator: $schema, record: $record, data: $data);
+                if (! $this->saveWidgetForm(configurator: $schema, record: $record, data: $data)) {
+                    $action->halt();
+                }
 
                 $action->success();
             });
@@ -1026,12 +1008,8 @@ final class LayoutBuilderActionFactory
                     $arguments['widgetIndex'],
                 );
 
-                if ($assets === []) {
-                    return false;
-                }
-
                 // A page with its own copies keeps the toggle, so it can go back to the shared assets.
-                return true;
+                return $assets !== [];
             })
             ->requiresConfirmation()
             ->modalDescription(
@@ -1077,6 +1055,7 @@ final class LayoutBuilderActionFactory
 
         $translation->update(['title' => $heading]);
 
+        $this->livewire->widgetWasSaved($record);
         $this->clearCachedPagesForWidget($record);
         $this->notifyFrontendAuthoringSaved();
 
@@ -1084,9 +1063,13 @@ final class LayoutBuilderActionFactory
     }
 
     /**
+     * Saves the widget's fields, and the page's headline when the Hero panel changed it, in one transaction.
+     *
+     * Returns false, with nothing saved and the reason shown, when the headline cannot be saved now.
+     *
      * @param  array<array-key, mixed>  $data
      */
-    public function saveWidgetForm(Schema $configurator, Widget $record, array $data): void
+    public function saveWidgetForm(Schema $configurator, Widget $record, array $data): bool
     {
         $this->livewire->assertCanUpdateLayout();
 
@@ -1094,12 +1077,60 @@ final class LayoutBuilderActionFactory
 
         $this->livewire->assertCanChangeSharedWidget($record);
 
-        $configurator->saveRelationships();
+        $headlines = new PageHeadline($this->livewire);
 
-        $record->update($data);
+        try {
+            $headline = $headlines->requested($record, $data);
+            $data = PageHeadline::without($data);
 
+            DB::transaction(function () use ($configurator, $record, $data, $headline, $headlines): void {
+                $configurator->saveRelationships();
+
+                $record->update($data);
+
+                if ($headline !== null) {
+                    $headlines->write($headline);
+                }
+            });
+        } catch (PageHeadlineNotSavedException $pageHeadlineNotSavedException) {
+            $this->refuseHeadline($pageHeadlineNotSavedException);
+
+            return false;
+        }
+
+        $this->livewire->widgetWasSaved($record);
         $this->clearCachedPagesForWidget($record);
         $this->notifyFrontendAuthoringSaved();
+
+        return true;
+    }
+
+    /**
+     * Checks the Headline on the form's raw state, before the form is read: reading it saves the widget's translations,
+     * so a refused headline has to stop the save first. Returns false, with the reason shown, when it must stop.
+     *
+     * @param  array<array-key, mixed>  $rawState
+     */
+    public function headlineAllowsSave(Widget $record, array $rawState): bool
+    {
+        try {
+            new PageHeadline($this->livewire)->requested($record, $rawState);
+        } catch (PageHeadlineNotSavedException $pageHeadlineNotSavedException) {
+            $this->refuseHeadline($pageHeadlineNotSavedException);
+
+            return false;
+        }
+
+        return true;
+    }
+
+    private function refuseHeadline(PageHeadlineNotSavedException $exception): void
+    {
+        Notification::make()
+            ->title(__('capell-layout-builder::message.page_headline_not_saved'))
+            ->body($exception->editorMessage())
+            ->danger()
+            ->send();
     }
 
     private function labelText(Htmlable|string|null $label): string
@@ -1179,9 +1210,7 @@ final class LayoutBuilderActionFactory
             return;
         }
 
-        if (! isset($this->livewire->assets[$containerKey][$widgetIndex])) {
-            $this->livewire->assets[$containerKey][$widgetIndex] = [];
-        }
+        $this->livewire->assets[$containerKey][$widgetIndex] ??= [];
 
         $assetId = $widgetAsset->asset_id;
 
@@ -1934,7 +1963,7 @@ final class LayoutBuilderActionFactory
 
         return $workspace instanceof Model
             && class_exists($workspaceClass)
-            && is_a($workspace, $workspaceClass);
+            && $workspace instanceof $workspaceClass;
     }
 
     private function notifyFrontendAuthoringSaved(string $status = 'published'): void

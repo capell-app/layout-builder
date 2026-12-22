@@ -118,7 +118,7 @@ it('opens the layout builder full screen, without the admin sidebar or top bar, 
         ->assertDontSee('fi-topbar', escape: false);
 });
 
-it('says once that the layout is shared, and offers no clone it could not attach to the page', function (): void {
+it('says once that the layout is shared, and offers one way to give this page its own', function (): void {
     $this->actingAsAdmin();
     [$page, $layout] = visualEditorPageWithLayout();
     Page::factory()->create(['site_id' => $page->site_id, 'layout_id' => $layout->getKey()]);
@@ -128,8 +128,7 @@ it('says once that the layout is shared, and offers no clone it could not attach
     // The builder's own note names the sharing; the bar does not repeat it.
     expect(substr_count($html, 'Shared with 1 other page'))->toBe(1)
         ->and($html)->not->toContain('(shared with 1 other page)')
-        // Clone switches the page to a copy through the page form, which is not on this screen.
-        ->and($html)->not->toContain('cloneLayoutForPage');
+        ->and(substr_count($html, 'wire:click="mountAction(\'useLayoutOnThisPageOnly\''))->toBe(1);
 });
 
 function visualEditorPageOnAnotherSitesLayout(): Page
@@ -270,6 +269,7 @@ it('offers no publish actions to someone who may edit the page but not publish i
 
     $role = Role::findOrCreate('visual-editor-without-publish');
     $role->syncPermissions($permissions);
+
     $editor = test()->createUser();
     throw_unless($editor instanceof User, RuntimeException::class, 'Expected the fixture user.');
     $editor->assignRoleForSite(Site::query()->findOrFail($page->site_id), $role->name);
@@ -308,6 +308,7 @@ it('offers Send for review instead of Publish to someone whose changes go to rev
 
     $role = Role::findOrCreate('visual-editor-review-only');
     $role->syncPermissions($permissions);
+
     $editor = test()->createUser();
     throw_unless($editor instanceof User, RuntimeException::class, 'Expected the fixture user.');
     $editor->assignRoleForSite(Site::query()->findOrFail($page->site_id), $role->name);
