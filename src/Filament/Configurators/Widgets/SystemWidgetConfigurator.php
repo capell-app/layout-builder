@@ -10,6 +10,7 @@ use Capell\LayoutBuilder\Filament\Components\Forms\Widget\SettingsSchema;
 use Capell\LayoutBuilder\Filament\Components\Forms\Widget\Tab\WidgetAdminTab;
 use Capell\LayoutBuilder\Filament\Components\Forms\Widget\Tab\WidgetAdvancedTab;
 use Capell\LayoutBuilder\Filament\Components\Forms\Widget\Tab\WidgetPresentationTabs;
+use Capell\LayoutBuilder\Filament\Components\Forms\Widget\Tab\WidgetSettingsTab;
 use Capell\LayoutBuilder\Filament\Components\Forms\Widget\TranslationsRepeater;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
@@ -17,12 +18,10 @@ use Filament\Forms\Components\Checkbox;
 use Filament\Forms\Components\TextInput;
 use Filament\Schemas\Components\Component;
 use Filament\Schemas\Components\Grid;
-use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Tabs;
 use Filament\Schemas\Components\Tabs\Tab;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
-use Filament\Support\Icons\Heroicon;
 use Illuminate\Contracts\Support\Htmlable;
 use Override;
 
@@ -79,15 +78,12 @@ class SystemWidgetConfigurator extends DefaultWidgetConfigurator
             CreateDetailsSchema::make($configurator),
             TranslationsRepeater::make($configurator)
                 ->contained(fn (string $operation): bool => $operation === 'create'),
-            Tabs::make()
+            WidgetAdvancedTab::apply(Tabs::make()
                 ->columnSpanFull()
-                ->tabs($this->presentationTabs()),
-            Section::make(__('capell-admin::generic.settings'))
-                ->columns()
-                ->compact()
-                ->icon(Heroicon::OutlinedCog6Tooth)
-                ->collapsed()
-                ->schema(SettingsSchema::make($configurator)),
+                ->tabs([
+                    ...$this->presentationTabs(),
+                    WidgetSettingsTab::make($configurator),
+                ])),
         ];
     }
 

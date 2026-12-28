@@ -8,6 +8,7 @@ use Capell\Core\Actions\Interactions\ResolveInteractionTriggersAction;
 use Capell\Core\Actions\Presentation\ResolvePresentationSettingsAction;
 use Capell\Core\Enums\PresentationDeliveryMode;
 use Capell\Core\Models\Blueprint;
+use Capell\Core\ThemeStudio\Preview\ThemePreviewContext;
 use Capell\Frontend\Contracts\PublicLayoutRenderPreparer;
 use Capell\Frontend\Facades\Frontend;
 use Capell\LayoutBuilder\Actions\Fragments\BuildLayoutBuilderFragmentReferenceAction;
@@ -16,6 +17,7 @@ use Capell\LayoutBuilder\Models\Widget;
 use Capell\LayoutBuilder\Support\LayoutBuilderLayoutWidgetResourceUsageContributor;
 use Capell\LayoutBuilder\Support\LayoutBuilderPublicLayoutRenderPreparer;
 use Capell\LayoutBuilder\Support\Livewire\OpaqueWidgetReference;
+use Capell\LayoutBuilder\Support\Themes\ThemeSections;
 use LogicException;
 use Lorisleiva\Actions\Concerns\AsFake;
 use Lorisleiva\Actions\Concerns\AsObject;
@@ -118,7 +120,18 @@ final class ResolvePublicWidgetRenderContextAction
                 instanceTriggers: $instanceInteractions,
                 typeDefaultTriggers: $typeDefaultInteractions,
             ),
+            fromAnotherTheme: resolve(ThemeSections::class)->isFromAnotherTheme($widget->getMetaComponent(), $this->themeKeyInUse()),
         );
+    }
+
+    /** The theme whose styles this request gets: a previewed theme stands in for the theme of the site. */
+    private function themeKeyInUse(): ?string
+    {
+        $preview = resolve(ThemePreviewContext::class);
+
+        return $preview->previewing && $preview->themeKey !== null && $preview->themeKey !== ''
+            ? $preview->themeKey
+            : Frontend::theme()?->key;
     }
 
     /**
@@ -151,6 +164,7 @@ final class ResolvePublicWidgetRenderContextAction
             resourcePublicIds: $prepared->resourcePublicIds,
             interactions: $prepared->interactions,
             unavailable: $prepared->unavailable,
+            fromAnotherTheme: $prepared->fromAnotherTheme,
         );
     }
 

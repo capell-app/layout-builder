@@ -66,6 +66,7 @@ final class BuildLayoutBuilderTreeAction
                                 usesPageContent: false,
                                 isSelected: $selectedContainerKey === $containerKey && $selectedWidgetIndex === $widgetIndex,
                                 isMissing: true,
+                                isHidden: LayoutContainerVisibility::isHidden($containerWidget),
                             );
                         }
 
@@ -90,6 +91,7 @@ final class BuildLayoutBuilderTreeAction
                             assetCount: $previewData->assetCount,
                             usesPageContent: $previewData->usesPageContent,
                             isSelected: $selectedContainerKey === $containerKey && $selectedWidgetIndex === $widgetIndex,
+                            isHidden: LayoutContainerVisibility::isHidden($containerWidget),
                         );
                     })
                     ->filter()

@@ -93,14 +93,17 @@ final class BuildSectionUsageSummaryAction
      */
     private function attachmentDestinations(Builder $query): Collection
     {
-        /** @var Collection<int, SectionUsageDestinationData> $destinations */
-        $destinations = (clone $query)
-            ->with(['related' => function (Relation $relation): void {
-                $this->eagerLoadSiteOnMorph($relation);
-            }])
+        $attachments = (clone $query)
             ->orderByDesc('order')
             ->limit(self::DESTINATION_LIMIT)
             ->get()
+            ->filter(fn (AssetAttachment $attachment): bool => $this->hasInstalledType($attachment, 'related_type'));
+        $attachments->load(['related' => function (Relation $relation): void {
+            $this->eagerLoadSiteOnMorph($relation);
+        }]);
+
+        /** @var Collection<int, SectionUsageDestinationData> $destinations */
+        $destinations = $attachments
             ->map(function (AssetAttachment $attachment): ?SectionUsageDestinationData {
                 /**
                  * The relation's declared type is non-nullable, but a
@@ -127,14 +130,17 @@ final class BuildSectionUsageSummaryAction
      */
     private function widgetDestinations(Builder $query): Collection
     {
-        /** @var Collection<int, SectionUsageDestinationData> $destinations */
-        $destinations = (clone $query)
-            ->with(['pageable' => function (Relation $relation): void {
-                $this->eagerLoadSiteOnMorph($relation);
-            }])
+        $placements = (clone $query)
             ->orderByDesc('updated_at')
             ->limit(self::DESTINATION_LIMIT)
             ->get()
+            ->filter(fn (WidgetAsset $widgetAsset): bool => $this->hasInstalledType($widgetAsset, 'pageable_type'));
+        $placements->load(['pageable' => function (Relation $relation): void {
+            $this->eagerLoadSiteOnMorph($relation);
+        }]);
+
+        /** @var Collection<int, SectionUsageDestinationData> $destinations */
+        $destinations = $placements
             ->map(function (WidgetAsset $widgetAsset): ?SectionUsageDestinationData {
                 $pageable = $widgetAsset->pageable;
 
@@ -152,6 +158,14 @@ final class BuildSectionUsageSummaryAction
             ->values();
 
         return $destinations;
+    }
+
+    /** An uninstalled extension leaves its rows behind, and loading a type without a class ends in an error. */
+    private function hasInstalledType(Model $row, string $typeColumn): bool
+    {
+        $type = $row->getAttribute($typeColumn);
+
+        return is_string($type) && class_exists(Relation::getMorphedModel($type) ?? $type);
     }
 
     private function destination(string $kind, Model $model, ?string $context = null): SectionUsageDestinationData

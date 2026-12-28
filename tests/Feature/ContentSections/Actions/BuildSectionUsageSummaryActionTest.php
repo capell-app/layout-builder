@@ -122,6 +122,29 @@ it('counts many generic attachments and widget placements together', function ()
         ->and($summary->destinations)->toHaveCount(5);
 });
 
+it('still counts uses on records of an uninstalled extension, without a destination for them', function (): void {
+    test()->actingAsAdmin();
+
+    $section = Section::factory()->create();
+    attachmentUsage($section, Page::factory()->withTranslations()->create(['name' => 'Landing page']));
+    $attachedLeftBehind = attachmentUsage($section, Page::factory()->withTranslations()->create());
+    $placedLeftBehind = WidgetAssetFactory::new()
+        ->asset($section)
+        ->page(Page::factory()->withTranslations()->create())
+        ->container('hero')
+        ->createOne();
+
+    $attachedLeftBehind->newQuery()->whereKey($attachedLeftBehind->getKey())->update(['related_type' => 'record_of_an_uninstalled_extension']);
+    $placedLeftBehind->newQuery()->whereKey($placedLeftBehind->getKey())->update(['pageable_type' => 'record_of_an_uninstalled_extension']);
+
+    $summary = BuildSectionUsageSummaryAction::run($section);
+
+    expect($summary->attachmentCount)->toBe(2)
+        ->and($summary->widgetCount)->toBe(1)
+        ->and($summary->destinations)->toHaveCount(1)
+        ->and($summary->destinations[0]->title)->toBe('Landing page');
+});
+
 it('reconciles the total count against a capped destination preview', function (): void {
     test()->actingAsAdmin();
 

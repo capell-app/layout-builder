@@ -14,21 +14,35 @@ use Capell\Core\Models\Blueprint;
 use Capell\Core\Models\Layout;
 use Capell\Core\Models\Site;
 use Capell\Core\Models\Translation;
+use Capell\LayoutBuilder\Actions\MergeWidgetMetadataAction;
 use Capell\LayoutBuilder\Bridges\HtmlCache\LayoutBuilderHtmlCacheBridge;
+use Capell\LayoutBuilder\Bridges\PublishingStudio\WidgetItemDraftBridge;
 use Capell\LayoutBuilder\Enums\ConfiguratorTypeEnum;
 use Capell\LayoutBuilder\Exceptions\MissingWidgetAssetException;
 use Capell\LayoutBuilder\Exceptions\PageHeadlineNotSavedException;
 use Capell\LayoutBuilder\Filament\Configurators\Widgets\DefaultWidgetConfigurator;
 use Capell\LayoutBuilder\Filament\Resources\Pages\Tables\PageSelectionTable;
+use Capell\LayoutBuilder\Filament\Resources\Sections\Tables\PlaceableSectionTable;
 use Capell\LayoutBuilder\Filament\Resources\Widgets\Schemas\WidgetAssetForm;
 use Capell\LayoutBuilder\Filament\Resources\Widgets\Schemas\WidgetForm;
 use Capell\LayoutBuilder\Livewire\Filament\LayoutBuilder;
 use Capell\LayoutBuilder\Livewire\Filament\WidgetPicker;
 use Capell\LayoutBuilder\Models\Widget;
 use Capell\LayoutBuilder\Models\WidgetAsset;
+use Capell\LayoutBuilder\Support\Canvas\PanelFormState;
+use Capell\LayoutBuilder\Support\EditorDraft\EditorDraftWorld;
+use Capell\LayoutBuilder\Support\LayoutReviewGuard;
 use Capell\LayoutBuilder\Support\PageHeadline;
+use Capell\LayoutBuilder\Support\SharedWidgetAccess;
+use Capell\LayoutBuilder\Support\WidgetItemAccess;
+use Capell\LayoutBuilder\Support\WidgetItemFormOpening;
+use Capell\LayoutBuilder\Support\WidgetItemFormState;
+use Capell\LayoutBuilder\Support\Widgets\WidgetPlaces;
+use Capell\LayoutBuilder\Support\WidgetSwitches;
+use Closure;
 use Exception;
 use Filament\Actions\Action;
+use Filament\Facades\Filament;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TableSelect;
 use Filament\Notifications\Notification;
@@ -38,31 +52,22 @@ use Filament\Support\Enums\IconSize;
 use Filament\Support\Enums\Size;
 use Filament\Support\Enums\Width;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Contracts\Support\Arrayable;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Foundation\Auth\User as AuthenticatedUser;
-use Illuminate\Support\Arr;
-use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\HtmlString;
+use LogicException;
 use RuntimeException;
 use Throwable;
 
 final class LayoutBuilderActionFactory
 {
-    /**
-     * @var array<string, mixed>|null
-     */
-    private ?array $pendingLiveDraftableAssetSnapshot = null;
-
-    /**
-     * @var array<int, array<string, mixed>>|null
-     */
-    private ?array $pendingLiveDraftableRelationSnapshot = null;
-
-    private ?Model $pendingLiveDraftableWorkspace = null;
+    private bool $itemDraftSaved = false;
 
     public function __construct(private LayoutBuilder $livewire) {}
 
@@ -76,7 +81,7 @@ final class LayoutBuilderActionFactory
             ->button()
             ->disabled(fn (): bool => $this->livewire->pageIsHeldBySomeoneElse)
             ->action(function (Action $action, LayoutBuilder $livewire): void {
-                if (! $livewire->saveLayout(withNotifications: true)) {
+                if (! $livewire->saveOutsideThePageDraft()) {
                     $action->failure();
 
                     return;
@@ -147,6 +152,7 @@ final class LayoutBuilderActionFactory
             ->action(fn (): null => $this->livewire->redoLayoutMutation());
     }
 
+    /** Adds the section at once: its key is made for it, and what it needs is chosen in the panel afterwards. */
     public function addContainerAction(): Action
     {
         return Action::make('addContainer')
@@ -160,26 +166,10 @@ final class LayoutBuilderActionFactory
                 'class' => 'layout-builder-add-container-button',
                 'data-layout-builder-action' => 'add-container',
             ])
-            ->record(fn (): Layout => $this->livewire->layout)
-            ->modalWidth(Width::ThreeExtraLarge)
-            ->modalSubmitActionLabel(fn (Action $action): string => $this->labelText($action->getTooltip()))
-            ->schema(
-                static function (LayoutBuilder $livewire, Schema $schema, array $arguments): Schema {
-                    $components = $livewire->getContainerSchema($schema, $arguments);
+            ->action(static function (LayoutBuilder $livewire, array $arguments): void {
+                $position = $arguments['position'] ?? null;
 
-                    return $schema->operation('createOption')->schema(array_values(array_filter(
-                        $components,
-                        static fn (mixed $component): bool => is_string($component) || $component instanceof Htmlable,
-                    )));
-                },
-            )
-            ->action(function (Action $action, LayoutBuilder $livewire, array $data, array $arguments): void {
-                $livewire->saveContainer(
-                    $data,
-                    position: isset($arguments['position']) ? (int) $arguments['position'] : null,
-                );
-
-                $action->success();
+                $livewire->insertContainerAtPosition(is_numeric($position) ? (int) $position : null);
             });
     }
 
@@ -193,12 +183,7 @@ final class LayoutBuilderActionFactory
             ->grouped()
             ->record(fn (): Layout => $this->livewire->layout)
             ->modalWidth(Width::ScreenLarge)
-            ->modalHeading(
-                fn (array $arguments): string|array => __(
-                    'capell-layout-builder::heading.edit_container',
-                    ['key' => (string) str($arguments['containerKey'])->title()],
-                ),
-            )
+            ->modalHeading(fn (Action $action): string => $this->labelText($action->getLabel()))
             ->modalSubmitActionLabel(fn (Action $action): string => $this->labelText($action->getLabel()))
             ->schema(
                 static fn (LayoutBuilder $livewire, Schema $schema, array $arguments): Schema => $schema->operation('editOption')
@@ -391,43 +376,29 @@ final class LayoutBuilderActionFactory
             ->modalHeading(fn (array $arguments): string => isset($arguments['replaceIndex'])
                 ? __('capell-layout-builder::heading.replace_missing_widget')
                 : __('capell-layout-builder::heading.add_widget_to_container'))
-            ->modalDescription(__('capell-layout-builder::message.widget_picker_description'))
+            ->modalDescription(fn (array $arguments, LayoutBuilder $livewire): string => $livewire->newWidgetPlaceDescription($arguments))
             ->modalSubmitAction(false)
             ->icon('heroicon-c-plus')
             ->size(Size::Small)
             ->color('primary')
             ->button()
-            ->visible(fn (array $arguments): bool => (bool) $this->livewire->containers
-                && (! isset($arguments['containerKey']) || ! $this->livewire->containerIsLinkedToPreset($arguments['containerKey'])))
-            ->modalWidth(Width::ScreenLarge)
+            ->visible(fn (array $arguments): bool => $this->livewire->canEditLayout() && $this->livewire->newWidgetPlace($arguments) !== null)
+            ->modalWidth(Width::FourExtraLarge)
             ->extraAttributes(['data-layout-builder-action' => 'add-widget'])
-            ->extraModalWindowAttributes([
-                'class' => 'capell-layout-builder-builder-assets-table',
-            ])
+            ->extraModalWindowAttributes(['class' => 'capell-widget-picker-window'])
             ->closeModalByClickingAway(false)
             ->schema(function (Schema $schema, array $arguments, LayoutBuilder $livewire): Schema {
-                $containerOptions = $livewire->getContainerOptions();
-                $containerKey = $arguments['containerKey'] ?? null;
-                $container = is_string($containerKey) ? ($livewire->containers[$containerKey] ?? null) : null;
+                $containerKey = $livewire->newWidgetPlace($arguments)['containerKey'] ?? null;
+                $container = $containerKey === null ? null : ($livewire->containers[$containerKey] ?? null);
 
-                $components = [];
-
-                if (! $containerKey && $containerOptions->count() > 1) {
-                    $components[] = Select::make('container')
-                        ->label(__('capell-admin::form.container'))
-                        ->hiddenLabel()
-                        ->prefix(fn (Select $component): string => $this->labelText($component->getLabel()) . ': ')
-                        ->required()
-                        ->options($containerOptions);
-                }
-
-                $components[] = Livewire::make(WidgetPicker::class, [
-                    'area' => is_array($container) ? $livewire->layoutAreaForContainer($container) : null,
-                ])->key('widget-picker-' . ($containerKey ?? 'any'));
-
-                return $schema->schema($components);
+                return $schema->schema([
+                    Livewire::make(WidgetPicker::class, [
+                        'area' => is_array($container) ? $livewire->layoutAreaForContainer($container) : null,
+                        'placedKeys' => array_values(array_unique(WidgetPlaces::keysIn($livewire->containers ?? []))),
+                    ])->key('widget-picker-' . ($containerKey ?? 'any')),
+                ]);
             })
-            ->action(function (array $data, array $arguments, LayoutBuilder $livewire): void {
+            ->action(function (array $arguments, LayoutBuilder $livewire): void {
                 $widgetId = $arguments['widget'] ?? null;
 
                 if (! is_int($widgetId) && (! is_string($widgetId) || ! ctype_digit($widgetId))) {
@@ -436,7 +407,7 @@ final class LayoutBuilderActionFactory
 
                 $widget = Widget::query()->whereKey((int) $widgetId)->where('status', true)->first();
 
-                if (! $widget instanceof Widget) {
+                if (! $widget instanceof Widget || ! WidgetForm::isKnownFor($widget)) {
                     Notification::make('widget-unavailable')
                         ->title(__('capell-layout-builder::message.widget_unavailable'))
                         ->warning()
@@ -445,20 +416,17 @@ final class LayoutBuilderActionFactory
                     return;
                 }
 
-                $containerOptions = $livewire->getContainerOptions();
-                $containerKey = $arguments['containerKey'] ?? null;
+                $place = $livewire->newWidgetPlace($arguments);
 
-                if (! $containerKey) {
-                    $containerKey = $containerOptions->count() === 1
-                        ? $containerOptions->keys()->first()
-                        : ($data['container'] ?? null);
+                if ($place === null) {
+                    return;
                 }
 
                 $replaceIndex = filter_var($arguments['replaceIndex'] ?? null, FILTER_VALIDATE_INT);
 
                 if ($replaceIndex !== false) {
                     $livewire->replaceMissingWidget(
-                        containerKey: (string) $containerKey,
+                        containerKey: $place['containerKey'],
                         widgetIndex: $replaceIndex,
                         widgetId: (int) $widgetId,
                     );
@@ -467,9 +435,9 @@ final class LayoutBuilderActionFactory
                 }
 
                 $livewire->addWidgetsToContainer(
-                    containerKey: (string) $containerKey,
+                    containerKey: $place['containerKey'],
                     widgets: [(int) $widgetId],
-                    position: isset($arguments['position']) ? (int) $arguments['position'] : null,
+                    position: $place['position'],
                 );
             });
     }
@@ -503,8 +471,8 @@ final class LayoutBuilderActionFactory
                         : 'capell-layout-builder::button.save_changes',
                 ),
             )
-            ->successNotificationTitle(__('capell-layout-builder::message.widget_updated'))
-            ->fillForm(fn (Widget $record): array => $record->attributesToArray())
+            ->successNotificationTitle(fn (): string => $this->livewire->savedText('capell-layout-builder::message.widget_updated'))
+            ->fillForm(fn (Widget $record): array => WidgetSwitches::formState($record))
             ->schema(
                 fn (Action $action, Schema $schema): Schema => $action->getRecord() instanceof Widget ? WidgetForm::configure(
                     $schema->operation('editOption')
@@ -659,7 +627,20 @@ final class LayoutBuilderActionFactory
             ->color('danger')
             ->size('sm')
             ->requiresConfirmation()
-            ->modalDescription(__('capell-layout-builder::message.remove_widget_confirmation'))
+            ->modalDescription(static function (LayoutBuilder $livewire, array $arguments): string {
+                $question = __('capell-layout-builder::message.remove_widget_confirmation');
+                $pages = $livewire->pagesThatLoseWidgetCount((string) $arguments['containerKey'], (int) $arguments['widgetIndex']);
+
+                if ($pages === 0) {
+                    return $question;
+                }
+
+                $warning = $livewire->page === null
+                    ? trans_choice('capell-layout-builder::message.remove_widget_pages', $pages)
+                    : trans_choice('capell-layout-builder::message.remove_widget_other_pages', $pages);
+
+                return $question . ' ' . $warning;
+            })
             ->action(function (Action $action, LayoutBuilder $livewire, array $arguments): void {
                 $livewire->removeWidget(containerKey: $arguments['containerKey'], widgetIndex: $arguments['widgetIndex']);
 
@@ -700,7 +681,11 @@ final class LayoutBuilderActionFactory
             })
             ->closeModalByClickingAway(false)
             ->schema(function (Schema $schema, array $arguments, LayoutBuilder $livewire): Schema {
-                $tableConfiguration = PageSelectionTable::class;
+                $tableConfiguration = match (mb_strtolower($arguments['type'])) {
+                    'page' => PageSelectionTable::class,
+                    'section' => PlaceableSectionTable::class,
+                    default => throw new LogicException(sprintf('There is no list to pick a [%s] from.', $arguments['type'])),
+                };
 
                 $excludeIds = $livewire->getWidgetAssetsByType(
                     $arguments['containerKey'],
@@ -717,6 +702,7 @@ final class LayoutBuilderActionFactory
                             'excludeIds' => $excludeIds,
                             'pageId' => $livewire->page?->getKey(),
                             'siteId' => $livewire->getSite()?->getKey(),
+                            'workspaceId' => $livewire->getCurrentWorkspaceId(),
                         ]),
                 ]);
             })
@@ -776,7 +762,7 @@ final class LayoutBuilderActionFactory
                     ['type' => $arguments['type']],
                 ),
             )
-            ->successNotificationTitle(__('capell-layout-builder::message.asset_added'))
+            ->successNotificationTitle(fn (): string => $this->livewire->savedText('capell-layout-builder::message.asset_added'))
             ->schema(
                 fn (array $arguments, Schema $schema): Schema => $this->getWidgetAssetSchema(
                     $schema->operation('createOption')
@@ -839,21 +825,36 @@ final class LayoutBuilderActionFactory
                         : 'capell-layout-builder::button.save_changes',
                 ),
             )
-            ->successNotificationTitle(__('capell-layout-builder::message.asset_updated'))
+            ->successNotificationTitle(fn (): string => $this->livewire->savedText('capell-layout-builder::message.asset_updated'))
             ->schema(
                 fn (LayoutBuilder $livewire, Schema $schema, array $arguments): Schema => $this->getWidgetAssetSchema(
                     $schema->operation('editOption')
-                        ->record(fn (): WidgetAsset => $this->resolveEditableWidgetAsset($arguments)),
+                        ->record(fn (): WidgetAsset => $this->itemFormRecord($this->resolveEditableWidgetAsset($arguments))),
                 ),
             )
-            ->fillForm(fn (WidgetAsset $record, array $arguments): array => [
-                'meta' => $record->meta,
-                'asset' => $this->editableAssetFormState($record),
-            ])
+            ->mountUsing(function (WidgetAsset $record, Action $action, Schema $schema): void {
+                if ($this->refuseItemNeedingReview($record) || $this->refuseDraftKeptElsewhere($record)) {
+                    $action->cancel();
+                }
+
+                $item = $this->itemFormRecord($record)->asset;
+                $this->livewire->itemFormOpening = $item instanceof Model ? WidgetItemFormOpening::of($item) : null;
+
+                $schema->fill($this->itemFormState($record));
+            })
             ->record(fn (array $arguments): WidgetAsset => $this->resolveEditableWidgetAsset($arguments))
             ->disabled(fn (WidgetAsset $record): bool => ! $record->exists)
-            // Filament saves the content record while reading the form's state, before the action runs.
-            ->beforeFormValidated(fn (WidgetAsset $record, array $arguments) => $this->assertCanChangeWidgetAssetContent($record, $arguments))
+            // Filament saves the item's words and pictures while it reads the form, before the action runs, so every
+            // check comes first, and a draft is made and the form moved onto it before anything is written.
+            ->databaseTransaction()
+            ->beforeFormValidated(function (WidgetAsset $record, array $arguments, Action $action): void {
+                $this->assertCanChangeWidgetAssetContent($record, $arguments);
+
+                if (! $this->itemFormIsCurrent($record, $arguments, $this->livewire->itemFormOpening)) {
+                    $action->halt();
+                }
+            })
+            ->before(fn (WidgetAsset $record, array $data) => $this->saveItemFormAsDraft($record, $data, $this->mountedForm()))
             ->action(
                 fn (WidgetAsset $record, array $data, LayoutBuilder $livewire, array $arguments, Action $action, Schema $schema) => $this->applyWidgetAssetUpdate(
                     record: $record,
@@ -1082,6 +1083,7 @@ final class LayoutBuilderActionFactory
         try {
             $headline = $headlines->requested($record, $data);
             $data = PageHeadline::without($data);
+            $data['meta'] = $this->widgetMetaToStore($configurator, $record, $data);
 
             DB::transaction(function () use ($configurator, $record, $data, $headline, $headlines): void {
                 $configurator->saveRelationships();
@@ -1106,6 +1108,21 @@ final class LayoutBuilderActionFactory
     }
 
     /**
+     * The widget as {@see saveWidgetForm()} would leave it, on a copy that is never saved, for a drawing of the canvas.
+     *
+     * @param  array<array-key, mixed>  $data
+     */
+    public function widgetAsTyped(Schema $configurator, Widget $record, array $data): Widget
+    {
+        $data = PanelFormState::withoutChosenFiles(PageHeadline::without($data), $record->attributesToArray());
+        $data['meta'] = $this->widgetMetaToStore($configurator, $record, $data);
+
+        $copy = clone $record;
+
+        return $copy->fill($data);
+    }
+
+    /**
      * Checks the Headline on the form's raw state, before the form is read: reading it saves the widget's translations,
      * so a refused headline has to stop the save first. Returns false, with the reason shown, when it must stop.
      *
@@ -1122,6 +1139,339 @@ final class LayoutBuilderActionFactory
         }
 
         return true;
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $arguments
+     */
+    public function resolveEditableWidgetAsset(array $arguments): WidgetAsset
+    {
+        $type = $arguments['type'];
+        $index = $arguments['index'];
+        $asset = $this->widgetAssetState($arguments);
+
+        throw_unless($asset, MissingWidgetAssetException::class, $this->livewire->getContainerWidget($arguments['containerKey'], $arguments['widgetIndex']), $type, $index, $arguments);
+
+        $widgetAsset = $this->findEditableWidgetAsset($arguments);
+
+        throw_unless($widgetAsset, Exception::class, sprintf('Asset of type [%s] with ID [%s] not found on this widget.', $type, $asset['asset_id']));
+
+        return $widgetAsset;
+    }
+
+    /**
+     * The widget's row at the place the arguments name, or null when the widget has no such row.
+     *
+     * @param  array<array-key, mixed>  $arguments
+     */
+    public function findEditableWidgetAsset(array $arguments): ?WidgetAsset
+    {
+        $widget = $this->livewire->getContainerWidget($arguments['containerKey'], $arguments['widgetIndex']);
+        $asset = $this->widgetAssetState($arguments);
+
+        if ($asset === null) {
+            return null;
+        }
+
+        $widgetAsset = isset($asset['id'])
+            ? $widget->assets->first(fn (WidgetAsset $widgetAsset): bool => (int) $widgetAsset->getKey() === (int) $asset['id'])
+            : null;
+
+        $widgetAsset ??= $widget->assets
+            ->where('asset_type', $arguments['type'])
+            ->where('asset_id', $asset['asset_id'] ?? null)
+            ->first();
+
+        return $widgetAsset instanceof WidgetAsset && (int) $widgetAsset->getAttribute('widget_id') === (int) $widget->getKey() ? $widgetAsset : null;
+    }
+
+    /**
+     * Whether this person may save the item's form. Call it before the form is read, because reading the form writes
+     * the item's words and pictures.
+     *
+     * @param  array<array-key, mixed>  $arguments
+     */
+    public function assertCanChangeWidgetAssetContent(WidgetAsset $record, array $arguments): void
+    {
+        $this->livewire->assertCanEditContent();
+        $this->livewire->assertChangesDoNotNeedReview();
+
+        $widget = $this->widgetHolding($arguments);
+        $stored = $this->storedItemRow($record, $widget);
+        $item = $stored instanceof WidgetAsset ? WidgetItemAccess::itemOf($stored) : null;
+        $actor = Filament::auth()->user();
+
+        throw_unless($stored instanceof WidgetAsset && $item instanceof Model && $actor instanceof Authenticatable, AuthorizationException::class);
+
+        WidgetItemAccess::assertCanChange($actor, $item);
+
+        // A draft of the item goes to review by itself and leaves what is published alone.
+        if (! WidgetItemDraftBridge::keepsDraftsOf($item)) {
+            LayoutReviewGuard::refuseUnreviewedItemChange($actor, $item);
+        }
+
+        // A page's copy of a shared asset points at the same content record as the shared row.
+        $sharedOwnerIds = WidgetAsset::query()
+            ->whereNull(['pageable_type', 'pageable_id'])
+            ->whereIn('asset_type', WidgetItemAccess::typeNames($item))
+            ->where('asset_id', $stored->asset_id)
+            ->pluck('widget_id')
+            ->all();
+
+        foreach (Widget::query()->whereKey($sharedOwnerIds)->get() as $sharedOwner) {
+            throw_unless(SharedWidgetAccess::reachesOnlyOwnSites($actor, $sharedOwner), AuthorizationException::class);
+        }
+    }
+
+    /**
+     * The row as the item's form edits it: showing this person's open draft of the item when they have one, so they
+     * carry on from it instead of starting again from the live words.
+     */
+    public function itemFormRecord(WidgetAsset $record): WidgetAsset
+    {
+        $item = $record->loadMissing('asset')->asset;
+        $draft = $item instanceof Model ? WidgetItemDraftBridge::openDraftOf($item, Filament::auth()->user()) : null;
+
+        return $draft instanceof Model ? $this->rowShowing($record, $draft) : $record;
+    }
+
+    /**
+     * @return array{meta: mixed, asset: array<string, mixed>}
+     */
+    public function itemFormState(WidgetAsset $record): array
+    {
+        $item = $this->itemFormRecord($record)->asset;
+
+        return [
+            'meta' => $record->meta,
+            'asset' => $item instanceof Model ? $item->attributesToArray() : [],
+        ];
+    }
+
+    /**
+     * False, with the reason shown, when the form no longer matches what is stored: the content list or the item
+     * changed, drafts were switched on or off, or the person's draft was started, sent for review or published since the
+     * form was opened.
+     *
+     * @param  array<array-key, mixed>  $arguments
+     * @param  array{drafts: bool, version: string}|null  $opening  what {@see WidgetItemFormOpening::of()} returned
+     * @param  list<string>  $apartFrom  what the form does not hold, as given then
+     */
+    public function itemFormIsCurrent(WidgetAsset $record, array $arguments, ?array $opening, array $apartFrom = []): bool
+    {
+        $this->livewire->loadFromStore();
+
+        $expectedSignature = $arguments['contentInventorySignature'] ?? null;
+        $item = $this->itemFormRecord($record)->asset;
+
+        $refusal = match (true) {
+            is_string($expectedSignature) && ! hash_equals($expectedSignature, $this->livewire->contentInventorySignature()) => (string) __('capell-layout-builder::message.content_stale'),
+            $item instanceof Model => WidgetItemFormOpening::refusal($opening, $item, $apartFrom),
+            default => null,
+        };
+
+        if ($refusal !== null) {
+            Notification::make('content-inventory-stale')
+                ->title($refusal)
+                ->warning()
+                ->persistent()
+                ->send();
+
+            return false;
+        }
+
+        $widget = $this->widgetHolding($arguments);
+
+        if (! WidgetItemDraftBridge::keepsDraftsOf($item) && ! $this->rowIsInCurrentWorkspace($record, $widget)) {
+            $this->notifyItemIsReadOnly();
+
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * Keeps the form as a draft, when the item has drafts, and leaves the form with nothing more to save. Call it
+     * once the form's values are valid and before Filament saves them.
+     *
+     * @param  array<array-key, mixed>  $data
+     * @param  (Closure(Schema): Schema)|null  $arrange  gives the form its fields; without it the item's full form
+     */
+    public function saveItemFormAsDraft(WidgetAsset $record, array $data, Schema $form, ?Closure $arrange = null): void
+    {
+        $this->itemDraftSaved = false;
+
+        $item = $this->itemFormRecord($record)->asset;
+        $user = Filament::auth()->user();
+
+        if (! $item instanceof Model || ! WidgetItemDraftBridge::keepsDraftsOf($item)) {
+            return;
+        }
+
+        throw_unless($user instanceof AuthenticatedUser, AuthorizationException::class);
+
+        $itemData = is_array($data['asset'] ?? null) ? $data['asset'] : [];
+
+        $saved = WidgetItemDraftBridge::save(
+            item: $item,
+            data: $itemData,
+            user: $user,
+            saveForm: function (Model $draft) use ($record, $form, $arrange, $item, $itemData): void {
+                if ($draft->isNot($item)) {
+                    $this->moveItemFormOnto($draft, $item, $itemData, $record, $form, $arrange ?? $this->getWidgetAssetSchema(...));
+                }
+
+                $form->saveRelationships();
+            },
+        );
+
+        throw_if($saved === null, RuntimeException::class, 'The item draft was not saved.');
+
+        // Filament saves the form's related rows once more when this returns. The draft has them already.
+        $form->components([]);
+        $this->itemDraftSaved = true;
+
+        $draftKey = $saved['draft']->getKey();
+        $widget = $record->widget;
+
+        if ((int) $record->workspace_id > 0 && $widget instanceof Widget && $this->rowIsInCurrentWorkspace($record, $widget)) {
+            $record->asset_id = is_scalar($draftKey) ? (string) $draftKey : '';
+            $record->save();
+        }
+
+        if (! $this->isWorkspace($this->currentWorkspace())) {
+            $this->livewire->dispatch('workspace-changed', workspaceId: $saved['workspaceId']);
+        }
+
+        Notification::make('saved-asset-draft')
+            ->title(__('capell-layout-builder::message.asset_draft_saved', ['workspace' => $saved['workspaceName']]))
+            ->success()
+            ->send();
+    }
+
+    /**
+     * Finishes saving an item's form once {@see saveItemFormAsDraft()} has run and the form has been read. Returns
+     * false, with the reason shown, when nothing was saved.
+     *
+     * @param  array<array-key, mixed>  $data
+     * @param  array<array-key, mixed>  $arguments
+     */
+    public function saveWidgetAssetForm(WidgetAsset $record, array $data, array $arguments, Schema $configurator): bool
+    {
+        $livewire = $this->livewire;
+
+        $livewire->assertCanEditContent();
+        $livewire->assertChangesDoNotNeedReview();
+
+        $drafted = $this->itemDraftSaved;
+        $this->itemDraftSaved = false;
+
+        if (! $drafted) {
+            if (! $this->rowIsInCurrentWorkspace($record, $this->widgetHolding($arguments))) {
+                $this->notifyItemIsReadOnly();
+
+                return false;
+            }
+
+            $configurator->saveRelationships();
+
+            if ($data !== []) {
+                $record->update($data);
+            }
+        }
+
+        if (isset($data['meta'])) {
+            $livewire->updateWidgetAssetContentState($arguments['containerKey'], $arguments['widgetIndex'], $arguments['index'], ['meta' => $data['meta']]);
+        }
+
+        $livewire->reloadContainerWidgetAsset($arguments['containerKey'], $arguments['widgetIndex'], $arguments['index']);
+        $this->notifyFrontendAuthoringSaved($drafted ? 'pending_approval' : 'published');
+
+        return true;
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $arguments
+     */
+    public function isDraftableAssetType(array $arguments): bool
+    {
+        $type = $arguments['type'] ?? null;
+
+        if (! is_string($type) || $type === '') {
+            return false;
+        }
+
+        try {
+            $asset = CapellCore::getAsset($type);
+        } catch (Throwable) {
+            return false;
+        }
+
+        $modelClass = $asset->model ?? null;
+
+        return is_string($modelClass) && is_a($modelClass, Model::class, true) && WidgetItemDraftBridge::handles($modelClass);
+    }
+
+    /**
+     * Only what was changed. The form knows some of a widget's settings and shows a missing one as empty, or as the page
+     * behaves, so storing it as it stands would lose the others and fix what nobody chose.
+     *
+     * @param  array<array-key, mixed>  $data
+     * @return array<array-key, mixed>|null
+     */
+    private function widgetMetaToStore(Schema $configurator, Widget $record, array $data): ?array
+    {
+        $stored = is_array($record->meta) ? $record->meta : [];
+        $submitted = is_array($data['meta'] ?? null) ? $data['meta'] : [];
+        $shown = data_get($configurator->getRawState(), 'meta');
+        $shown = is_array($shown) ? $shown : [];
+
+        foreach ($stored as $key => $value) {
+            // Another field cleared it and then hid it, as a background of "None" does with the colour.
+            if (! array_key_exists($key, $submitted) && array_key_exists($key, $shown) && blank($shown[$key]) && filled($value)) {
+                $submitted[$key] = null;
+            }
+        }
+
+        $whileUnset = WidgetSwitches::whileUnset($record);
+
+        $submitted = array_filter(
+            $submitted,
+            fn (mixed $value, int|string $key): bool => isset($stored[$key])
+                || (is_bool($value) ? $value !== ($whileUnset[$key] ?? false) : ! $this->saysNothing($value)),
+            ARRAY_FILTER_USE_BOTH,
+        );
+
+        return MergeWidgetMetadataAction::run($stored, $submitted) ?: null;
+    }
+
+    private function saysNothing(mixed $value): bool
+    {
+        // A picture's source with no picture is only what the field starts on.
+        return is_array($value)
+            ? array_all($value, fn (mixed $part, int|string $key): bool => $key === 'type' || $this->saysNothing($part))
+            : in_array($value, [null, '', false], true);
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $arguments
+     * @return array<string, mixed>|null
+     */
+    private function widgetAssetState(array $arguments): ?array
+    {
+        return $this->livewire->getWidgetAsset($arguments['containerKey'], $arguments['widgetIndex'], $arguments['index']);
+    }
+
+    /** @param  array<array-key, mixed>  $arguments */
+    private function widgetHolding(array $arguments): Widget
+    {
+        $containerKey = $arguments['containerKey'] ?? null;
+        $widgetIndex = $arguments['widgetIndex'] ?? null;
+
+        throw_unless(is_string($containerKey) && is_numeric($widgetIndex), AuthorizationException::class);
+
+        return $this->livewire->getContainerWidget($containerKey, (int) $widgetIndex);
     }
 
     private function refuseHeadline(PageHeadlineNotSavedException $exception): void
@@ -1183,7 +1533,7 @@ final class LayoutBuilderActionFactory
 
         // Ensure UpdatedModelAction is not triggered
         WidgetAsset::withoutEvents(function () use ($widgetAsset, $configurator, $draftableNewAssetWorkspace): void {
-            if ($this->isWorkspace($draftableNewAssetWorkspace) && CapellCore::isPackageAvailable('capell-app/publishing-studio')) {
+            if ($this->isWorkspace($draftableNewAssetWorkspace) && CapellCore::isPackageAvailable('capell-app/publishing-studio') && CapellCore::isPackageInstalled('capell-app/publishing-studio')) {
                 $workspaceContextClass = 'Capell\\PublishingStudio\\WorkspaceContext';
                 $workspaceContextClass::runWith($draftableNewAssetWorkspace, function () use ($widgetAsset, $configurator, $draftableNewAssetWorkspace): void {
                     $configurator->saveRelationships();
@@ -1199,12 +1549,14 @@ final class LayoutBuilderActionFactory
         if ($this->isWorkspace($draftableNewAssetWorkspace) && ! $this->isWorkspace($this->currentWorkspace())) {
             Notification::make('created-asset-draft')
                 ->title(__('capell-layout-builder::message.asset_draft_saved', ['workspace' => (string) $draftableNewAssetWorkspace->getAttribute('name')]))
+                ->body(__('capell-layout-builder::message.asset_draft_not_on_page'))
                 ->success()
                 ->send();
 
             $this->livewire->dispatch('workspace-changed', workspaceId: $draftableNewAssetWorkspace->id);
 
-            $action->success();
+            // Filament would still say the item was added to the layout, which it was not.
+            $action->successNotificationTitle(null);
             $this->notifyFrontendAuthoringSaved('pending_approval');
 
             return;
@@ -1212,7 +1564,7 @@ final class LayoutBuilderActionFactory
 
         $this->livewire->assets[$containerKey][$widgetIndex] ??= [];
 
-        $assetId = $widgetAsset->asset_id;
+        $assetId = is_numeric($widgetAsset->asset_id) ? (int) $widgetAsset->asset_id : $widgetAsset->asset_id;
 
         $widget = $this->livewire->getContainerWidget($containerKey, $widgetIndex);
 
@@ -1281,10 +1633,13 @@ final class LayoutBuilderActionFactory
             return null;
         }
 
-        $createWorkspaceAction = 'Capell\\PublishingStudio\\Actions\\CreateRecordDraftWorkspaceAction';
-        $workspaceRegistry = 'Capell\\PublishingStudio\\WorkspaceRegistry';
+        if (! CapellCore::isPackageInstalled('capell-app/publishing-studio')) {
+            return null;
+        }
 
-        if (! class_exists($createWorkspaceAction) || ! class_exists($workspaceRegistry)) {
+        $createWorkspaceAction = 'Capell\\PublishingStudio\\Actions\\CreateRecordDraftWorkspaceAction';
+
+        if (! class_exists($createWorkspaceAction)) {
             return null;
         }
 
@@ -1302,7 +1657,7 @@ final class LayoutBuilderActionFactory
 
         $modelClass = $asset->model ?? null;
 
-        if (! is_string($modelClass) || ! is_a($modelClass, Model::class, true) || ! $workspaceRegistry::isRegistered($modelClass)) {
+        if (! is_string($modelClass) || ! is_a($modelClass, Model::class, true) || ! WidgetItemDraftBridge::handles($modelClass)) {
             return null;
         }
 
@@ -1329,6 +1684,10 @@ final class LayoutBuilderActionFactory
     private function createDraftableAssetFromBuilderData(string $type, array $data, ?Model $workspace): ?Model
     {
         if (! CapellCore::isPackageAvailable('capell-app/publishing-studio')) {
+            return null;
+        }
+
+        if (! CapellCore::isPackageInstalled('capell-app/publishing-studio')) {
             return null;
         }
 
@@ -1368,14 +1727,14 @@ final class LayoutBuilderActionFactory
     {
         $this->livewire->assertCanUpdateLayout();
 
-        $newLayout = ReplicateLayoutAction::run($this->livewire->layout);
+        $newLayout = resolve(EditorDraftWorld::class)->outside(fn (): Layout => ReplicateLayoutAction::run($this->livewire->layout));
 
         $this->livewire->dispatch('page-layout-changed', id: $newLayout->getKey());
     }
 
     private function changePageLayout(int $layoutId): void
     {
-        $this->livewire->assertCanUpdateLayout();
+        $this->livewire->assertCanGiveThePageAnotherLayout();
 
         if (! $this->livewire->inPageContext()) {
             return;
@@ -1417,38 +1776,6 @@ final class LayoutBuilderActionFactory
     /**
      * @param  array<array-key, mixed>  $arguments
      */
-    private function resolveEditableWidgetAsset(array $arguments): WidgetAsset
-    {
-        $containerKey = $arguments['containerKey'];
-        $widgetIndex = $arguments['widgetIndex'];
-        $index = $arguments['index'];
-        $type = $arguments['type'];
-
-        $widget = $this->livewire->getContainerWidget($containerKey, $widgetIndex);
-        $asset = $this->livewire->getWidgetAsset($containerKey, $widgetIndex, $index);
-
-        throw_unless($asset, MissingWidgetAssetException::class, $widget, $type, $index, $arguments);
-
-        $assetId = $asset['asset_id'];
-
-        $widgetAsset = isset($asset['id'])
-            ? $widget->assets->first(fn (WidgetAsset $widgetAsset): bool => (int) $widgetAsset->getKey() === (int) $asset['id'])
-            : null;
-
-        $widgetAsset ??= $widget->assets
-            ->where('asset_type', $type)
-            ->where('asset_id', $assetId)
-            ->first();
-
-        throw_unless($widgetAsset, Exception::class, sprintf('Asset of type [%s] with ID [%s] not found.', $type, $assetId));
-        throw_unless((int) $widgetAsset->getAttribute('widget_id') === (int) $widget->getKey(), Exception::class, sprintf('Asset of type [%s] with ID [%s] is not attached to this widget.', $type, $assetId));
-
-        return $widgetAsset;
-    }
-
-    /**
-     * @param  array<array-key, mixed>  $arguments
-     */
     private function assetType(array $arguments): string
     {
         $assetType = $arguments['type'] ?? null;
@@ -1477,43 +1804,19 @@ final class LayoutBuilderActionFactory
      */
     private function getEditWidgetAssetModalDescription(LayoutBuilder $livewire, array $arguments): ?string
     {
-        if (! $livewire->inPageContext()) {
-            return null;
-        }
+        $row = $livewire->getWidgetAsset($arguments['containerKey'], $arguments['widgetIndex'], $arguments['index']);
+        $item = $this->resolveEditableWidgetAsset($arguments)->loadMissing('asset')->asset;
 
-        $widgetAsset = $this->livewire->getWidgetAsset($arguments['containerKey'], $arguments['widgetIndex'], $arguments['index']);
+        $lines = array_filter([
+            $livewire->inPageContext() && isset($row['pageable_id'], $row['pageable_type'])
+                ? (string) __('capell-layout-builder::heading.page_widget_asset', ['name' => $livewire->pageContext()->name])
+                : null,
+            $item instanceof Model && WidgetItemDraftBridge::hasDraftOutOfReach($item, Filament::auth()->user())
+                ? (string) __('capell-layout-builder::message.item_draft_out_of_reach')
+                : null,
+        ]);
 
-        if (! isset($widgetAsset['pageable_id'], $widgetAsset['pageable_type'])) {
-            return null;
-        }
-
-        return __('capell-layout-builder::heading.page_widget_asset', ['name' => $livewire->pageContext()->name]);
-    }
-
-    /**
-     * @param  array<array-key, mixed>  $arguments
-     */
-    private function assertCanChangeWidgetAssetContent(WidgetAsset $record, array $arguments): void
-    {
-        $containerKey = $arguments['containerKey'] ?? null;
-        $widgetIndex = $arguments['widgetIndex'] ?? null;
-
-        throw_unless(is_string($containerKey) && is_numeric($widgetIndex), AuthorizationException::class);
-
-        $widget = $this->livewire->getContainerWidget($containerKey, (int) $widgetIndex);
-
-        // A page's copy of a shared asset points at the same content record as the shared row.
-        $sharedOwnerIds = WidgetAsset::query()
-            ->whereNull(['pageable_type', 'pageable_id'])
-            ->where('asset_type', $record->asset_type)
-            ->where('asset_id', $record->asset_id)
-            ->pluck('widget_id')
-            ->when($record->pageable_id === null, fn (Collection $ids): Collection => $ids->push($widget->getKey()))
-            ->all();
-
-        foreach (Widget::query()->whereKey($sharedOwnerIds)->get() as $sharedOwner) {
-            $this->livewire->assertCanChangeSharedWidget($sharedOwner);
-        }
+        return $lines === [] ? null : implode(' ', $lines);
     }
 
     /**
@@ -1522,281 +1825,130 @@ final class LayoutBuilderActionFactory
      */
     private function applyWidgetAssetUpdate(WidgetAsset $record, array $data, LayoutBuilder $livewire, array $arguments, Action $action, Schema $configurator): void
     {
-        $this->livewire->assertCanEditContent();
-        $this->livewire->assertChangesDoNotNeedReview();
-
-        $this->livewire->loadFromStore();
-
-        $expectedSignature = $arguments['contentInventorySignature'] ?? null;
-
-        if (is_string($expectedSignature) && ! hash_equals($expectedSignature, $this->livewire->contentInventorySignature())) {
-            Notification::make('content-inventory-stale')
-                ->title(__('capell-layout-builder::message.content_stale'))
-                ->warning()
-                ->send();
-
+        if (! $this->saveWidgetAssetForm($record, $data, $arguments, $configurator)) {
             $action->halt();
         }
 
-        $widget = $this->livewire->getContainerWidget($arguments['containerKey'], $arguments['widgetIndex']);
-
-        $canUpdatePersistedRecord = $record->workspace_id === $this->livewire->getCurrentWidgetAssetWorkspaceId($widget);
-        $assetDrafted = $this->saveDraftableAssetFromWidgetAsset($record, $data, $canUpdatePersistedRecord);
-
-        if ($canUpdatePersistedRecord && ! $assetDrafted) {
-            $configurator->saveRelationships();
+        // The item is stored by now. Only a layout that was changed before it is still unsaved, and is kept with the item in it.
+        if ($livewire->layoutModified) {
+            $livewire->layoutUpdated();
+        } else {
+            $livewire->markCanvasStale();
         }
-
-        if ($data !== [] && $canUpdatePersistedRecord && ! $assetDrafted) {
-            $record->update($data);
-        }
-
-        if (! $canUpdatePersistedRecord && ! $assetDrafted) {
-            Notification::make('content-asset-read-only')
-                ->title(__('capell-layout-builder::message.asset_not_saved'))
-                ->warning()
-                ->send();
-
-            $action->halt();
-        }
-
-        if (isset($data['meta'])) {
-            $livewire->updateWidgetAssetContentState($arguments['containerKey'], $arguments['widgetIndex'], $arguments['index'], ['meta' => $data['meta']]);
-        }
-
-        $livewire->reloadContainerWidgetAsset($arguments['containerKey'], $arguments['widgetIndex'], $arguments['index']);
-        $this->restorePendingLiveDraftableAssetSnapshot();
-        $livewire->layoutUpdated();
 
         $action->success();
-        $this->notifyFrontendAuthoringSaved();
     }
 
-    /**
-     * @param  array<array-key, mixed>  $data
-     */
-    private function saveDraftableAssetFromWidgetAsset(WidgetAsset $record, array $data, bool $canUpdatePersistedRecord): bool
+    private function mountedForm(): Schema
     {
-        if (! CapellCore::isPackageAvailable('capell-app/publishing-studio')) {
+        $form = $this->livewire->getLayoutBuilderMountedActionSchema();
+
+        throw_unless($form instanceof Schema, RuntimeException::class, 'The item form is not open.');
+
+        return $form;
+    }
+
+    /** The builder's rows have travelled through the browser, so what may be saved is decided from the stored one. */
+    private function storedItemRow(WidgetAsset $record, Widget $widget): ?WidgetAsset
+    {
+        $stored = WidgetAsset::query()->whereKey($record->getKey())->where('widget_id', $widget->getKey())->first();
+
+        if (! $stored instanceof WidgetAsset
+            || $stored->asset_type !== $record->asset_type
+            || (string) $stored->asset_id !== (string) $record->asset_id) {
+            return null;
+        }
+
+        if ($stored->pageable_type === null && $stored->pageable_id === null) {
+            return $stored;
+        }
+
+        $page = $this->livewire->inPageContext() ? $this->livewire->pageContext() : null;
+        $pageKey = $page?->getKey();
+
+        return $page instanceof Model
+            && is_scalar($pageKey)
+            && $stored->pageable_type === $page->getMorphClass()
+            && (string) $stored->pageable_id === (string) $pageKey ? $stored : null;
+    }
+
+    /** Saving would be refused, so the person is told before they type anything. */
+    private function refuseItemNeedingReview(WidgetAsset $record): bool
+    {
+        $item = WidgetItemAccess::itemOf($record);
+
+        if (! $item instanceof Model || ! WidgetItemAccess::changeNeedsReview(Filament::auth()->user(), $item)) {
             return false;
         }
 
-        $saveRecordDraftAction = 'Capell\\PublishingStudio\\Actions\\SaveRecordDraftAction';
-        $workspaceRegistry = 'Capell\\PublishingStudio\\WorkspaceRegistry';
-
-        if (! class_exists($saveRecordDraftAction) || ! class_exists($workspaceRegistry)) {
-            return false;
-        }
-
-        $asset = $record->asset;
-
-        if (! $asset instanceof Model || ! $workspaceRegistry::isRegistered($asset::class)) {
-            return false;
-        }
-
-        if (! array_key_exists('workspace_id', $asset->getAttributes())) {
-            return false;
-        }
-
-        $user = auth()->user();
-
-        if (! $user instanceof AuthenticatedUser) {
-            return false;
-        }
-
-        $assetData = $data['asset'] ?? $data;
-
-        if (! is_array($assetData)) {
-            $assetData = $data;
-        }
-
-        $workspace = $this->currentWorkspace();
-        $workspaceId = $asset->getAttribute('workspace_id');
-        $liveSnapshot = is_numeric($workspaceId) && (int) $workspaceId === 0
-            ? $asset->getRawOriginal()
-            : null;
-        $liveRelationSnapshot = $liveSnapshot !== null
-            ? $this->liveDraftableAssetRelationSnapshot($asset)
-            : null;
-        $this->pendingLiveDraftableAssetSnapshot = $liveSnapshot === null
-            ? null
-            : ['__class' => $asset::class, '__key_name' => $asset->getKeyName(), ...$liveSnapshot];
-        $this->pendingLiveDraftableRelationSnapshot = $liveRelationSnapshot;
-
-        $result = $saveRecordDraftAction::run(
-            record: $asset,
-            data: $assetData,
-            user: $user,
-            workspace: $this->isWorkspace($workspace) ? $workspace : null,
-            saveRelationships: fn (Model $draft): null => $this->saveDraftableAssetRelationData($draft, $assetData),
-        );
-
-        $resultWorkspace = $result->workspace;
-        $resultRecord = $result->record;
-
-        if (! $this->isWorkspace($resultWorkspace) || ! $resultRecord instanceof Model) {
-            return false;
-        }
-
-        if ($liveSnapshot !== null) {
-            $this->restoreLiveDraftableAssetSnapshot($asset, $liveSnapshot, $resultWorkspace);
-            $this->pendingLiveDraftableWorkspace = $resultWorkspace;
-        }
-
-        if ($liveRelationSnapshot !== null) {
-            $this->restoreLiveDraftableAssetRelationSnapshot($asset, $liveRelationSnapshot);
-        }
-
-        if ($canUpdatePersistedRecord && (int) $record->workspace_id > 0) {
-            $resultRecordKey = $resultRecord->getKey();
-            $record->asset_id = is_scalar($resultRecordKey) ? (string) $resultRecordKey : '';
-            $record->save();
-        }
-
-        if (! $this->isWorkspace($this->currentWorkspace())) {
-            $this->livewire->dispatch('workspace-changed', workspaceId: $resultWorkspace->id);
-        }
-
-        $workspaceName = $resultWorkspace->getAttribute('name');
-
-        Notification::make('saved-asset-draft')
-            ->title(__('capell-layout-builder::message.asset_draft_saved', [
-                'workspace' => is_string($workspaceName) ? $workspaceName : '',
-            ]))
-            ->success()
+        Notification::make('item-needs-review')
+            ->title(__('capell-layout-builder::message.item_needs_review'))
+            ->warning()
             ->send();
 
         return true;
     }
 
     /**
-     * @param  array<string, mixed>  $snapshot
+     * A page's draft can only be read in its own workspace, so the person is told where it is. The live words are not
+     * offered for another change, which would replace what the draft says.
      */
-    private function restoreLiveDraftableAssetSnapshot(Model $asset, array $snapshot, Model $workspace): void
+    private function refuseDraftKeptElsewhere(WidgetAsset $record): bool
     {
-        $keyName = $asset->getKeyName();
-        $payload = Arr::except($snapshot, [$keyName]);
-        $payload['shadowed_by_workspace_id'] = $workspace->id;
+        $shown = $this->itemFormRecord($record)->asset;
 
-        DB::table($asset->getTable())
-            ->where($keyName, $asset->getKey())
-            ->where('workspace_id', 0)
-            ->update($payload);
-    }
-
-    private function restorePendingLiveDraftableAssetSnapshot(): void
-    {
-        if ($this->pendingLiveDraftableAssetSnapshot === null || ! $this->isWorkspace($this->pendingLiveDraftableWorkspace)) {
-            return;
+        if (! $shown instanceof Model || $shown === $record->asset || WidgetItemDraftBridge::opensInItemForm($shown)) {
+            return false;
         }
 
-        $assetClass = $this->pendingLiveDraftableAssetSnapshot['__class'] ?? null;
-        $keyName = $this->pendingLiveDraftableAssetSnapshot['__key_name'] ?? null;
+        Notification::make('item-has-draft')
+            ->title(__('capell-layout-builder::message.item_has_draft', ['workspace' => WidgetItemDraftBridge::workspaceNameOf($shown)]))
+            ->warning()
+            ->send();
 
-        if (! is_string($assetClass) || ! is_a($assetClass, Model::class, true) || ! is_string($keyName)) {
-            return;
-        }
-
-        $assetId = $this->pendingLiveDraftableAssetSnapshot[$keyName] ?? null;
-
-        if (! is_numeric($assetId)) {
-            return;
-        }
-
-        $asset = new $assetClass;
-        $asset->setAttribute($keyName, (int) $assetId);
-
-        $this->restoreLiveDraftableAssetSnapshot(
-            asset: $asset,
-            snapshot: Arr::except($this->pendingLiveDraftableAssetSnapshot, ['__class', '__key_name']),
-            workspace: $this->pendingLiveDraftableWorkspace,
-        );
-
-        if ($this->pendingLiveDraftableRelationSnapshot !== null) {
-            $this->restoreLiveDraftableAssetRelationSnapshot($asset, $this->pendingLiveDraftableRelationSnapshot);
-        }
-
-        $this->pendingLiveDraftableAssetSnapshot = null;
-        $this->pendingLiveDraftableRelationSnapshot = null;
-        $this->pendingLiveDraftableWorkspace = null;
+        return true;
     }
 
     /**
-     * @return array<int, array<string, mixed>>|null
+     * The form keeps the fields it was opened with: one it never filled would be saved as empty.
+     *
+     * @param  array<array-key, mixed>  $itemData
+     * @param  Closure(Schema): Schema  $arrange
      */
-    private function liveDraftableAssetRelationSnapshot(Model $asset): ?array
+    private function moveItemFormOnto(Model $draft, Model $item, array $itemData, WidgetAsset $record, Schema $form, Closure $arrange): void
     {
-        if (! method_exists($asset, 'translations')) {
-            return null;
+        $draftData = WidgetItemFormState::picturesOnCopy($itemData, $item, $draft);
+
+        if ($draftData !== $itemData) {
+            $draft->fill($draftData)->save();
         }
 
-        return $asset->translations()
-            ->get()
-            ->map(static fn (Model $translation): array => $translation->getRawOriginal())
-            ->all();
+        $state = $form->getRawState();
+        $state = $state instanceof Arrayable ? $state->toArray() : $state;
+
+        if (is_array($state['asset'] ?? null)) {
+            $state['asset'] = WidgetItemFormState::onCopy($state['asset'], $item, $draft);
+        }
+
+        $arrange($form->rawState($state)->record($this->rowShowing($record, $draft)));
     }
 
-    /**
-     * @param  array<int, array<string, mixed>>  $snapshot
-     */
-    private function restoreLiveDraftableAssetRelationSnapshot(Model $asset, array $snapshot): void
+    private function rowShowing(WidgetAsset $record, Model $item): WidgetAsset
     {
-        if (! method_exists($asset, 'translations')) {
-            return;
-        }
-
-        $related = $asset->translations()->getRelated();
-        $keyName = $related->getKeyName();
-
-        foreach ($snapshot as $row) {
-            $key = $row[$keyName] ?? null;
-
-            if (! is_numeric($key)) {
-                continue;
-            }
-
-            DB::table($related->getTable())
-                ->where($keyName, $key)
-                ->update(Arr::except($row, [$keyName]));
-        }
+        return (clone $record)->setRelation('asset', $item);
     }
 
-    /**
-     * @param  array<array-key, mixed>  $assetData
-     */
-    private function saveDraftableAssetRelationData(Model $draft, array $assetData): null
+    private function rowIsInCurrentWorkspace(WidgetAsset $record, Widget $widget): bool
     {
-        $translations = $assetData['translations'] ?? null;
+        return $record->workspace_id === $this->livewire->getCurrentWidgetAssetWorkspaceId($widget);
+    }
 
-        if (! is_array($translations) || ! method_exists($draft, 'translations')) {
-            return null;
-        }
-
-        $relation = $draft->translations();
-        $related = $relation->getRelated();
-        $fillable = $related->getFillable();
-
-        foreach ($translations as $translationData) {
-            if (! is_array($translationData)) {
-                continue;
-            }
-
-            $languageId = $translationData['language_id'] ?? null;
-
-            if (! is_numeric($languageId)) {
-                continue;
-            }
-
-            $payload = array_intersect_key($translationData, array_flip($fillable));
-            $payload['language_id'] = (int) $languageId;
-
-            $relation->updateOrCreate(
-                ['language_id' => (int) $languageId],
-                $payload,
-            );
-        }
-
-        return null;
+    private function notifyItemIsReadOnly(): void
+    {
+        Notification::make('content-asset-read-only')
+            ->title(__('capell-layout-builder::message.asset_not_saved'))
+            ->warning()
+            ->send();
     }
 
     private function getWidgetAssetSchema(Schema $configurator): Schema
@@ -1804,53 +1956,6 @@ final class LayoutBuilderActionFactory
         return WidgetAssetForm::configure($configurator);
     }
 
-    /**
-     * @param  array<array-key, mixed>  $arguments
-     */
-    private function isDraftableAssetType(array $arguments): bool
-    {
-        if (! CapellCore::isPackageAvailable('capell-app/publishing-studio')) {
-            return false;
-        }
-
-        $workspaceRegistry = 'Capell\\PublishingStudio\\WorkspaceRegistry';
-
-        if (! class_exists($workspaceRegistry)) {
-            return false;
-        }
-
-        $type = $arguments['type'] ?? null;
-
-        if (! is_string($type) || $type === '') {
-            return false;
-        }
-
-        try {
-            $asset = CapellCore::getAsset($type);
-        } catch (Throwable) {
-            return false;
-        }
-
-        $modelClass = $asset->model ?? null;
-
-        return is_string($modelClass) && is_a($modelClass, Model::class, true) && $workspaceRegistry::isRegistered($modelClass);
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    private function editableAssetFormState(WidgetAsset $record): array
-    {
-        $record->loadMissing('asset');
-
-        $asset = $record->asset;
-
-        return $asset instanceof Model ? $asset->attributesToArray() : [];
-    }
-
-    /**
-     * @return array<array-key, mixed>
-     */
     /** @return array<int, Htmlable|string> */
     private function getChangeLayoutSchema(): array
     {
@@ -1942,6 +2047,10 @@ final class LayoutBuilderActionFactory
             return null;
         }
 
+        if (! CapellCore::isPackageInstalled('capell-app/publishing-studio')) {
+            return null;
+        }
+
         $workspaceContextClass = 'Capell\\PublishingStudio\\WorkspaceContext';
 
         if (! class_exists($workspaceContextClass)) {
@@ -1956,6 +2065,10 @@ final class LayoutBuilderActionFactory
     private function isWorkspace(mixed $workspace): bool
     {
         if (! CapellCore::isPackageAvailable('capell-app/publishing-studio')) {
+            return false;
+        }
+
+        if (! CapellCore::isPackageInstalled('capell-app/publishing-studio')) {
             return false;
         }
 

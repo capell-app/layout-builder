@@ -5,28 +5,22 @@ declare(strict_types=1);
 namespace Capell\LayoutBuilder\Filament\Components\Forms\Page\Tab;
 
 use Capell\Admin\Actions\ReplicateLayoutAction;
-use Capell\Admin\Enums\ResourceEnum;
-use Capell\Admin\Support\AdminSurfaceLookup;
 use Capell\Core\Contracts\Pageable;
 use Capell\Core\Models\Layout;
-use Capell\Core\Models\Page;
-use Capell\LayoutBuilder\Filament\Resources\Pages\Pages\VisualEditorPage;
 use Filament\Actions\Action;
 use Filament\Facades\Filament;
 use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Actions;
-use Filament\Schemas\Components\Flex;
 use Filament\Schemas\Components\Tabs\Tab;
-use Filament\Schemas\Components\Text;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Support\Icons\Heroicon;
 
 /**
- * The page editor's Layout tab: one line naming the layout and how many other
- * pages share it, with links to open the visual editor, edit the layout or clone
- * it for this page. The Outline section below it lists the layout's sections and
- * widgets (see OutlineTab); they are arranged in the visual editor.
+ * The page editor's Layout tab. Core's layout select names the layout, says how many
+ * pages use it and links to it; this adds a way to clone a shared layout for the page.
+ * The tabs below it list the layout's areas and their items (see OutlineTab); they are
+ * arranged in the visual editor.
  */
 class LayoutTab
 {
@@ -36,65 +30,31 @@ class LayoutTab
             ->icon(Heroicon::OutlinedViewColumns)
             ->visible(fn (Get $get, ?Pageable $record = null): bool => $record instanceof Pageable && self::layout($get, $record) instanceof Layout)
             ->schema([
-                Flex::make([
-                    Text::make(function (Get $get, ?Pageable $record = null): string {
-                        $layout = self::layout($get, $record);
+                Actions::make([
+                    Action::make('clonePageLayout')
+                        ->label(__('capell-layout-builder::button.clone_layout_for_page'))
+                        ->link()
+                        ->requiresConfirmation()
+                        ->modalDescription(__('capell-layout-builder::message.clone_layout_for_page_confirmation'))
+                        ->visible(fn (Get $get, ?Pageable $record = null): bool => ($layout = self::layout($get, $record)) instanceof Layout
+                            && self::otherPagesCount($layout, $record) > 0
+                            && self::can('update', $layout)
+                            && self::can('create', Layout::class))
+                        ->action(function (Get $get, Set $set, ?Pageable $record = null): void {
+                            $layout = self::layout($get, $record);
 
-                        if (! $layout instanceof Layout) {
-                            return '';
-                        }
+                            abort_unless($layout instanceof Layout && self::can('update', $layout) && self::can('create', Layout::class), 403);
 
-                        return trans_choice('capell-layout-builder::message.page_layout_summary', self::otherPagesCount($layout, $record), [
-                            'layout' => $layout->name,
-                        ]);
-                    }),
-                    Actions::make([
-                        Action::make('openPageVisualEditor')
-                            ->label(__('capell-layout-builder::button.visual_editor'))
-                            ->link()
-                            ->url(fn (?Pageable $record = null): ?string => $record instanceof Page
-                                ? VisualEditorPage::urlFor($record)
-                                : null)
-                            // The saved layout opens there, so the link waits until a newly chosen one is saved.
-                            ->visible(fn (Get $get, ?Pageable $record = null): bool => $record instanceof Page
-                                && self::chosenLayoutIsSaved($get('layout_id'), $record->getAttribute('layout_id'))
-                                && VisualEditorPage::offersEditorFor($record)),
-                        Action::make('editPageLayout')
-                            ->label(__('capell-layout-builder::button.edit_layout'))
-                            ->link()
-                            ->url(fn (Get $get, ?Pageable $record = null): ?string => ($layout = self::layout($get, $record)) instanceof Layout
-                                ? AdminSurfaceLookup::resource(ResourceEnum::Layout)::getUrl('edit', ['record' => $layout])
-                                : null)
-                            ->visible(fn (Get $get, ?Pageable $record = null): bool => self::can('update', self::layout($get, $record))),
-                        Action::make('clonePageLayout')
-                            ->label(__('capell-layout-builder::button.clone'))
-                            ->tooltip(__('capell-layout-builder::button.clone_layout_for_page'))
-                            ->link()
-                            ->requiresConfirmation()
-                            ->modalDescription(__('capell-layout-builder::message.clone_layout_for_page_confirmation'))
-                            ->visible(fn (Get $get, ?Pageable $record = null): bool => ($layout = self::layout($get, $record)) instanceof Layout
-                                && self::otherPagesCount($layout, $record) > 0
-                                && self::can('update', $layout)
-                                && self::can('create', Layout::class))
-                            ->action(function (Get $get, Set $set, ?Pageable $record = null): void {
-                                $layout = self::layout($get, $record);
+                            $copy = ReplicateLayoutAction::run($layout);
+                            // The builder is keyed by layout, so it mounts again on the copy.
+                            $set('layout_id', $copy->getKey());
 
-                                abort_unless($layout instanceof Layout && self::can('update', $layout) && self::can('create', Layout::class), 403);
-
-                                $copy = ReplicateLayoutAction::run($layout);
-                                // The builder is keyed by layout, so it mounts again on the copy.
-                                $set('layout_id', $copy->getKey());
-
-                                Notification::make('layout-cloned-for-page')
-                                    ->body(__('capell-layout-builder::message.layout_cloned_for_page'))
-                                    ->success()
-                                    ->send();
-                            }),
-                    ])->key('page-layout-actions')->grow(false),
-                ])
-                    // On a phone the summary takes the full width and the links sit below it.
-                    ->from('md')
-                    ->verticallyAlignCenter(),
+                            Notification::make('layout-cloned-for-page')
+                                ->body(__('capell-layout-builder::message.layout_cloned_for_page'))
+                                ->success()
+                                ->send();
+                        }),
+                ])->key('page-layout-actions'),
             ]);
     }
 

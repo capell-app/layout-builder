@@ -2,13 +2,17 @@
 
 declare(strict_types=1);
 
+use Capell\ContentSections\Actions\EnsureSectionBlueprintForKeyAction;
+use Capell\ContentSections\Models\Section;
 use Capell\Core\Data\RenderableDefinitionData;
 use Capell\Core\Data\Rendering\FrontendRuntimeManifestData;
 use Capell\Core\Enums\ContainerWidthEnum;
+use Capell\Core\Enums\MediaCollectionEnum;
 use Capell\Core\Enums\PresentationDeliveryMode;
 use Capell\Core\Enums\Rendering\RenderingStrategyEnum;
 use Capell\Core\Models\Language;
 use Capell\Core\Models\Layout;
+use Capell\Core\Models\Media;
 use Capell\Core\Models\Page;
 use Capell\Core\Models\Site;
 use Capell\Core\Models\Theme;
@@ -16,22 +20,29 @@ use Capell\Core\Support\Renderables\RenderableRegistry;
 use Capell\Core\Support\Themes\LayoutViewRegistry;
 use Capell\Frontend\Contracts\Fragments\PublicFragmentReferenceCodec;
 use Capell\Frontend\Contracts\FrontendContextReader;
+use Capell\Frontend\Contracts\PublicLayoutGraphBuilder;
 use Capell\Frontend\Contracts\PublicLayoutRenderPreparer;
 use Capell\Frontend\Data\Assets\FrontendResourcePlanData;
 use Capell\Frontend\Data\FrontendRenderContextData;
 use Capell\Frontend\Data\FrontendRenderPayload;
 use Capell\Frontend\Data\PublicPageRenderData;
+use Capell\Frontend\Enums\FrontendRenderAudience;
 use Capell\Frontend\Facades\Frontend;
+use Capell\Frontend\Support\Cache\PrivateFrontendResponse;
 use Capell\Frontend\Support\Render\BladeFrontendResponseRenderer;
 use Capell\Frontend\Support\Render\PublicRenderDataScope;
 use Capell\Frontend\Support\Render\PublicViewQueryGuard;
 use Capell\LayoutBuilder\Actions\BuildPublicLayoutGraphAction;
 use Capell\LayoutBuilder\Actions\Fragments\BuildLayoutBuilderFragmentReferenceAction;
+use Capell\LayoutBuilder\Actions\LayoutWidgets\RenderLayoutWidgetAction;
 use Capell\LayoutBuilder\Actions\ResolvePublicWidgetRenderContextAction;
 use Capell\LayoutBuilder\Contracts\PublicLayoutWidgetAvailability;
 use Capell\LayoutBuilder\Contracts\PublicLayoutWidgetPayloadContributor;
+use Capell\LayoutBuilder\Enums\WidgetComponentEnum;
+use Capell\LayoutBuilder\Exceptions\ContentBlockNotShownException;
 use Capell\LayoutBuilder\Listeners\LayoutLoaded;
 use Capell\LayoutBuilder\Models\Widget;
+use Capell\LayoutBuilder\Models\WidgetAsset;
 use Capell\LayoutBuilder\Support\CapellLayoutManager;
 use Capell\LayoutBuilder\Support\LayoutBuilderPublicLayoutRenderPreparer;
 use Capell\LayoutBuilder\Support\LayoutWidgetData;
@@ -187,6 +198,70 @@ it('preserves every container and renders each prepared occurrence once with a t
     }
 })->with(['Core layout' => false, 'Foundation layout' => true]);
 
+it('draws a widget that holds sections as itself, with its title and every word of its published sections only', function (WidgetComponentEnum $component, string $class, array $meta, bool $containerMeta): void {
+    [$context] = preparedLayoutFixture(foundation: true);
+    assert($context->layout instanceof Layout && $context->page instanceof Page && $context->language instanceof Language && $context->site instanceof Site);
+    assert($context->publicRenderData instanceof PublicPageRenderData);
+    $widget = Widget::factory()->create(['key' => 'holds-sections', 'component' => $component->value, 'meta' => $meta]);
+    $widget->translations()->create(['language_id' => $context->language->getKey(), 'title' => 'What guests say', 'content' => 'Three short notes']);
+    $sections = [
+        ['First words', []],
+        ['Second words', []],
+        ['Pending words', ['visible_from' => now()->addDay()]],
+        ['Expired words', ['visible_until' => now()->subDay()]],
+    ];
+    foreach ($sections as $order => [$title, $dates]) {
+        $section = Section::factory()->site($context->site)->blueprint(EnsureSectionBlueprintForKeyAction::run('content'))
+            ->withTranslations($context->language, ['title' => $title, 'content' => '<p>Text of ' . $title . ' &amp; <a href="/tea">tea</a>.</p><ul><li>Bring a cup</li></ul>'])
+            // One of the two has a picture and is the featured one: some widgets draw those apart.
+            ->create(['name' => $title, 'meta' => ['featured' => $order === 0], 'visible_from' => now()->subDay(), 'visible_until' => null, ...$dates]);
+        WidgetAsset::factory()->widget($widget)->asset($section)->create(['order' => $order]);
+
+        if ($order === 0) {
+            Media::factory()->collection(MediaCollectionEnum::Image)->create(['model_type' => $section->getMorphClass(), 'model_id' => $section->getKey()]);
+        }
+    }
+
+    $context->layout->containers = ['main' => [
+        'meta' => $containerMeta ? ['html_class' => 'review-shell'] : [],
+        'widgets' => [['widget_key' => $widget->key, 'occurrence' => 1]],
+    ]];
+    $context->publicRenderData->layoutGraph = resolve(PublicLayoutGraphBuilder::class)->build($context->layout, $context->page, $context->language);
+    $queries = [];
+    DB::listen(function (QueryExecuted $query) use (&$queries): void {
+        if (resolve(PublicViewQueryGuard::class)->isActive()) {
+            $queries[] = $query->sql;
+        }
+    });
+
+    $html = renderPreparedLayout($context);
+    $dom = HTMLDocument::createFromString($html, LIBXML_NOERROR);
+
+    expect($dom->querySelectorAll('.' . $class)->length)->toBe(1)
+        ->and(substr_count($html, 'What guests say'))->toBe(1)
+        ->and(substr_count($html, 'Text of First words'))->toBe(1)
+        ->and(substr_count($html, 'Text of Second words'))->toBe(1)
+        ->and($dom->querySelectorAll('.' . $class . ' p a[href="/tea"]')->length)->toBe(2)
+        ->and($dom->querySelectorAll('.' . $class . ' ul > li')->length)->toBe(2)
+        ->and($html)->not->toContain('&amp;amp;')
+        ->and($html)->not->toContain('Pending words')->not->toContain('Expired words')
+        ->and($queries)->toBe([]);
+})->with([
+    'quotes' => [WidgetComponentEnum::ApTestimonials, 'capell-modern-testimonials', []],
+    'quotes that slide' => [WidgetComponentEnum::ApTestimonials, 'capell-modern-testimonials', ['display_mode' => 'carousel']],
+    'steps across' => [WidgetComponentEnum::ApProcessSteps, 'capell-modern-process-steps', []],
+    'steps down' => [WidgetComponentEnum::ApProcessSteps, 'capell-modern-process-steps', ['layout' => 'vertical']],
+    'questions' => [WidgetComponentEnum::ApFaqSection, 'capell-modern-faq-section', []],
+    'cards' => [WidgetComponentEnum::ApCardGrid, 'capell-modern-card-grid', []],
+    'features' => [WidgetComponentEnum::ApFeatureList, 'capell-modern-feature-list', []],
+    'prices' => [WidgetComponentEnum::ApPricingTable, 'capell-modern-pricing-table', []],
+    'figures' => [WidgetComponentEnum::ApStatsSection, 'capell-modern-stats-section', []],
+    'a team' => [WidgetComponentEnum::ApTeamMembers, 'capell-modern-team-members', []],
+    'pictures beside words' => [WidgetComponentEnum::ApAlternatingContent, 'capell-modern-alternating-content', []],
+    'a gallery' => [WidgetComponentEnum::ApImageGallery, 'capell-modern-image-gallery', []],
+    'an accordion' => [WidgetComponentEnum::AssetAccordion, 'capell-asset-accordion', []],
+])->with(['a plain area' => false, 'an area with settings' => true]);
+
 it('leaves out every occurrence of a widget a package marks unavailable, wrapper included', function (): void {
     [$context, $widget] = preparedLayoutFixture();
     resolve(LayoutLoaded::class)->handle('loadedLayout', new stdClass);
@@ -237,6 +312,47 @@ it('reports a failing availability check and leaves out only the widget it was a
         ->and($dom->querySelectorAll('[data-prepared]')->length)->toBe(0)
         ->and($dom->querySelectorAll('.layout-widget')->length)->toBe(0);
     Exceptions::assertReported(static fn (RuntimeException $exception): bool => $exception->getMessage() === 'Availability store is down.');
+});
+
+it('leaves out a widget that cannot be drawn, names it in the log and shows the rest of the page', function (string $breaks): void {
+    // Bug caught: one failing widget answered every visitor of the page with an error.
+    [$context, $probe] = preparedLayoutFixture();
+    assert($context->layout instanceof Layout);
+    resolve(RenderableRegistry::class)->register(new RenderableDefinitionData(key: 'broken-test-widget', type: 'layout-widget', blade: 'lb-prepared::broken'));
+    $broken = Widget::factory()->create(['key' => 'broken-probe', 'name' => 'Opening hours', 'component' => 'broken-test-widget']);
+    $context->layout->containers = [
+        'main' => ['meta' => [], 'widgets' => [
+            ['widget_key' => $broken->key, 'occurrence' => 1, 'meta' => ['breaks' => $breaks]],
+            ['widget_key' => $broken->key, 'occurrence' => 2, 'meta' => ['breaks' => $breaks]],
+        ]],
+        'sibling' => ['meta' => [], 'widgets' => [['widget_key' => $probe->key, 'occurrence' => 1]]],
+    ];
+    resolve(LayoutLoaded::class)->handle('loadedLayout', new stdClass);
+    Exceptions::fake();
+    app()->detectEnvironment(static fn (): string => 'production');
+
+    $html = renderPreparedLayout($context);
+    $dom = HTMLDocument::createFromString($html, LIBXML_NOERROR);
+
+    expect($dom->querySelectorAll('[data-fallback="sibling:1"]')->length)->toBe(1)
+        ->and($dom->querySelectorAll('.layout-widget')->length)->toBe(1)
+        ->and($html)->not->toContain('Half drawn')->not->toContain('Opening hours')
+        ->and(PrivateFrontendResponse::isMarked(request()))->toBeTrue();
+    Exceptions::assertReported(static fn (ContentBlockNotShownException $exception): bool => $exception->context()['block_type'] === 'broken-probe'
+        && ! str_contains($exception->getMessage(), 'Opening hours'));
+    Exceptions::assertReportedCount(1);
+})->with(['fails', 'reads the database']);
+
+it('tells the owner in the preview which widget is left out', function (): void {
+    $widget = Widget::factory()->create(['name' => 'Opening hours']);
+    $reader = Mockery::mock(FrontendContextReader::class);
+    $reader->shouldReceive('page')->andReturn(null);
+    $reader->shouldReceive('renderPayload')->andReturn(FrontendRenderPayload::fromBag(['renderAudience' => FrontendRenderAudience::Preview]));
+    app()->instance(FrontendContextReader::class, $reader);
+    Exceptions::fake();
+    app()->detectEnvironment(static fn (): string => 'production');
+
+    expect(RenderLayoutWidgetAction::run($widget, view(), []))->toContain('Opening hours');
 });
 
 it('supports legacy includes without implicitly opting authored layouts into prepared html', function (bool $prepared, bool $area): void {
@@ -439,7 +555,7 @@ it('continues rejecting third-party widgets that query while rendering', functio
     $context->layout->containers = $containers;
 
     resolve(LayoutLoaded::class)->handle('loadedLayout', new stdClass);
-    expect(fn (): string => renderPreparedLayout($context))->toThrow(RuntimeException::class, 'Public Blade rendering executed 1 database query');
+    expect(fn (): string => renderPreparedLayout($context))->toThrow(ErrorException::class, 'reads the database');
 });
 
 it('matches prepared contexts by widget key and occurrence rather than the caller loop index', function (): void {

@@ -13,7 +13,7 @@
             : __('capell-layout-builder::hero.frontend.play_video');
     @endphp
 
-    <picture class="widget pointer-events-none absolute inset-0">
+    <picture class="block pointer-events-none absolute inset-0">
         @foreach ($media->imageSources() as $source)
             <source
                 media="{{ $source['media'] }}"

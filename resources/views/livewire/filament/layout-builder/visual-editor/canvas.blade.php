@@ -85,19 +85,23 @@
             x-ref="canvasFramePayload"
             data-url="{{ $canvasFrameUrl }}"
             data-labels="{{ json_encode([
+                'addBelow' => __('capell-layout-builder::button.canvas_add_below'),
                 'addSection' => '+ ' . __('capell-layout-builder::button.canvas_add_section'),
                 'addWidget' => __('capell-layout-builder::button.canvas_add_widget'),
-                'duplicate' => __('capell-layout-builder::button.canvas_duplicate'),
-                'edit' => __('capell-layout-builder::button.edit'),
-                'hide' => __('capell-layout-builder::button.canvas_hide'),
+                'hiddenWidget' => __('capell-layout-builder::message.widget_hidden_line'),
+                'more' => __('capell-layout-builder::button.inspector_more'),
                 'move' => __('capell-layout-builder::button.canvas_move'),
-                'moveDown' => __('capell-layout-builder::button.move_down'),
                 'moveHint' => __('capell-layout-builder::button.canvas_move_hint'),
                 'moveSection' => __('capell-layout-builder::button.canvas_move_section'),
-                'moveUp' => __('capell-layout-builder::button.move_up'),
                 'moveWidget' => __('capell-layout-builder::button.canvas_move_widget'),
-                'remove' => __('capell-layout-builder::button.remove'),
-                'show' => __('capell-layout-builder::button.canvas_show'),
+                'showAgain' => __('capell-layout-builder::button.show_widget'),
+                'tips' => [
+                    'add-below' => __('capell-layout-builder::button.tip_add_widget_below'),
+                    'add-widget' => __('capell-layout-builder::button.tip_add_widget'),
+                    'insert-container' => __('capell-layout-builder::button.tip_add_section'),
+                    'more' => __('capell-layout-builder::button.tip_inspector_more'),
+                    'toggle-hidden' => __('capell-layout-builder::button.tip_show_widget'),
+                ],
             ]) }}"
             wire:key="layout-builder-canvas-frame-payload-{{ hash('xxh128', $canvasFrameUrl) }}"
             x-init="$nextTick(() => syncCanvasFrame())"
@@ -113,11 +117,21 @@
         >
             <iframe
                 x-ref="canvasFrame"
-                x-on:load="prepareCanvasFrame()"
+                x-on:load="prepareCanvasFrame(); followCanvasLoad()"
+                {{-- No new tabs, forms or leaving through the frame, whatever the page's own scripts try. --}}
+                sandbox="allow-same-origin allow-scripts"
                 title="{{ __('capell-layout-builder::generic.canvas') }}"
                 style="position: absolute; top: 0; left: 0; border: 0; background: #fff; transform-origin: top left"
             ></iframe>
+            <span
+                class="layout-builder-canvas-loading"
+                role="status"
+            >
+                {{ __('capell-layout-builder::message.canvas_loading') }}
+            </span>
         </div>
+    @elseif ($tree->containerCount > 0 && $this->siteHasNoAddress())
+        @include('capell-layout-builder::livewire.filament.layout-builder.visual-editor.no-site-address')
     @endif
 
     <script

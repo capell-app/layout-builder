@@ -41,11 +41,11 @@ class ActionsRepeater extends Repeater
             ->orderColumn()
             ->defaultItems(0)
             ->addActionLabel(__('capell-layout-builder::button.add_action'))
-            ->itemLabel(function (array $state, string $key): ?string {
+            ->itemLabel(function (array $state, string $key): string {
                 $type = $this->getItemType($key);
 
                 if (! $type instanceof ActionLinkEnum) {
-                    return null;
+                    return __('capell-layout-builder::generic.inspector_buttons');
                 }
 
                 $label = $state['label'] ?? null;
@@ -84,7 +84,7 @@ class ActionsRepeater extends Repeater
                     );
                 }
 
-                return __('capell-admin::generic.action');
+                return __('capell-layout-builder::generic.inspector_buttons');
             })
             ->schema([
                 ToggleButtons::make('type')

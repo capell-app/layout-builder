@@ -362,7 +362,7 @@ it('moves page-scoped assets in bounded batches on apply and revert', function (
 
     expect($summary[$phase === 'apply' ? 'applied_layouts' : 'reverted_layouts'])->toBe(1)
         ->and($movedAssets)->toBe(34)
-        ->and($updateQueries)->toHaveCount(10);
+        ->and($updateQueries)->toHaveCount(9);
 
     foreach ($updateQueries as $query) {
         expect(count($query['bindings']))->toBeLessThanOrEqual(11);

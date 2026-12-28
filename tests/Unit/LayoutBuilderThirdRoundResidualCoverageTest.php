@@ -343,7 +343,7 @@ it('covers edit widget page relation metadata and relation manager table setup',
         ->and($page->exposeSelectChangerItemLabel($widget))->toBe('Editable Hero');
 });
 
-it('orchestrates demo site layout population with creator collaborators', function (): void {
+it('orchestrates demo site layout population with creator collaborators', function (bool $isArranged): void {
     $language = Language::factory()->create(['code' => 'en']);
     $site = Site::factory()
         ->default()
@@ -353,9 +353,10 @@ it('orchestrates demo site layout population with creator collaborators', functi
     $layout = Layout::factory()->create([
         'key' => LayoutEnum::Home->value,
         'containers' => [
-            'main' => ['widgets' => []],
+            'main' => ['widgets' => $isArranged ? [['widget_key' => 'our-own-section', 'occurrence' => 1]] : []],
         ],
     ]);
+    $stored = $layout->refresh()->containers;
     $page = Page::factory()
         ->home()
         ->site($site)
@@ -383,6 +384,14 @@ it('orchestrates demo site layout population with creator collaborators', functi
     }
 
     $containers = $layout->refresh()->containers;
+
+    if ($isArranged) {
+        // Every site shares the home layout, so one that somebody arranged stays as it is.
+        capell_expect($containers)->toBe($stored);
+
+        return;
+    }
+
     $faq = Widget::query()->with('blueprint')->where('key', $containers['faq-main']['widgets'][0]['widget_key'])->sole();
     $navigation = Widget::query()->with('blueprint')->where('key', $containers['faq-col']['widgets'][0]['widget_key'])->sole();
     $split = Widget::query()->with('blueprint')->where('key', $containers['split-two']['widgets'][0]['widget_key'])->sole();
@@ -399,7 +408,7 @@ it('orchestrates demo site layout population with creator collaborators', functi
         ->and($faq->assets()->exists())->toBeTrue()
         ->and($navigation->blueprint?->key)->toBe(WidgetTypeEnum::Navigation->value)
         ->and($split->blueprint?->key)->toBe(WidgetTypeEnum::SectionBuilder->value);
-});
+})->with(['empty home layout' => false, 'arranged home layout' => true]);
 
 it('creates demo site content recursively and stops when the site is already large', function (): void {
     $language = Language::factory()->create(['code' => 'en']);
@@ -479,6 +488,8 @@ it('creates demo site content from the primary language when english names are u
 });
 
 it('adds updates preloads and deletes page-scoped widget assets through the editor concern', function (): void {
+    Gate::before(static fn (mixed $user = null): bool => true);
+
     $site = Site::factory()->default()->create();
     $page = Page::factory()->site($site)->withTranslations()->create();
     $firstAssetPage = Page::factory()->site($site)->withTranslations()->create();
@@ -508,23 +519,9 @@ it('adds updates preloads and deletes page-scoped widget assets through the edit
 
     $harness->exposeAddAssets('main', 0, true, 'missing-type', [$firstAssetPage->getKey()]);
 
-    $createdAsset = $harness->exposeCreateWidgetAsset(
-        $widget,
-        'main',
-        1,
-        true,
-        1,
-        [
-            'asset_type' => $firstAssetPage->getMorphClass(),
-            'asset_id' => $firstAssetPage->getKey(),
-            'meta' => ['caption' => 'First'],
-        ],
-    );
+    $createdAsset = WidgetAsset::factory()->widget($widget)->asset($firstAssetPage)->page($page, 'main', 1)->create(['order' => 1, 'workspace_id' => 0]);
 
-    capell_expect($harness->assets['main'][0])->toBe([])
-        ->and($createdAsset->pageable_id)->toBe($page->getKey())
-        ->and($createdAsset->container)->toBe('main')
-        ->and($harness->exposeActiveWidgetAssetIds($widget))->toBe([]);
+    capell_expect($harness->assets['main'][0])->toBe([]);
 
     $harness->assets['main'][0] = [
         [
@@ -550,7 +547,7 @@ it('adds updates preloads and deletes page-scoped widget assets through the edit
         ],
     ];
 
-    $harness->exposeUpdateAssets('main', 0);
+    $harness->exposeSaveAssets();
     $widget->load('assets');
     $harness->setContainerWidgets(['main' => [$widget]]);
 
@@ -561,26 +558,9 @@ it('adds updates preloads and deletes page-scoped widget assets through the edit
         ->and($harness->exposeLoadWidgetAssetsFor($widget, 'main', 0))->toBeInstanceOf(Collection::class)
         ->and($harness->exposePreloadAllWidgetAssets())->toBeInstanceOf(Collection::class);
 
-    $harness->originalAssets = [
-        'main' => [
-            [
-                [
-                    'id' => $createdAsset->getKey(),
-                    'asset_type' => $createdAsset->asset_type,
-                    'asset_id' => $createdAsset->asset_id,
-                    'occurrence' => 1,
-                    'workspace_id' => 0,
-                    'original_container_key' => 'main',
-                    'original_widget_id' => $widget->getKey(),
-                    'pageable_id' => $page->getKey(),
-                    'pageable_type' => $page->getMorphClass(),
-                ],
-            ],
-        ],
-    ];
-    $harness->assets['main'][0] = [];
-
-    $harness->exposeDeleteRemovedWidgetAssets();
+    $harness->setSelectedRecordSlot('main', 0, [$createdAsset->asset_key]);
+    $harness->removeSelectedAssets('main', 0);
+    $harness->exposeSaveAssets();
 
     capell_expect(WidgetAsset::query()->whereKey($createdAsset->getKey())->exists())->toBeFalse();
 });
@@ -644,7 +624,7 @@ it('adds validated page assets through the editor selection workflow', function 
         ->and($widget->assets->first())->toBeInstanceOf(WidgetAsset::class)
         ->and($widget->assets->first()->exists)->toBeFalse();
 
-    $harness->exposeUpdateAssets('main', 0);
+    $harness->exposeSaveAssets();
 
     capell_expect(WidgetAsset::query()->where('widget_id', $widget->getKey())->count())->toBe(1)
         ->and((int) WidgetAsset::query()->first()?->asset_id)->toBe($allowedAssetPage->getKey());
@@ -703,40 +683,39 @@ it('synchronizes global widget assets by updating kept records and deleting remo
             [
                 [
                     'id' => $keptAsset->getKey(),
-                    'asset_id' => $keptPage->getKey(),
+                    'asset_id' => $keptAsset->asset_id,
                     'asset_type' => $keptAsset->asset_type,
                     'meta' => ['caption' => 'After sync'],
                     'order' => 2,
+                    'occurrence' => 1,
+                ],
+                [
+                    'id' => $removedAsset->getKey(),
+                    'asset_id' => $removedAsset->asset_id,
+                    'asset_type' => $removedAsset->asset_type,
+                    'meta' => ['caption' => 'Remove me'],
+                    'order' => 6,
+                    'occurrence' => 1,
+                ],
+                [
+                    'asset_id' => $createdPage->getKey(),
+                    'asset_type' => $keptAsset->asset_type,
+                    'meta' => ['caption' => 'Created globally'],
+                    'order' => 3,
                     'occurrence' => 1,
                 ],
             ],
         ],
     ];
     $harness->selectedRecords = ['main' => [[]]];
-    $harness->originalAssets = [
-        'main' => [
-            [
-                ['id' => $keptAsset->getKey()],
-                ['id' => $removedAsset->getKey()],
-            ],
-        ],
-    ];
+    $harness->originalAssets = ['main' => [[]]];
     $harness->setContainerWidgets(['main' => [$widget]]);
+    $harness->setSelectedRecordSlot('main', 0, [$removedAsset->asset_key]);
+    $harness->removeSelectedAssets('main', 0);
 
-    $harness->exposeUpdateAssets('main', 0);
+    $harness->exposeSaveAssets();
 
-    $createdAsset = $harness->exposeCreateWidgetAsset(
-        widget: $widget,
-        containerKey: 'main',
-        occurrence: 1,
-        hasPageAssets: false,
-        order: 3,
-        asset: [
-            'asset_type' => $keptAsset->asset_type,
-            'asset_id' => $createdPage->getKey(),
-            'meta' => ['caption' => 'Created globally'],
-        ],
-    );
+    $createdAsset = WidgetAsset::query()->where('asset_id', (string) $createdPage->id)->sole();
 
     $keptAsset->refresh();
 
@@ -1021,14 +1000,11 @@ it('drives layout editor action closures through a page editing workflow', funct
     $factory = new LayoutBuilderActionFactory($harness);
 
     callLayoutBuilderResidualAction($factory->saveLayoutAction(), $harness);
-    callLayoutBuilderResidualAction($factory->addContainerAction(), $harness, [
-        'key' => 'secondary',
-        'meta' => ['area' => 'main'],
-    ], ['position' => 1]);
+    callLayoutBuilderResidualAction($factory->addContainerAction(), $harness, [], ['position' => 1]);
     callLayoutBuilderResidualAction($factory->editContainerAction(), $harness, [
         'key' => 'sidebar',
         'meta' => ['area' => 'aside'],
-    ], ['containerKey' => 'secondary']);
+    ], ['containerKey' => 'section-2']);
     callLayoutBuilderResidualAction($factory->addWidgetAction(), $harness, [
         'widgets' => [$cardsWidget->getKey()],
     ], ['containerKey' => 'sidebar', 'position' => 0]);

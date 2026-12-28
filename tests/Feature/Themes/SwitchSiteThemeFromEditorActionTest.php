@@ -185,12 +185,15 @@ it('builds snapshots for the layout theme when the layout is pinned to another t
     expect(interactionLocators($site, $page))->toHaveKey('switch-target');
 });
 
-it('moves layouts pinned to the old theme with the site and leaves layouts pinned elsewhere', function (): void {
+it('moves the layouts of a demo with the site and leaves every theme that somebody chose', function (): void {
+    // Bug caught: the window said a page stays in its own theme, and the change took it along and forgot the choice.
     test()->actingAsAdmin();
     $old = switchableTheme('old');
     $third = switchableTheme('third');
     switchableTheme('fresh');
-    [$site, $page, $pinnedToOld] = switchableSite($old, $old);
+    [$site, $page, $ofDemo] = switchableSite($old, $old);
+    $ofDemo->update(['meta' => ['theme_demo' => ['theme_key' => 'old']]]);
+    $chosen = Layout::factory()->createOne(['site_id' => $site->id, 'theme_id' => $old->id]);
     $pinnedToThird = Layout::factory()->createOne(['site_id' => $site->id, 'theme_id' => $third->id]);
     $otherSiteLayout = Layout::factory()->createOne(['site_id' => Site::factory()->createOne()->id, 'theme_id' => $old->id]);
     expect(renderedThemeKey($page))->toBe('old');
@@ -198,7 +201,8 @@ it('moves layouts pinned to the old theme with the site and leaves layouts pinne
     SwitchSiteThemeFromEditorAction::run($site, 'fresh');
 
     expect(renderedThemeKey($page))->toBe('fresh')
-        ->and($pinnedToOld->refresh()->theme_id)->toBeNull()
+        ->and($ofDemo->refresh()->theme_id)->toBeNull()
+        ->and($chosen->refresh()->theme_id)->toBe($old->id)
         ->and($pinnedToThird->refresh()->theme_id)->toBe($third->id)
         ->and($otherSiteLayout->refresh()->theme_id)->toBe($old->id);
 });
@@ -311,19 +315,19 @@ it('refuses a theme row whose package has been removed', function (): void {
         ->and(siteThemeKey($site))->toBe('old');
 });
 
-it('leaves a layout pinned to the other theme pinned when the site switches there and back', function (): void {
-    // Bug caught: going A to B kept the pin, but going back released it, so the layout then rendered A instead of B.
+it('leaves the themes that somebody chose for layouts when the site switches there and back', function (): void {
+    // Bug caught: going there and back forgot the choice, so the next change of theme took the layout along.
     test()->actingAsAdmin();
     $old = switchableTheme('old');
     $fresh = switchableTheme('fresh');
-    [$site, , $followsSite] = switchableSite($old, $old);
+    [$site, , $pinnedToOld] = switchableSite($old, $old);
     $pinnedToFresh = Layout::factory()->createOne(['site_id' => $site->id, 'theme_id' => $fresh->id]);
 
     SwitchSiteThemeFromEditorAction::run($site, 'fresh');
     SwitchSiteThemeFromEditorAction::run($site, 'old');
 
     expect($pinnedToFresh->refresh()->theme_id)->toBe($fresh->id)
-        ->and($followsSite->refresh()->theme_id)->toBeNull();
+        ->and($pinnedToOld->refresh()->theme_id)->toBe($old->id);
 });
 
 it('accepts a snapshot restore for a layout pinned to a third theme', function (): void {

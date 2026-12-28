@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Capell\LayoutBuilder\Filament\Components\Forms;
 
 use Capell\LayoutBuilder\Enums\ResponsiveLayoutPattern;
+use Capell\LayoutBuilder\Support\SectionsInWidget;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Forms\Components\Checkbox;
@@ -13,6 +14,7 @@ use Filament\Schemas\Components\Component;
 use Filament\Schemas\Components\Fieldset;
 use Filament\Schemas\Components\Utilities\Get;
 use Illuminate\Contracts\Support\Htmlable;
+use Illuminate\Database\Eloquent\Model;
 
 class ResponsiveLayoutPatternSchema
 {
@@ -22,7 +24,8 @@ class ResponsiveLayoutPatternSchema
     public static function make(): array
     {
         return [
-            ResponsiveLayoutPatternSelect::make('responsive_layout_pattern'),
+            ResponsiveLayoutPatternSelect::make('responsive_layout_pattern')
+                ->hidden(static fn (?Model $record): bool => SectionsInWidget::drawThemselves($record)),
             Fieldset::make(__('capell-layout-builder::form.responsive_grid_options'))
                 ->columnSpanFull()
                 ->columns(1)
@@ -46,7 +49,7 @@ class ResponsiveLayoutPatternSchema
                         ->helperText(__('capell-layout-builder::generic.responsive_grid_rows_helper'))
                         ->placeholder(__('capell-admin::generic.none')),
                 ])
-                ->visible(fn (Get $get): bool => self::inheritsThemePattern($get) || self::pattern($get)->usesDesktopGrid()),
+                ->visible(fn (Get $get, ?Model $record): bool => ! SectionsInWidget::drawThemselves($record) && (self::inheritsThemePattern($get) || self::pattern($get)->usesDesktopGrid())),
             Fieldset::make(__('capell-layout-builder::form.responsive_carousel_options'))
                 ->columnSpanFull()
                 ->columns(1)
@@ -101,7 +104,7 @@ class ResponsiveLayoutPatternSchema
                         ->placeholder('5000')
                         ->visible(fn (Get $get): bool => (bool) $get('carousel_auto_play')),
                 ])
-                ->visible(fn (Get $get): bool => self::inheritsThemePattern($get) || self::pattern($get)->usesMobileCarousel()),
+                ->visible(fn (Get $get, ?Model $record): bool => ! SectionsInWidget::drawThemselves($record) && (self::inheritsThemePattern($get) || self::pattern($get)->usesMobileCarousel())),
         ];
     }
 

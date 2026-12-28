@@ -16,6 +16,7 @@ use Capell\LayoutBuilder\Bridges\Navigation\LayoutBuilderNavigationBridge;
 use Capell\LayoutBuilder\Enums\FrontendComponentKeyEnum;
 use Capell\LayoutBuilder\Enums\WidgetComponentEnum;
 use Capell\LayoutBuilder\Models\Widget;
+use Capell\LayoutBuilder\Support\Widgets\SampleWidget;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
 
@@ -29,6 +30,16 @@ class WidgetCreator
     public function __construct()
     {
         $this->widgetModel = Widget::class;
+    }
+
+    /**
+     * The key of a demo section on one site. Every site has rows of its own, so that an edit on one never shows on
+     * another. The key is a class name on the public page, so it is made from the site's `uuid`: a hash of the site's
+     * number would give the number away to anybody who tries them in turn.
+     */
+    public static function keyForSite(string $key, Site $site): string
+    {
+        return $key . '-' . substr(hash('sha256', $site->uuid), 0, 8);
     }
 
     /**
@@ -282,10 +293,13 @@ class WidgetCreator
     }
 
     /**
-     * Creates (or updates) a single meta-driven `Widget` row for a bespoke,
-     * package-owned widget component — one that renders straight off
-     * `Widget->meta` (like {@see pageContentWidget()}) rather than an
-     * asset/section collection.
+     * Creates a single meta-driven `Widget` row for a bespoke, package-owned
+     * widget component — one that renders straight off `Widget->meta` (like
+     * {@see pageContentWidget()}) rather than an asset/section collection —
+     * or refreshes the row an earlier call wrote.
+     *
+     * A row that somebody has changed since, or that has no record of what
+     * was written, is returned as it is: see {@see hasEditedBespokeWidget()}.
      *
      * Unlike the theme-specific `ap*Widget()` methods above (each hardcoding
      * one fixed `key` and one fixed `component`), this is intentionally
@@ -297,30 +311,49 @@ class WidgetCreator
      * example — without adding a new `WidgetCreator` method per instance.
      *
      * `$key` should be globally unique (e.g. prefixed with the owning
-     * theme/package name) since `Widget.key` is unique per workspace.
+     * theme/package name) since `Widget.key` is unique per workspace. Content
+     * that belongs to one site takes its key from {@see keyForSite()}.
+     *
+     * `$type` is for a new row only: a row keeps the type it has.
      *
      * @param  array<string, mixed>  $meta
      */
     public function bespokeContentWidget(string $key, string $name, string $component, array $meta = [], ?Blueprint $type = null): Widget
     {
-        $type ??= resolve(TypeCreator::class)->defaultWidgetType();
-
         $widget = $this->widgetModel::query()->firstOrNew([
             'key' => $key,
         ]);
 
+        if ($widget->exists && ! SampleWidget::is($widget)) {
+            return $widget;
+        }
+
+        if (! $widget->exists) {
+            $type ??= resolve(TypeCreator::class)->defaultWidgetType();
+            $widget->forceFill(['blueprint_id' => $type->id, 'status' => true]);
+        }
+
         $widget->forceFill([
             'name' => $name,
-            'blueprint_id' => $type->id,
             'component' => $component,
             'is_livewire' => false,
             'meta' => [
                 'component' => $component,
                 ...$meta,
             ],
-        ])->save();
+        ]);
+        DemoFingerprint::mark($widget, SampleWidget::content($widget));
+        $widget->save();
 
         return $widget;
+    }
+
+    /** Whether {@see bespokeContentWidget()} would leave the row with this key alone. */
+    public function hasEditedBespokeWidget(string $key): bool
+    {
+        $widget = $this->widgetModel::query()->firstWhere('key', $key);
+
+        return $widget instanceof Widget && ! SampleWidget::is($widget);
     }
 
     public function pagesCardWidget(?Blueprint $type = null): Widget
@@ -709,7 +742,6 @@ class WidgetCreator
                 'component' => WidgetComponentEnum::ApImageGallery,
                 'columns' => 3,
                 'layout' => 'grid',
-                'lightbox' => true,
                 'margin' => ['lg'],
             ],
         ]);

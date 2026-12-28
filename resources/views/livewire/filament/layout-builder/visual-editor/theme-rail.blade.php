@@ -3,8 +3,9 @@
     hidden
     x-ref="themePreviewPayload"
     data-theme-preview-css="{{ $this->themePreviewCss }}"
+    data-theme-own-preview-css="{{ $this->themeOwnPreviewCss }}"
     data-theme-modified="{{ $this->themeModified ? 'true' : 'false' }}"
-    wire:key="layout-builder-theme-preview-{{ hash('xxh128', $this->themePreviewCss) }}"
+    wire:key="layout-builder-theme-preview-{{ hash('xxh128', $this->themePreviewCss . $this->themeOwnPreviewCss) }}"
     x-init="$nextTick(() => applyThemePreview())"
 ></div>
 
@@ -37,6 +38,12 @@
         <p class="layout-builder-theme-rail-note">
             {{ __('capell-layout-builder::message.theme_applies_to_every_page') }}
         </p>
+
+        @if ($this->changeSiteThemeAction->isVisible())
+            <p class="layout-builder-theme-rail-note">
+                {{ __('capell-layout-builder::message.theme_in_use', ['theme' => $this->nameOfTheSitesTheme()]) }} {{ $this->changeSiteThemeAction }}
+            </p>
+        @endif
 
         @if ($this->canvasFrameUrl() === null)
             @include('capell-layout-builder::livewire.filament.layout-builder.theme-preview', ['profile' => $this->themeData ?? []])

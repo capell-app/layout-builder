@@ -72,7 +72,7 @@ class PageContentWidgetConfigurator implements ConfiguratorInterface
                                     fn (Get $get): bool => $get('page_content') !== null && in_array('title', $get('page_content'), true),
                                 ),
                         ]),
-                ]),
+                ], itemsLabel: (string) __('capell-layout-builder::generic.what_it_shows')),
                 WidgetAdminTab::make(),
             ]));
     }

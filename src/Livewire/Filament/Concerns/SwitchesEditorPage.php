@@ -20,12 +20,14 @@ trait SwitchesEditorPage
     {
         return Action::make('switchPage')
             ->label(__('capell-layout-builder::button.switch_page'))
+            ->tooltip(__('capell-layout-builder::button.tip_switch_page'))
             ->icon('heroicon-o-document-duplicate')
             ->color('gray')
             ->size(Size::Small)
             ->button()
+            ->extraAttributes(['title' => __('capell-layout-builder::button.switch_page')])
             ->modalWidth(Width::Medium)
-            ->modalDescription(fn (): ?string => $this->layoutModified ? (string) __('capell-layout-builder::message.switch_page_unsaved') : null)
+            ->modalDescription(fn (): ?string => $this->switchPageWarning())
             ->modalSubmitActionLabel(__('capell-layout-builder::button.open_page'))
             ->visible(fn (): bool => $this->fullScreen && $this->page instanceof Page)
             ->schema([
@@ -51,6 +53,16 @@ trait SwitchesEditorPage
             });
     }
 
+    private function switchPageWarning(): ?string
+    {
+        $lines = [
+            $this->layoutModified ? (string) __('capell-layout-builder::message.switch_page_unsaved') : '',
+            $this->inspectorWidgetId !== null ? (string) __('capell-layout-builder::message.page_only_layout_open_widget') : '',
+        ];
+
+        return implode(' ', array_filter($lines)) ?: null;
+    }
+
     /**
      * @return array<int, string>
      */
@@ -69,7 +81,7 @@ trait SwitchesEditorPage
         $pages = Page::query()
             ->where('site_id', $current->site_id)
             ->whereKeyNot($current->id)
-            ->when($search !== '', fn ($query) => $query->whereRaw("name like ? escape '!'", ['%' . $escaped . '%']))
+            ->when($search !== '', fn ($query) => $query->whereRaw("lower(name) like lower(?) escape '!'", ['%' . $escaped . '%']))
             ->with(['layout', 'blueprint'])
             ->orderBy('name')
             ->lazy();

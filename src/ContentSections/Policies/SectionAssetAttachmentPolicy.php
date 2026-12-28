@@ -7,6 +7,7 @@ namespace Capell\ContentSections\Policies;
 use Capell\Admin\Policies\Concerns\ResolvesShieldPermission;
 use Capell\Admin\Support\SiteScope;
 use Capell\ContentSections\Models\Section;
+use Capell\Core\Contracts\Permissions\UserAccess;
 use Capell\Core\Models\AssetAttachment;
 use Illuminate\Foundation\Auth\User;
 use Spatie\Permission\Exceptions\PermissionDoesNotExist;
@@ -37,7 +38,7 @@ final class SectionAssetAttachmentPolicy
         }
 
         try {
-            return $user->checkPermissionTo(self::permission('update', 'Section'));
+            return resolve(UserAccess::class)->hasPermission($user, self::permission('update', 'Section'));
         } catch (PermissionDoesNotExist) {
             return false;
         }

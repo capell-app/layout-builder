@@ -68,6 +68,32 @@ test('closing the rail gives the canvas its saved colours back', () => {
     assert.equal(doc.head.children.length, 1)
 })
 
+test('what the theme writes itself goes last, and leaves with the rest', () => {
+    const doc = canvasDocument([{ tokens: true }, { later: true }])
+    const payload = {
+        themePreviewCss: ':root { --theme-primary: #111111; }',
+        themeOwnPreviewCss: ':root { --foundation-accent: #111111; }',
+    }
+    const editor = scope(doc, payload)
+
+    editor.applyThemePreview()
+    payload.themeOwnPreviewCss = ':root { --foundation-accent: #222222; }'
+    editor.applyThemePreview()
+
+    assert.equal(doc.head.children.length, 4)
+    assert.match(doc.head.children[1].textContent, /--theme-primary/)
+    assert.match(
+        doc.head.children[3].textContent,
+        /--foundation-accent: #222222/,
+    )
+
+    payload.themePreviewCss = ''
+    payload.themeOwnPreviewCss = ''
+    editor.applyThemePreview()
+
+    assert.equal(doc.head.children.length, 2)
+})
+
 test('nothing happens before the canvas has loaded', () => {
     assert.doesNotThrow(() => scope(null, {}).applyThemePreview())
 })

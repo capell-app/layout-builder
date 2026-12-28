@@ -6,10 +6,10 @@ namespace Capell\ContentSections\Actions;
 
 use Capell\ContentSections\Data\SectionVisibilityActionResultData;
 use Capell\ContentSections\Models\Section;
+use Capell\Core\Support\Publishing\PublishAbility;
 use Capell\Frontend\Support\Cache\CacheInvalidationRegistry;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Auth\User;
-use Illuminate\Support\Facades\Gate;
 use Lorisleiva\Actions\Concerns\AsFake;
 use Lorisleiva\Actions\Concerns\AsObject;
 
@@ -20,9 +20,7 @@ final class UnpublishSectionAction
 
     public function handle(Section $section, User $actor): SectionVisibilityActionResultData
     {
-        $response = Gate::forUser($actor)->inspect('update', $section);
-
-        if (! $response->allowed()) {
+        if (! PublishAbility::allows($actor, $section)) {
             return SectionVisibilityActionResultData::skipped('unauthorized');
         }
 

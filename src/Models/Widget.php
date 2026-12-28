@@ -10,6 +10,7 @@ use Capell\Core\Actions\ResolveRenderableComponentAction;
 use Capell\Core\Concerns\HasCapellMedia;
 use Capell\Core\Concerns\HasCapellTable;
 use Capell\Core\Contracts\Pageable;
+use Capell\Core\Contracts\Publishing\SchedulesPublication;
 use Capell\Core\Data\Database\SqlFragment;
 use Capell\Core\Enums\MediaCollectionEnum;
 use Capell\Core\Facades\CapellDatabase;
@@ -31,7 +32,9 @@ use Capell\Core\Support\Activity\ActivityLogCompat;
 use Capell\Core\Support\Activity\LogOptions;
 use Capell\Core\Support\Activity\LogsActivity;
 use Capell\Core\Support\TableName;
+use Capell\LayoutBuilder\Actions\AnnouncePageTextChangeAction;
 use Capell\LayoutBuilder\Database\Factories\WidgetFactory;
+use Capell\LayoutBuilder\Support\Widgets\SampleWidget;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -54,7 +57,7 @@ use Staudenmeir\EloquentHasManyDeep\HasRelationships;
  * @property int $layouts_count
  * @property-read Collection<int, Media> $media
  */
-class Widget extends Model implements Blueprintable, HasMedia, Publishable, Statusable, Translatable, Userstampable
+class Widget extends Model implements Blueprintable, HasMedia, Publishable, SchedulesPublication, Statusable, Translatable, Userstampable
 {
     use Cloneable;
     use HasBlueprint;
@@ -126,6 +129,18 @@ class Widget extends Model implements Blueprintable, HasMedia, Publishable, Stat
     public function isMissingPlaceholder(): bool
     {
         return $this->isMissingPlaceholder && ! $this->exists;
+    }
+
+    /**
+     * Copies of a page's text are told first and separately: they are kept by page and never record
+     * this widget, so clearing what does record it would leave them as they were.
+     *
+     * @return list<string>
+     */
+    #[Override]
+    public function scheduledPublicationSurrogateKeys(): array
+    {
+        return AnnouncePageTextChangeAction::run([$this->key]);
     }
 
     public function getActivitylogOptions(): LogOptions
@@ -251,6 +266,19 @@ class Widget extends Model implements Blueprintable, HasMedia, Publishable, Stat
         return $this->morphOneMedia(MediaCollectionEnum::BackgroundImage->value);
     }
 
+    /**
+     * Fills both picture relations from the loaded media. Every picture has the type "image", so only its collection
+     * tells a background from a picture that stands beside the words.
+     */
+    public function setPicturesFromLoadedMedia(): void
+    {
+        $background = MediaCollectionEnum::BackgroundImage->value;
+        $pictures = $this->media->where('type', MediaCollectionEnum::Image->value);
+
+        $this->setRelation('image', $pictures->firstWhere('collection_name', '!=', $background));
+        $this->setRelation('backgroundImage', $pictures->firstWhere('collection_name', $background));
+    }
+
     /** @return HasMany<WidgetAsset, $this> */
     public function assets(): HasMany
     {
@@ -310,6 +338,13 @@ class Widget extends Model implements Blueprintable, HasMedia, Publishable, Stat
             'widget_id',
             'asset_id',
         );
+    }
+
+    #[Override]
+    protected static function booted(): void
+    {
+        // The event carries the copy, not the widget that is copied.
+        static::replicating(SampleWidget::forget(...));
     }
 
     /**

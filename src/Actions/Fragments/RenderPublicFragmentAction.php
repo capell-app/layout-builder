@@ -21,10 +21,13 @@ use Capell\Frontend\Support\State\FrontendState;
 use Capell\LayoutBuilder\Actions\BuildPublicLayoutGraphAction;
 use Capell\LayoutBuilder\Data\PublicFragmentRenderResultData;
 use Capell\LayoutBuilder\Data\PublicLayoutContainerData;
+use Capell\LayoutBuilder\Data\PublicLayoutGraphData;
 use Capell\LayoutBuilder\Data\PublicLayoutWidgetData;
+use Capell\LayoutBuilder\Enums\PageReader;
 use Capell\LayoutBuilder\Enums\PublicFragmentRenderOutcome;
 use Capell\LayoutBuilder\Fragments\LayoutBuilderFragmentUrlResolver;
 use Capell\LayoutBuilder\Models\Widget;
+use Capell\LayoutBuilder\Support\PageLanguage;
 use Illuminate\Contracts\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\Response;
@@ -96,6 +99,12 @@ class RenderPublicFragmentAction
             return $this->failure(PublicFragmentRenderOutcome::PageUnavailable, $decoded);
         }
 
+        $reader = ResolvePageReaderAction::run($page, $decoded->languageId);
+
+        if ($reader === PageReader::Nobody) {
+            return $this->failure(PublicFragmentRenderOutcome::PageUnavailable, $decoded);
+        }
+
         $layout = $page->getRelationValue('layout');
 
         if (! $layout instanceof Layout) {
@@ -152,7 +161,10 @@ class RenderPublicFragmentAction
         try {
             $this->bindFrontendContext($context, $layout, $page);
 
-            $graph = BuildPublicLayoutGraphAction::run($layout, $page, $context->language, [$containerKey], includeHtml: true);
+            $graph = PageLanguage::draw(
+                $context->language,
+                static fn (): PublicLayoutGraphData => BuildPublicLayoutGraphAction::run($layout, $page, $context->language, [$containerKey], includeHtml: true),
+            );
             $container = null;
 
             foreach ($graph->containers as $candidateContainer) {
@@ -183,7 +195,7 @@ class RenderPublicFragmentAction
             $response->headers->set('Content-Type', 'text/html; charset=UTF-8');
             AssertPublicHtmlContainsNoAuthoringSurfaceAction::run($response);
 
-            return PublicFragmentRenderResultData::rendered($widget->html);
+            return PublicFragmentRenderResultData::rendered($widget->html, $reader === PageReader::ThisVisitor);
         } finally {
             $this->restoreFrontendContext($previousFrontendContext);
         }

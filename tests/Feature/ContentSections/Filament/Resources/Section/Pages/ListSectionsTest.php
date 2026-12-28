@@ -263,3 +263,17 @@ test('can filter by publish status', function (string $status, int $expectedCoun
         'unpublished' => ['unpublished', 3],
         'expired' => ['expired', 4],
     ]);
+
+test('sorts sections by the name of their parent', function (): void {
+    $zebra = Section::factory()->create(['name' => 'Zebra']);
+    $apple = Section::factory()->create(['name' => 'Apple']);
+    $underZebra = Section::factory()->parent($zebra)->create(['name' => 'First']);
+    $underApple = Section::factory()->parent($apple)->create(['name' => 'Second']);
+
+    livewire(ListSections::class)
+        ->toggleAllTableColumns()
+        ->sortTable('parent.name')
+        ->assertCanSeeTableRecords([$underApple, $underZebra], inOrder: true)
+        ->sortTable('parent.name', 'desc')
+        ->assertCanSeeTableRecords([$underZebra, $underApple], inOrder: true);
+});

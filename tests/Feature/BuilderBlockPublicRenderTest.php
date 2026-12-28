@@ -9,6 +9,7 @@ use Capell\BlockLibrary\Tests\Fixtures\BuilderBlockTestUrlGenerator;
 use Capell\Blog\Models\Article;
 use Capell\Core\Contracts\Pageable;
 use Capell\Core\Enums\ContentStructure;
+use Capell\Core\Enums\MediaCollectionEnum;
 use Capell\Core\Models\Blueprint;
 use Capell\Core\Models\Language;
 use Capell\Core\Models\Layout;
@@ -16,11 +17,13 @@ use Capell\Core\Models\Media;
 use Capell\Core\Models\Page;
 use Capell\Core\Models\Translation;
 use Capell\Events\Models\Event;
+use Capell\Frontend\Contracts\FrontendContextReader;
 use Capell\Frontend\Data\FrontendRenderContextData;
 use Capell\Frontend\Data\PublicRenderDataCacheDependencyData;
 use Capell\Frontend\Exceptions\WidgetLibraryException;
 use Capell\Frontend\Support\Render\PublicRenderDataContributorRegistry;
 use Capell\Frontend\Support\Render\PublicViewQueryGuard;
+use Capell\Frontend\Support\State\FrontendState;
 use Capell\LayoutBuilder\Models\Widget;
 use Capell\LayoutBuilder\Support\BuilderBlockPublicRenderDataContributor;
 use Capell\LayoutBuilder\Support\BuilderBlockRenderDataStore;
@@ -201,6 +204,34 @@ it('prepares every Pageable context before guarded rendering including leftover 
     ])->render());
     expect($html)->toContain('Pageable heading', $image->getUrl());
 })->with([Article::class, Event::class, Page::class]);
+
+it('shows the picture of a widget that has no words in the language of the page', function (bool $hasPictureWords): void {
+    config(['filesystems.disks.public.visibility' => 'public', 'capell-frontend.public_view_query_guard.enabled' => true, 'capell-frontend.public_view_query_guard.mode' => 'exception']);
+    $english = Language::factory()->create();
+    $german = Language::factory()->create();
+    $widget = Widget::factory()->create();
+    Translation::factory()->translatable($widget)->create(['language_id' => $english->id]);
+    $image = Media::factory()->model($widget)->create(['collection_name' => MediaCollectionEnum::Image->value, 'disk' => 'public', 'mime_type' => 'image/png', 'name' => 'Lighthouse']);
+    if ($hasPictureWords) {
+        Translation::factory()->translatable($image)->create(['language_id' => $german->id, 'meta' => ['alt' => 'Leuchtturm']]);
+    }
+
+    $layout = Layout::factory()->create(['containers' => ['main' => ['widgets' => [['widget_key' => $widget->key, 'occurrence' => 1]]]]]);
+    $page = Page::factory()->create(['layout_id' => $layout->id]);
+    Translation::factory()->translatable($page)->create(['language_id' => $german->id]);
+    $page->load(['translation' => fn ($query) => $query->where('language_id', $german->id)]);
+    $context = new FrontendRenderContextData($page, null, $german, $layout, null);
+    app()->instance(FrontendContextReader::class, new FrontendState()->withLanguage($german));
+
+    resolve(PublicRenderDataContributorRegistry::class)->all()['builder_blocks']->contribute($context);
+    $shown = resolve(LayoutLoader::class)->getLayoutWidget($layout, $widget->key, $german, $page, 'main', 1);
+    $html = resolve(PublicViewQueryGuard::class)->guard($context, static fn (): string => view('capell::components.media.index', [
+        'media' => $shown?->image, 'attributes' => new ComponentAttributeBag,
+    ])->render());
+
+    expect($shown?->translation)->toBeNull()
+        ->and($html)->toContain('alt="' . ($hasPictureWords ? 'Leuchtturm' : 'Lighthouse') . '"');
+})->with(['the picture has words' => true, 'the picture has none' => false]);
 
 it('never queries from the composer even when media was not prepared', function (): void {
     $page = Page::factory()->create();

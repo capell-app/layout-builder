@@ -14,6 +14,7 @@ use Capell\Core\Models\PageUrl;
 use Capell\Core\Models\Site;
 use Capell\Core\Models\SiteDomain;
 use Capell\Core\Models\Translation;
+use Capell\Core\Support\Publishing\PublishSentinel;
 use Capell\Frontend\Contracts\AdminAccessCheckerInterface;
 use Capell\FrontendAuthoring\Enums\EditableRegionSurface;
 use Capell\FrontendAuthoring\Http\Controllers\EditRegionController;
@@ -37,6 +38,7 @@ use Capell\Tests\Fixtures\Models\User;
 use Capell\Tests\Support\Concerns\CreatesAdminUser;
 use Capell\Tests\Support\CssDeclarations;
 use Capell\Tests\Support\RenderedHtml;
+use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
 use Filament\Notifications\Notification;
 use Illuminate\Auth\AuthenticationException;
@@ -251,9 +253,9 @@ it('renders a full width empty page preview when a layout has no containers', fu
 
     // Livewire delivers this script separately; execute the public editor
     // factory and parse the CSS returned for its preview shadow root.
-    $outcomes = contentFirstEditorOutcomes($component->__get('effects'), <<<'JS'
-console.log(JSON.stringify({styles: window.capellLayoutBuilderVisualEditor().shadowStyles()}));
-JS);
+    $outcomes = contentFirstEditorOutcomes($component->__get('effects'), <<<'JS_WRAP'
+    console.log(JSON.stringify({styles: window.capellLayoutBuilderVisualEditor().shadowStyles()}));
+    JS_WRAP);
     $styles = $outcomes['styles'] ?? null;
     throw_unless(is_string($styles), RuntimeException::class, 'Expected preview shadow CSS.');
     $declarations = CssDeclarations::parse($styles);
@@ -270,10 +272,10 @@ it('inserts a positioned container after hydrating an empty layout', function ()
         ->call('saveLayout')
         ->assertHasNoErrors();
 
-    expect(array_keys($component->get('containers')))->toBe(['container-1'])
-        ->and($component->get('containers')['container-1']['widgets'])->toBe([])
-        ->and($layout->refresh()->containers['container-1']['widgets'])->toBe([])
-        ->and(array_keys($layout->refresh()->containers))->toBe(['container-1']);
+    expect(array_keys($component->get('containers')))->toBe(['section-1'])
+        ->and($component->get('containers')['section-1']['widgets'])->toBe([])
+        ->and($layout->refresh()->containers['section-1']['widgets'])->toBe([])
+        ->and(array_keys($layout->refresh()->containers))->toBe(['section-1']);
 });
 
 it('duplicates an empty container after hydrating the layout', function (): void {
@@ -287,10 +289,10 @@ it('duplicates an empty container after hydrating the layout', function (): void
         ->call('saveLayout')
         ->assertHasNoErrors();
 
-    expect(array_keys($component->get('containers')))->toBe(['main', 'container-2'])
-        ->and($component->get('containers')['container-2']['widgets'])->toBe([])
-        ->and($layout->refresh()->containers['container-2']['widgets'])->toBe([])
-        ->and(array_keys($layout->refresh()->containers))->toBe(['main', 'container-2']);
+    expect(array_keys($component->get('containers')))->toBe(['main', 'section-2'])
+        ->and($component->get('containers')['section-2']['widgets'])->toBe([])
+        ->and($layout->refresh()->containers['section-2']['widgets'])->toBe([])
+        ->and(array_keys($layout->refresh()->containers))->toBe(['main', 'section-2']);
 });
 
 it('renders a working visual editor when a layout opens on it', function (): void {
@@ -299,12 +301,12 @@ it('renders a working visual editor when a layout opens on it', function (): voi
         ->assertSet('editorMode', 'layout_first')
         ->assertElementExists('[data-layout-builder-surface="visual-editor"]');
 
-    $outcomes = contentFirstEditorOutcomes($component->__get('effects'), <<<'JS'
-const editor = window.capellLayoutBuilderVisualEditor({breakpointWidths: {mobile: '390px'}});
-editor.$refs = {previewHost: {dataset: {}, style: {}}};
-editor.setActiveBreakpointPreview('mobile');
-console.log(JSON.stringify({breakpoint: editor.$refs.previewHost.dataset.activeBreakpoint, width: editor.$refs.previewHost.style.maxWidth}));
-JS);
+    $outcomes = contentFirstEditorOutcomes($component->__get('effects'), <<<'JS_WRAP'
+    const editor = window.capellLayoutBuilderVisualEditor({breakpointWidths: {mobile: '390px'}});
+    editor.$refs = {previewHost: {dataset: {}, style: {}}};
+    editor.setActiveBreakpointPreview('mobile');
+    console.log(JSON.stringify({breakpoint: editor.$refs.previewHost.dataset.activeBreakpoint, width: editor.$refs.previewHost.style.maxWidth}));
+    JS_WRAP);
     expect($outcomes)->toBe(['breakpoint' => 'mobile', 'width' => '390px']);
 });
 
@@ -392,6 +394,25 @@ it('dispatches frontend authoring dirty and saved lifecycle events', function ()
     expect($component->instance()->saveLayout())->toBeTrue();
 });
 
+it('shows somebody who may change the words but not the layout no way to add a widget', function (): void {
+    [$site, $layout, $page] = contentFirstPageSaveFixture();
+    $builder = [
+        'siteId' => $site->getKey(),
+        'layoutId' => $layout->getKey(),
+        'pageId' => $page->getKey(),
+        'pageClass' => Page::class,
+    ];
+
+    Livewire::test(LayoutBuilder::class, $builder)
+        ->assertActionHidden('addWidget')
+        ->assertActionHidden(TestAction::make('addWidget')->arguments(['containerKey' => 'main']))
+        ->assertDontSeeHtml('data-layout-builder-action="tree-add-widget"');
+
+    test()->actingAsAdmin();
+
+    Livewire::test(LayoutBuilder::class, $builder)->assertActionVisible('addWidget');
+});
+
 it('acknowledges an untouched automatic layout save for page editors without shared layout permission', function (): void {
     [$site, $layout, $page, $editor, $widgetAsset] = contentFirstPageSaveFixture();
     $layoutAttributes = $layout->refresh()->getAttributes();
@@ -451,7 +472,6 @@ it('forbids modified automatic layout saves for page editors without shared layo
         'pageId' => $page->getKey(),
         'pageClass' => Page::class,
     ])
-        ->set('containers.main.meta.html_class', 'unauthorised-layout-change')
         ->set('layoutModified', true);
     $writes = [];
     contentFirstTrackDatabaseWrites($writes);
@@ -500,7 +520,8 @@ it('forbids an automatic untouched layout save after its site no longer matches 
         'pageClass' => Page::class,
     ])->assertSet('layoutModified', false);
 
-    $layout->update(['site_id' => Site::factory()->create()->getKey()]);
+    // Somebody else moves it: the person signed in here may not change a layout published pages use.
+    $layout->updateQuietly(['site_id' => Site::factory()->create()->getKey()]);
     $layoutAttributes = $layout->refresh()->getAttributes();
     $writes = [];
     contentFirstTrackDatabaseWrites($writes);
@@ -581,8 +602,8 @@ it('persists authorised automatic layout saves with the existing notifications a
             ->body(__('capell-layout-builder::message.layout_saved'))
             ->success());
 
-    expect(array_keys($layout->refresh()->containers))->toBe(['main', 'container-2'])
-        ->and($layout->containers['container-2']['widgets'])->toBe([]);
+    expect(array_keys($layout->refresh()->containers))->toBe(['main', 'section-2'])
+        ->and($layout->containers['section-2']['widgets'])->toBe([]);
 });
 
 it('keeps unsaved layout and history after repeated conflicting saves without overwriting another editor', function (): void {
@@ -615,6 +636,7 @@ it('keeps unsaved layout and history after repeated conflicting saves without ov
             ->assertNotDispatched('capell-layout-builder-authoring-saved')
             ->assertNotDispatched('layout-builder-reset');
     }
+
     expect($writes)->toBeEmpty()
         ->and($layout->refresh()->getAttributes())->toBe($otherEditorAttributes);
 });
@@ -792,6 +814,35 @@ it('contributes frontend authoring regions for page layout widgets and widget as
         ->and($payload->target)->toBe('layout.widget.main.0');
 });
 
+it('opens the widget that was clicked on the page when a widget before it is hidden', function (): void {
+    // Bug caught: the page leaves the hidden widget out and the editor counts it, so Edit opened the hidden one.
+    $language = Language::factory()->create();
+    $site = Site::factory()->create(['language_id' => $language->getKey()]);
+    $siteDomain = SiteDomain::factory()->for($site)->for($language)->create(['scheme' => 'https', 'domain' => 'example.test', 'path' => null, 'status' => true]);
+    $hidden = Widget::factory()->create(['key' => 'opening-hours', 'name' => 'Opening hours']);
+    $shown = Widget::factory()->create(['key' => 'reviews', 'name' => 'Reviews']);
+    $layout = Layout::factory()->site($site)->create(['containers' => [
+        'main' => ['widgets' => [
+            ['widget_key' => $hidden->key, 'occurrence' => 1, 'meta' => ['hidden' => true]],
+            ['widget_key' => $shown->key, 'occurrence' => 1],
+        ]],
+    ]]);
+    $page = Page::factory()->for($site)->create(['layout_id' => $layout->getKey()]);
+    $page->setRelation('translation', Translation::factory()->translatable($page)->language($language)->create());
+    $pageUrl = PageUrl::factory()->site($site)->language($language)->page($page)->create(['url' => '/hidden-before']);
+    $pageUrl->setRelation('pageable', $page);
+    $pageUrl->setRelation('siteDomain', $siteDomain);
+
+    $regions = (new LayoutBuilderEditableRegionContributor)($pageUrl);
+
+    // On the page it is the first widget, in the editor the second.
+    expect($regions)->toHaveCount(3)
+        ->and($regions[1]->recordKey)->toBe($shown->getKey())
+        ->and($regions[1]->selector)->toBe(LayoutBuilderEditableRegionContributor::widgetSelector((int) $layout->getKey(), 'main', 0))
+        ->and($regions[1]->context['initialWidgetIndex'])->toBe(1)
+        ->and($regions[2]->context['initialWidgetIndex'])->toBe(1);
+});
+
 it('contributes no frontend authoring layout regions for a page whose form is title and content only', function (): void {
     $language = Language::factory()->create();
     $site = Site::factory()->create(['language_id' => $language->getKey()]);
@@ -943,7 +994,7 @@ it('lets content editors use content first without advanced layout access from t
         ->assertElementExists('[data-layout-builder-surface="content-editor"]')
         ->assertDontSeeHtml("mountAction('addWidget')");
 
-    expect((new RenderedHtml($component->html()))->count('//*[contains(concat(" ", normalize-space(@class), " "), " layout-builder-add-container-button ")]'))->toBe(0);
+    expect(new RenderedHtml($component->html())->count('//*[contains(concat(" ", normalize-space(@class), " "), " layout-builder-add-container-button ")]'))->toBe(0);
 
     $component
         ->call('showAdvancedLayout')
@@ -969,21 +1020,25 @@ it('widgets content only editors from direct layout widget meta mutation', funct
         ->assertForbidden();
 });
 
-it('lets content editors submit widget asset edits without layout access from the package namespace', function (): void {
+it('lets content editors submit widget asset edits without layout access, except to an item visitors see', function (bool $isLive): void {
     Permission::findOrCreate('EditContent:Layout');
     Permission::findOrCreate('EditLayout:Layout');
     Permission::findOrCreate('Update:Layout');
     Permission::findOrCreate('View:Page');
+    Permission::findOrCreate('Update:Page');
 
     config(['permission.teams' => true]);
     resolve(PermissionRegistrar::class)->teams = true;
     $site = Site::factory()->withTranslations()->create();
     $roleName = 'layout-content-editor';
     $role = Role::findOrCreate($roleName, 'web');
-    $role->givePermissionTo(['EditContent:Layout', 'View:Page']);
+    $role->givePermissionTo(['EditContent:Layout', 'View:Page', 'Update:Page']);
 
     $editor = User::factory()->create();
     $editor->assignRoleForSite($site, $roleName);
+
+    // A live page is there before somebody without the publish right signs in.
+    $asset = Page::factory()->site($site)->withTranslations()->create(['name' => 'Featured page', 'visible_from' => $isLive ? now()->subDay() : PublishSentinel::draftValue()]);
 
     resolve(PermissionRegistrar::class)->setPermissionsTeamId($site);
     test()->actingAs($editor);
@@ -992,7 +1047,6 @@ it('lets content editors submit widget asset edits without layout access from th
         ->and($editor->getAssignedSiteIds()->all())->toBe([$site->getKey()]);
 
     $widget = Widget::factory()->create(['key' => 'featured', 'name' => 'Featured']);
-    $asset = Page::factory()->site($site)->withTranslations()->create(['name' => 'Featured page']);
     $widgetAsset = WidgetAsset::factory()
         ->widget($widget)
         ->asset($asset)
@@ -1005,19 +1059,21 @@ it('lets content editors submit widget asset edits without layout access from th
         ]],
     ]]);
 
-    Livewire::test(LayoutBuilder::class, ['layout' => $layout])
-        ->callAction('editWidgetAsset', data: [
-            'meta' => ['variant' => 'featured'],
-        ], arguments: [
-            'containerKey' => 'main',
-            'widgetIndex' => 0,
-            'index' => 0,
-            'type' => 'page',
-        ])
-        ->assertHasNoActionErrors();
+    $arguments = ['containerKey' => 'main', 'widgetIndex' => 0, 'index' => 0, 'type' => 'page'];
+    $builder = Livewire::test(LayoutBuilder::class, ['layout' => $layout]);
+
+    if ($isLive) {
+        // They are told before they type anything.
+        $builder->mountAction('editWidgetAsset', $arguments)
+            ->assertActionNotMounted()
+            ->assertNotified(__('capell-layout-builder::message.item_needs_review'));
+    } else {
+        $builder->callAction('editWidgetAsset', data: ['meta' => ['variant' => 'featured']], arguments: $arguments)
+            ->assertHasNoActionErrors();
+    }
 
     expect($widgetAsset->fresh()->meta['variant'] ?? null)->toBe('default');
-});
+})->with(['a draft' => false, 'a live page' => true]);
 
 it('keeps saving non publishable builder asset records through the existing path', function (): void {
     CapellCore::registerAsset(new AssetData(
@@ -1133,42 +1189,42 @@ it('renders widget rows in the structure tree and wires preview widget actions f
         ->assertSet('selectedWidgetIndex', 0);
 
     $component = Livewire::test(LayoutBuilder::class, ['layout' => $layout]);
-    $outcomes = contentFirstEditorOutcomes($component->__get('effects'), <<<'JS'
-const editor = window.capellLayoutBuilderVisualEditor({actionLabels: {treeSearchResult: '1 match', treeSearchResults: ':count matches'}});
-let focused = null;
-let activated = null;
-const item = (id, label, visible = true) => ({
-    dataset: {layoutBuilderTreeNode: id, layoutBuilderTreeSearch: label},
-    offsetParent: visible ? {} : null,
-    focus() { focused = id; },
-    click() { activated = id; },
-    matches() { return false; },
-    closest() { return null; },
-});
-const widgets = [item('first', 'Featured story'), item('hidden', 'Hidden story', false), item('last', 'Other story')];
-const container = {dataset: {layoutBuilderTreeNode: 'main', layoutBuilderTreeSearch: 'Main'}, querySelectorAll() { return widgets; }};
-const scope = {querySelectorAll(selector) { return selector.includes('tree-container') ? [container] : widgets; }};
-editor.$el = {closest() { return scope; }};
-editor.$refs = {treeSearchInput: {focus() { focused = 'search'; }}};
-editor.$nextTick = callback => callback();
-editor.search = '  FEATURED  ';
-const search = {matches: widgets.map(widget => editor.widgetMatches(widget)), parentVisible: editor.containerMatches(container), count: editor.treeSearchResultCount(), label: editor.treeSearchResultLabel()};
-const key = (key, target) => editor.handleTreeKeydown({key, preventDefault() {}}, target);
-key('ArrowDown', widgets[0]);
-const down = focused;
-key('ArrowUp', widgets[2]);
-const up = focused;
-key('End', widgets[0]);
-const end = focused;
-key('Home', widgets[2]);
-const home = focused;
-key('Enter', widgets[0]);
-const enter = activated;
-key(' ', widgets[2]);
-const space = activated;
-editor.clearTreeSearch();
-console.log(JSON.stringify({search, down, up, end, home, enter, space, cleared: editor.search, focus: focused, allVisible: widgets.every(widget => editor.widgetMatches(widget))}));
-JS);
+    $outcomes = contentFirstEditorOutcomes($component->__get('effects'), <<<'JS_WRAP'
+    const editor = window.capellLayoutBuilderVisualEditor({actionLabels: {treeSearchResult: '1 match', treeSearchResults: ':count matches'}});
+    let focused = null;
+    let activated = null;
+    const item = (id, label, visible = true) => ({
+        dataset: {layoutBuilderTreeNode: id, layoutBuilderTreeSearch: label},
+        offsetParent: visible ? {} : null,
+        focus() { focused = id; },
+        click() { activated = id; },
+        matches() { return false; },
+        closest() { return null; },
+    });
+    const widgets = [item('first', 'Featured story'), item('hidden', 'Hidden story', false), item('last', 'Other story')];
+    const container = {dataset: {layoutBuilderTreeNode: 'main', layoutBuilderTreeSearch: 'Main'}, querySelectorAll() { return widgets; }};
+    const scope = {querySelectorAll(selector) { return selector.includes('tree-container') ? [container] : widgets; }};
+    editor.$el = {closest() { return scope; }};
+    editor.$refs = {treeSearchInput: {focus() { focused = 'search'; }}};
+    editor.$nextTick = callback => callback();
+    editor.search = '  FEATURED  ';
+    const search = {matches: widgets.map(widget => editor.widgetMatches(widget)), parentVisible: editor.containerMatches(container), count: editor.treeSearchResultCount(), label: editor.treeSearchResultLabel()};
+    const key = (key, target) => editor.handleTreeKeydown({key, preventDefault() {}}, target);
+    key('ArrowDown', widgets[0]);
+    const down = focused;
+    key('ArrowUp', widgets[2]);
+    const up = focused;
+    key('End', widgets[0]);
+    const end = focused;
+    key('Home', widgets[2]);
+    const home = focused;
+    key('Enter', widgets[0]);
+    const enter = activated;
+    key(' ', widgets[2]);
+    const space = activated;
+    editor.clearTreeSearch();
+    console.log(JSON.stringify({search, down, up, end, home, enter, space, cleared: editor.search, focus: focused, allVisible: widgets.every(widget => editor.widgetMatches(widget))}));
+    JS_WRAP);
     expect($outcomes)->toBe([
         'search' => ['matches' => [true, false, false], 'parentVisible' => true, 'count' => 1, 'label' => '1 match'],
         'down' => 'last', 'up' => 'first', 'end' => 'last', 'home' => 'first',
@@ -1291,20 +1347,11 @@ it('widgets content only editors from layout undo and redo from the package name
         'main' => ['widgets' => []],
     ]]);
 
-    $snapshot = [
-        'containers' => ['main' => ['widgets' => [], 'meta' => []]],
-        'assets' => ['main' => []],
-        'originalAssets' => ['main' => []],
-        'selectedRecords' => ['main' => []],
-    ];
-
     Livewire::test(LayoutBuilder::class, ['layout' => $layout])
-        ->set('layoutUndoSnapshots', [$snapshot])
         ->call('undoLayoutMutation')
         ->assertForbidden();
 
     Livewire::test(LayoutBuilder::class, ['layout' => $layout])
-        ->set('layoutRedoSnapshots', [$snapshot])
         ->call('redoLayoutMutation')
         ->assertForbidden();
 });
@@ -1396,6 +1443,7 @@ function contentFirstEditorOutcomes(mixed $effects, string $scenario): array
     if ($node === null || ! is_dir(dirname(__DIR__, 5) . '/node_modules')) {
         throw new RuntimeException('Visual editor interactions require provisioned Node tooling.');
     }
+
     $scripts = data_get($effects, 'scripts', []);
     throw_unless(is_array($scripts), RuntimeException::class, 'Expected the rendered Livewire scripts.');
     $source = '';
@@ -1404,7 +1452,9 @@ function contentFirstEditorOutcomes(mixed $effects, string $scenario): array
         preg_match_all('/<script[^>]*>(.*?)<\/script>/s', $script, $matches);
         $source .= implode("\n", $matches[1]);
     }
-    $process = new Process([$node, '-e', 'global.window = {}; ' . $source . "\n" . $scenario], dirname(__DIR__, 5));
+
+    // Through the input: one argument may hold 128 KB on Linux, and the editor's script is longer than that.
+    $process = new Process([$node, '-'], dirname(__DIR__, 5), input: 'global.window = {}; ' . $source . "\n" . $scenario);
     $process->setTimeout(10)->run();
     expect($process->getExitCode())->toBe(0, $process->getErrorOutput());
 

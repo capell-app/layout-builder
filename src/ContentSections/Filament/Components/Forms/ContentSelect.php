@@ -360,7 +360,7 @@ class ContentSelect extends Select
                         ->queryDialect()
                         ->textRelevance($name, $search);
 
-                    $query->where(TableName::resolve('sections') . '.name', 'like', sprintf('%%%s%%', $search));
+                    $query->whereLike(TableName::resolve('sections') . '.name', sprintf('%%%s%%', $search));
                     $relevance->applyOrder($query->getQuery());
 
                     return $query->orderBy(TableName::resolve('sections') . '.name');

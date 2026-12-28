@@ -7,6 +7,8 @@ namespace Capell\Hero\Filament\Extenders;
 use Capell\Admin\Contracts\Extenders\PageSchemaExtender;
 use Capell\Admin\Enums\PageTranslationSchemaHookEnum;
 use Capell\Admin\Filament\Components\Forms\Page\SettingsSchema;
+use Capell\Core\Contracts\Pageable;
+use Capell\Core\Models\Translation;
 use Capell\Hero\Enums\PageHeroAssetSource;
 use Capell\Hero\Enums\PageHeroStyle;
 use Capell\Hero\Filament\Components\Forms\Page\HeroEditor;
@@ -27,8 +29,8 @@ use Illuminate\Database\Eloquent\Model;
 use Override;
 
 /**
- * Adds the page hero to the page editor's Content tab: Add hero, then Hero
- * options and the hero text in each language.
+ * Adds the page hero to the page's content: Add a hero, then the hero text in
+ * each language with Hero options on its label line.
  */
 class HeroPageSchemaExtender implements PageSchemaExtender
 {
@@ -58,12 +60,16 @@ class HeroPageSchemaExtender implements PageSchemaExtender
             return [HeroEditor::make()];
         }
 
-        return [$this->heroLine(), HeroEditor::make()];
+        return [
+            $this->heroLine(),
+            // From the text box, inside the translation's meta, the page form is three levels up.
+            HeroEditor::make()->labelAction($this->optionsAction('../../../')),
+        ];
     }
 
     /**
      * The page-level hero choice and options, kept in the form so they save; the
-     * Content tab edits them through Add hero and Hero options.
+     * page's content edits them through Add a hero and Hero options.
      *
      * @return array<int, Component>
      */
@@ -113,9 +119,10 @@ class HeroPageSchemaExtender implements PageSchemaExtender
     }
 
     /**
-     * One line on the Content tab: Add hero while the page has none, and Hero
-     * options once it has one. It sits in a translation row, so the page's own
-     * fields are two levels up.
+     * One line where the hero text would be: Add a hero while the page has none, or
+     * Hero options while a hero widget on the page supplies the text, so that there is
+     * no text box to carry them. It sits in a translation row, so the page's own fields
+     * are two levels up.
      */
     private function heroLine(): Actions
     {
@@ -126,49 +133,57 @@ class HeroPageSchemaExtender implements PageSchemaExtender
                 ->label(__('capell-layout-builder::hero.form.page_hero.add'))
                 ->icon(Heroicon::OutlinedPlus)
                 ->link()
+                ->color('gray')
                 ->hidden($hasHero)
                 ->action(static fn (Set $set): mixed => $set('../../meta.show_hero', true)),
-            Action::make('heroOptions')
-                ->label(__('capell-layout-builder::hero.form.page_hero.options'))
-                ->icon(Heroicon::OutlinedAdjustmentsHorizontal)
-                ->link()
-                ->visible($hasHero)
-                ->modalHeading(__('capell-layout-builder::hero.form.page_hero.options'))
-                ->modalWidth(Width::Large)
-                ->fillForm(static fn (Get $get): array => [
-                    'show_hero' => true,
-                    'hero_style' => $get('../../meta.hero_style') ?? PageHeroStyle::Default->value,
-                    'hero_asset_source' => $get('../../meta.hero_asset_source') ?? PageHeroAssetSource::Element->value,
-                    'hero_height' => $get('../../meta.hero_height'),
-                    'header_over_hero' => (bool) $get('../../meta.header_over_hero'),
-                ])
-                ->schema([
-                    Toggle::make('show_hero')
-                        ->label(__('capell-layout-builder::hero.form.page_hero.show')),
-                    Select::make('hero_style')
-                        ->label(__('capell-layout-builder::hero.form.page_hero.style'))
-                        ->options(PageHeroStyle::options())
-                        ->required(),
-                    Select::make('hero_asset_source')
-                        ->label(__('capell-layout-builder::hero.form.page_hero.asset_source'))
-                        ->options(PageHeroAssetSource::options())
-                        ->required(),
-                    TextInput::make('hero_height')
-                        ->label(__('capell-layout-builder::hero.form.page_hero.height'))
-                        ->placeholder('min(760px, 92vh)')
-                        ->maxLength(64),
-                    Checkbox::make('header_over_hero')
-                        ->label(__('capell-layout-builder::hero.form.page_hero.header_over')),
-                ])
-                ->action(static function (array $data, Set $set): void {
-                    foreach (['show_hero', 'hero_style', 'hero_asset_source', 'hero_height', 'header_over_hero'] as $key) {
-                        $set('../../meta.' . $key, $data[$key] ?? null);
-                    }
-                }),
+            $this->optionsAction('../../')
+                ->visible($hasHero),
         ])
             ->key('hero-line')
             ->columnSpanFull()
             // Focused system pages have no page hero settings to edit.
-            ->visible(static fn (Actions $component): bool => $component->getRootContainer()->getComponentByStatePath('meta.show_hero', withHidden: true) instanceof Hidden);
+            ->visible(static fn (Actions $component, Get $get, null|Translation|Pageable $record): bool => $component->getRootContainer()->getComponentByStatePath('meta.show_hero', withHidden: true) instanceof Hidden
+                && (! $hasHero($get) || ! HeroEditor::showsTextFor($record)));
+    }
+
+    /** @param  string  $pageForm  the way from where the action sits up to the page form */
+    private function optionsAction(string $pageForm): Action
+    {
+        return Action::make('heroOptions')
+            ->label(__('capell-layout-builder::hero.form.page_hero.options'))
+            ->icon(Heroicon::OutlinedAdjustmentsHorizontal)
+            ->link()
+            ->modalHeading(__('capell-layout-builder::hero.form.page_hero.options'))
+            ->modalWidth(Width::Large)
+            ->fillForm(static fn (Get $get): array => [
+                'show_hero' => true,
+                'hero_style' => $get($pageForm . 'meta.hero_style') ?? PageHeroStyle::Default->value,
+                'hero_asset_source' => $get($pageForm . 'meta.hero_asset_source') ?? PageHeroAssetSource::Element->value,
+                'hero_height' => $get($pageForm . 'meta.hero_height'),
+                'header_over_hero' => (bool) $get($pageForm . 'meta.header_over_hero'),
+            ])
+            ->schema([
+                Toggle::make('show_hero')
+                    ->label(__('capell-layout-builder::hero.form.page_hero.show')),
+                Select::make('hero_style')
+                    ->label(__('capell-layout-builder::hero.form.page_hero.style'))
+                    ->options(PageHeroStyle::options())
+                    ->required(),
+                Select::make('hero_asset_source')
+                    ->label(__('capell-layout-builder::hero.form.page_hero.asset_source'))
+                    ->options(PageHeroAssetSource::options())
+                    ->required(),
+                TextInput::make('hero_height')
+                    ->label(__('capell-layout-builder::hero.form.page_hero.height'))
+                    ->placeholder('min(760px, 92vh)')
+                    ->maxLength(64),
+                Checkbox::make('header_over_hero')
+                    ->label(__('capell-layout-builder::hero.form.page_hero.header_over')),
+            ])
+            ->action(static function (array $data, Set $set) use ($pageForm): void {
+                foreach (['show_hero', 'hero_style', 'hero_asset_source', 'hero_height', 'header_over_hero'] as $key) {
+                    $set($pageForm . 'meta.' . $key, $data[$key] ?? null);
+                }
+            });
     }
 }

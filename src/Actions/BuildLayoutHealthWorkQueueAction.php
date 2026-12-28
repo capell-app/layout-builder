@@ -6,6 +6,7 @@ namespace Capell\LayoutBuilder\Actions;
 
 use Capell\Admin\Filament\Resources\Pages\PageResource;
 use Capell\Admin\Support\SiteScope;
+use Capell\Core\Contracts\Permissions\UserAccess;
 use Capell\Core\Models\Layout;
 use Capell\Core\Models\Page;
 use Capell\Core\Support\TableName;
@@ -356,6 +357,7 @@ final class BuildLayoutHealthWorkQueueAction
     private function widgetAssetQuery(): Builder
     {
         return WidgetAsset::query()
+            ->inUse()
             ->whereHas('widget')
             ->with('widget:id,name');
     }
@@ -376,11 +378,7 @@ final class BuildLayoutHealthWorkQueueAction
             return $query;
         }
 
-        if (! method_exists($actor, 'getAssignedSiteIds')) {
-            return $query->whereRaw('1 = 0');
-        }
-
-        $assignedSiteIds = $actor->getAssignedSiteIds();
+        $assignedSiteIds = resolve(UserAccess::class)->assignedSiteIds($actor);
 
         return $query->where(function (Builder $query) use ($assignedSiteIds): void {
             $query->whereNull('site_id');

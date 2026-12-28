@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Capell\LayoutBuilder\Livewire\Filament\Concerns;
 
 use Capell\Core\Models\Layout;
+use Capell\LayoutBuilder\Support\EditorDraft\EditorDraftWorld;
 use Filament\Facades\Filament;
 use Illuminate\Support\Facades\Cache;
 use Livewire\Attributes\Locked;
@@ -35,6 +36,7 @@ trait KeepsUnsavedLayoutDraft
         $this->containers = $draft['containers'];
         $this->assets = $draft['assets'];
         $this->originalAssets = $draft['originalAssets'];
+        $this->removedAssetRows = $draft['removedAssetRows'];
         $this->rebuildLoadedContainerWidgets();
         $this->refreshLayoutChanges();
         $this->refreshLayoutDiagnostics();
@@ -78,11 +80,12 @@ trait KeepsUnsavedLayoutDraft
             $this->containers = $earlier['containers'];
             $this->assets = $earlier['assets'];
             $this->originalAssets = $earlier['originalAssets'];
+            $this->removedAssetRows = $earlier['removedAssetRows'];
             $this->keepUnsavedLayoutDraft();
         }
 
         if ($previousKey !== null) {
-            Cache::forget($previousKey);
+            resolve(EditorDraftWorld::class)->lasting(static fn (): bool => Cache::forget($previousKey));
         }
     }
 
@@ -96,14 +99,16 @@ trait KeepsUnsavedLayoutDraft
 
         $this->unsavedLayoutDraftAvailable = false;
 
-        Cache::put($key, [
+        $unsaved = [
             'base' => $this->expectedLayoutUpdatedAt,
             'containers' => $this->containers ?? [],
             'assets' => $this->assets,
-            // Saving finds removed assets by position, so the baseline must travel with the reordered state.
             'originalAssets' => $this->originalAssets ?? [],
+            // A save deletes only what was noted as removed, so the notes travel with the state.
+            'removedAssetRows' => $this->removedAssetRows,
             'restoreOnOpen' => $restoreOnOpen,
-        ], now()->addDays(14));
+        ];
+        resolve(EditorDraftWorld::class)->lasting(static fn (): bool => Cache::put($key, $unsaved, now()->addDays(14)));
     }
 
     protected function forgetUnsavedLayoutDraft(): void
@@ -111,13 +116,13 @@ trait KeepsUnsavedLayoutDraft
         $key = $this->unsavedLayoutDraftKey();
 
         if ($key !== null) {
-            Cache::forget($key);
+            resolve(EditorDraftWorld::class)->lasting(static fn (): bool => Cache::forget($key));
         }
 
         $this->unsavedLayoutDraftAvailable = false;
     }
 
-    /** @return array{containers: array<string, array<string, mixed>>, assets: array<array-key, mixed>, originalAssets: array<array-key, mixed>, restoreOnOpen: bool}|null */
+    /** @return array{containers: array<string, array<string, mixed>>, assets: array<array-key, mixed>, originalAssets: array<array-key, mixed>, removedAssetRows: array<int, bool>, restoreOnOpen: bool}|null */
     private function restorableLayoutDraft(): ?array
     {
         $key = $this->unsavedLayoutDraftKey();
@@ -131,6 +136,7 @@ trait KeepsUnsavedLayoutDraft
             'containers' => $this->normalizeRestoredContainers($draft['containers']),
             'assets' => $draft['assets'],
             'originalAssets' => $draft['originalAssets'],
+            'removedAssetRows' => array_filter(is_array($draft['removedAssetRows'] ?? null) ? $draft['removedAssetRows'] : [], fn (mixed $itemItself, int|string $id): bool => is_bool($itemItself) && is_int($id), ARRAY_FILTER_USE_BOTH),
             'restoreOnOpen' => ($draft['restoreOnOpen'] ?? false) === true,
         ];
     }

@@ -227,20 +227,20 @@ abstract class BaseDemoCreator
                 'name' => $feature['title'],
             ]);
 
-            $page->fill([
-                'parent_id' => $parentPage->id,
-                'layout_id' => $layout->id,
-                'blueprint_id' => $defaultPageType->id,
-                'meta' => [
-                    'icon' => $feature['icon'],
-                ],
-            ]);
-
-            $page->save();
+            if (! $page->exists) {
+                $page->fill([
+                    'parent_id' => $parentPage->id,
+                    'layout_id' => $layout->id,
+                    'blueprint_id' => $defaultPageType->id,
+                    'meta' => [
+                        'icon' => $feature['icon'],
+                    ],
+                ])->save();
+            }
 
             $this->createMedia($page);
 
-            $content = $this->contentModel::query()->updateOrCreate([
+            $content = $this->contentModel::query()->firstOrCreate([
                 'name' => $feature['title'],
             ], [
                 'meta' => [
@@ -310,7 +310,7 @@ abstract class BaseDemoCreator
 
         $testimonialsCollection = new Collection;
 
-        $testimonialType = Blueprint::query()->updateOrCreate([
+        $testimonialType = Blueprint::query()->firstOrCreate([
             'key' => 'testimonial',
             'type' => 'section',
         ], [

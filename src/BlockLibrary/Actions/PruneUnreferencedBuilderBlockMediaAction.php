@@ -6,7 +6,12 @@ namespace Capell\BlockLibrary\Actions;
 
 use Capell\BlockLibrary\Support\BuilderBlockFields;
 use Capell\Core\Models\Media;
+use Capell\Core\Models\PageDraft;
 use Capell\Core\Models\Translation;
+use Capell\Core\Support\PageDrafts\PageDraftParts;
+use Capell\LayoutBuilder\Support\EditorDraft\EditorDraftWorld;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Lorisleiva\Actions\Concerns\AsFake;
 use Lorisleiva\Actions\Concerns\AsObject;
 use WeakMap;
@@ -101,6 +106,8 @@ final class PruneUnreferencedBuilderBlockMediaAction
 
         $allowed = $candidates === null ? null : array_fill_keys($candidates, true);
         $removed = 0;
+        $isInDraft = resolve(EditorDraftWorld::class)->isOpen();
+
         foreach ($mediaOwner->media()->where('collection_name', 'like', 'builder-block-%')->get() as $media) {
             if (preg_match(self::COLLECTION_PATTERN, $media->collection_name) !== 1 || isset($referenced[$media->collection_name])) {
                 continue;
@@ -110,14 +117,24 @@ final class PruneUnreferencedBuilderBlockMediaAction
                 continue;
             }
 
-            if ($media instanceof Media) {
-                foreach ($media->translations()->get() as $metadata) {
-                    $metadata->forceDelete();
-                }
+            // Somebody's draft of a page can still show the picture, and would go live without it.
+            if (! $isInDraft && self::isInADraft($media->collection_name)) {
+                continue;
             }
 
-            $media->forceDelete();
+            $metadata = $media instanceof Media ? $media->translations()->get()->all() : [];
+            $media->delete();
             $removed++;
+
+            // No rollback brings a file back. A save can still be undone, such as a publish that is refused half-way, and
+            // what a draft changes is always undone: visitors see the picture until the draft is live.
+            DB::afterCommit(static function () use ($media, $metadata): void {
+                foreach ($metadata as $words) {
+                    $words->forceDelete();
+                }
+
+                $media->forceDelete();
+            });
         }
 
         if ($removed > 0) {
@@ -125,6 +142,18 @@ final class PruneUnreferencedBuilderBlockMediaAction
         }
 
         return $removed;
+    }
+
+    /**
+     * Whether the draft of a page names the block these pictures belong to. The draft that is going live now does not count:
+     * what it says is being written.
+     */
+    private static function isInADraft(string $collection): bool
+    {
+        return PageDraft::query()
+            ->whereKeyNot(resolve(PageDraftParts::class)->publishing()?->getKey() ?? 0)
+            ->whereLike('parts', '%' . Str::after($collection, 'builder-block-') . '%')
+            ->exists();
     }
 
     /**

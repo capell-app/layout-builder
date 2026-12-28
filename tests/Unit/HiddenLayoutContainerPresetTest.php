@@ -61,3 +61,19 @@ it('inserts a preset saved with a hidden flag as a shown container', function ()
 
     expect(data_get($layout->containers, 'promo.meta'))->toBe(['colspan' => 6]);
 });
+
+it('keeps a widget hidden in a preset, so that inserting or syncing it shows nothing somebody hid', function (bool $linked): void {
+    $site = Site::factory()->create();
+    $layout = Layout::factory()->site($site)->create(['containers' => ['promo' => ['widgets' => [
+        ['widget_key' => 'promo-banner', 'occurrence' => 1, 'meta' => ['hidden' => true]],
+        ['widget_key' => 'promo-text', 'occurrence' => 1, 'meta' => ['hidden' => false]],
+    ]]]]);
+
+    $preset = $linked
+        ? CreateLinkedLayoutPresetAction::run(layout: $layout, site: $site, containerKeys: ['promo'], name: 'Shared promo')
+        : SaveLayoutPresetAction::run($layout, $site, 'Promo strip');
+    $widgets = data_get($preset->snapshot, $linked ? 'items.0.container.widgets' : 'containers.promo.widgets');
+
+    expect(data_get($widgets, '0.meta.hidden'))->toBeTrue()
+        ->and(data_get($widgets, '1.meta.hidden'))->not->toBeTrue();
+})->with(['linked' => true, 'ordinary' => false]);

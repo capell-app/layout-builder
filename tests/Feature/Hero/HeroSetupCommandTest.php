@@ -240,3 +240,56 @@ it('leaves an edited home layout without a hero alone when package setup runs ag
     'edited' => [['main' => ['widgets' => [['widget_key' => 'custom-body']]]], false],
     'still empty' => [[], true],
 ]);
+
+it('leaves an edited results layout alone when package setup runs again', function (): void {
+    resolve(LayoutCreator::class)->setup();
+
+    Widget::factory()->create(['key' => 'custom-body']);
+
+    $containers = ['main' => ['widgets' => [['widget_key' => 'custom-body']]]];
+    $resultsLayout = Layout::query()->where('key', LayoutEnum::Results->value)->firstOrFail();
+    $resultsLayout->update(['containers' => $containers]);
+
+    SetupLayoutBuilderPackageAction::run(CapellCore::getPackage('capell-app/layout-builder'));
+
+    expect($resultsLayout->refresh()->containers)->toBe($containers);
+});
+
+it('keeps what is on an edited home layout when hero setup runs again', function (): void {
+    resolve(LayoutCreator::class)->setup();
+
+    Widget::factory()->create(['key' => 'custom-body']);
+    $hero = Widget::factory()->create(['key' => 'hero', 'name' => 'Our hero', 'meta' => ['height' => 'large']]);
+
+    $containers = [
+        'main' => ['widgets' => [['widget_key' => 'custom-body']]],
+        'aside' => ['widgets' => [['widget_key' => 'custom-body']]],
+    ];
+    $homeLayout = Layout::query()->where('key', LayoutEnum::Home->value)->firstOrFail();
+    $homeLayout->update(['containers' => $containers]);
+
+    capell_artisan('capell:hero-setup')->assertSuccessful();
+
+    $after = $homeLayout->refresh()->containers ?? [];
+
+    expect(array_keys($after))->toBe(['hero', 'main', 'aside'])
+        ->and(data_get($after, 'hero.widgets'))->toBe([['widget_key' => 'hero']])
+        ->and($after['main'] ?? null)->toBe($containers['main'])
+        ->and($after['aside'] ?? null)->toBe($containers['aside'])
+        ->and($hero->refresh()->name)->toBe('Our hero')
+        ->and($hero->getMeta('height'))->toBe('large');
+});
+
+it('leaves an edited home layout alone when the standard layouts are made again', function (): void {
+    resolve(LayoutCreator::class)->setup();
+
+    Widget::factory()->create(['key' => 'custom-body']);
+
+    $containers = ['main' => ['widgets' => [['widget_key' => 'custom-body']]]];
+    $homeLayout = Layout::query()->where('key', LayoutEnum::Home->value)->firstOrFail();
+    $homeLayout->update(['containers' => $containers]);
+
+    resolve(LayoutCreator::class)->setup();
+
+    expect($homeLayout->refresh()->containers)->toBe($containers);
+});

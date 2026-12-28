@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace Capell\LayoutBuilder\Policies;
 
 use Capell\Admin\Policies\Concerns\ResolvesShieldPermission;
+use Capell\Admin\Support\Permissions\CapellAbility;
 use Capell\Admin\Support\SiteScope;
+use Capell\Core\Contracts\Permissions\UserAccess;
 use Capell\Core\Models\Site;
 use Capell\LayoutBuilder\Models\LayoutPreset;
 use Illuminate\Foundation\Auth\User;
@@ -19,7 +21,7 @@ final class LayoutPresetPolicy
 
     public function viewAny(User $user): bool
     {
-        return $this->allows(fn (): bool => $user->checkPermissionTo(self::permission('view_any', self::SUBJECT)));
+        return $this->allows(fn (): bool => resolve(UserAccess::class)->hasPermission($user, self::permission('view_any', self::SUBJECT)));
     }
 
     public function view(User $user, LayoutPreset $preset): bool
@@ -68,18 +70,20 @@ final class LayoutPresetPolicy
             return true;
         }
 
-        if ($user->getAssignedSiteIds()->isNotEmpty() && ! $user->getAssignedSiteIds()->contains($site->getKey())) {
+        $assignedSiteIds = resolve(UserAccess::class)->assignedSiteIds($user);
+
+        if ($assignedSiteIds->isNotEmpty() && ! $assignedSiteIds->contains($site->getKey())) {
             return false;
         }
 
         foreach (['edit_layout', 'update', 'create'] as $ability) {
             $permission = self::permission($ability, self::SUBJECT);
 
-            if (method_exists($user, 'hasPermissionForSite') && $this->allows(fn (): bool => $user->hasPermissionForSite($site, $permission))) {
+            if ($this->allows(fn (): bool => CapellAbility::allowsOnSite($user, $permission, $site))) {
                 return true;
             }
 
-            if ($this->allows(fn (): bool => $user->checkPermissionTo($permission))) {
+            if ($this->allows(fn (): bool => resolve(UserAccess::class)->hasPermission($user, $permission))) {
                 return true;
             }
         }

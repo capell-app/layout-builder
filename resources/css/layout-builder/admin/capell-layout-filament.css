@@ -356,6 +356,27 @@
     color: rgb(15, 23, 42) !important;
 }
 
+/* The rules above are for a light bar. On the dark one they leave slate text on slate. */
+.dark .layout-builder-visual-toolbar :where(.fi-btn:not(.fi-color-primary)) {
+    color: var(--gray-200) !important;
+}
+
+.dark
+    .layout-builder-visual-toolbar
+    :where(
+        .fi-btn:not(.fi-color-primary):hover,
+        .fi-btn:not(.fi-color-primary):focus-visible
+    ) {
+    background: rgba(255, 255, 255, 0.1) !important;
+    color: rgb(255, 255, 255) !important;
+}
+
+.dark
+    .layout-builder-visual-toolbar
+    :where(.fi-btn:not(.fi-color-primary):is(:disabled, .fi-disabled)) {
+    color: var(--gray-400) !important;
+}
+
 .layout-builder-command-group :where(.fi-btn.fi-size-sm) {
     padding-block: 0.3125rem;
 }
@@ -383,6 +404,16 @@
 
 .layout-builder-command-save :where(.fi-btn) {
     box-shadow: none !important;
+}
+
+/* As wide as its longest entry, which is read in full. */
+.layout-builder-layout-actions-dropdown .fi-dropdown-panel {
+    width: max-content;
+}
+
+.layout-builder-layout-actions-dropdown .fi-dropdown-list-item-label {
+    overflow: visible;
+    white-space: normal;
 }
 
 .layout-builder-layout-actions-dropdown :where(.fi-dropdown-list) {
@@ -550,6 +581,35 @@
     height: 0;
     content: '';
     box-shadow: 0 22px 44px rgba(15, 23, 42, 0.08);
+}
+
+.layout-builder-canvas-loading {
+    position: absolute;
+    top: 1rem;
+    left: 50%;
+    z-index: 5;
+    visibility: hidden;
+    transform: translateX(-50%);
+    border-radius: 9999px;
+    background: rgb(15, 23, 42);
+    padding: 0.375rem 0.875rem;
+    color: rgb(255, 255, 255);
+    font-size: 0.8125rem;
+    font-weight: 600;
+}
+
+.layout-builder-canvas-frame[data-canvas-loading] {
+    cursor: progress;
+}
+
+.layout-builder-canvas-frame[data-canvas-loading] iframe {
+    opacity: 0.45;
+    transition: opacity 120ms ease-out;
+}
+
+.layout-builder-canvas-frame[data-canvas-loading]
+    .layout-builder-canvas-loading {
+    visibility: visible;
 }
 
 .layout-builder-preview-status-overlay {
@@ -790,7 +850,8 @@
 .layout-builder-tree-header {
     position: sticky;
     top: 0;
-    z-index: 4;
+    /* Its menu opens over the search box, which comes after it. */
+    z-index: 5;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -808,37 +869,46 @@
     gap: 0.25rem;
 }
 
-.layout-builder-tree-header-actions :where(.fi-icon-btn) {
-    background: rgb(255, 255, 255) !important;
-    color: rgb(71, 85, 105) !important;
+.layout-builder-tree-header-actions
+    :where(.fi-icon-btn, .layout-builder-tree-collapse-button) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin: 0;
+    border: 0;
+    border-radius: 0.5rem;
+    background: rgb(255, 255, 255);
+    color: var(--gray-500);
     box-shadow:
-        inset 0 0 0 1px rgba(15, 23, 42, 0.06),
-        0 6px 14px rgba(15, 23, 42, 0.06) !important;
+        0 0 0 1px rgba(3, 7, 18, 0.1),
+        0 1px 2px rgba(0, 0, 0, 0.05);
 }
 
 .layout-builder-tree-header-actions
-    :where(.fi-icon-btn:hover, .fi-icon-btn:focus-visible) {
-    background: rgb(248, 250, 252) !important;
-    color: rgb(79, 70, 229) !important;
+    :where(.fi-icon-btn, .layout-builder-tree-collapse-button):is(
+        :hover,
+        :focus-visible
+    ) {
+    background: var(--gray-50);
+    color: var(--gray-950);
 }
 
-.layout-builder-tree-collapse-button {
-    display: inline-flex;
-    width: 1.75rem;
-    height: 1.75rem;
-    align-items: center;
-    justify-content: center;
-    border: 0;
-    border-radius: 0.375rem;
-    background: rgb(255, 255, 255);
-    color: rgb(71, 85, 105);
-    box-shadow: none;
+.dark
+    .layout-builder-tree-header-actions
+    :where(.fi-icon-btn, .layout-builder-tree-collapse-button) {
+    background: rgba(255, 255, 255, 0.05);
+    color: var(--gray-400);
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.1);
 }
 
-.layout-builder-tree-collapse-button:hover,
-.layout-builder-tree-collapse-button:focus-visible {
-    background: rgb(248, 250, 252);
-    color: rgb(79, 70, 229);
+.dark
+    .layout-builder-tree-header-actions
+    :where(.fi-icon-btn, .layout-builder-tree-collapse-button):is(
+        :hover,
+        :focus-visible
+    ) {
+    background: rgba(255, 255, 255, 0.1);
+    color: rgb(255, 255, 255);
 }
 
 .dark .layout-builder-tree-header {
@@ -859,17 +929,21 @@
     color: rgb(255, 255, 255);
 }
 
+.layout-builder-page-as-it-is {
+    display: block;
+    width: 100%;
+    height: 70dvh;
+    border: 1px solid rgb(226, 232, 240);
+    border-radius: 0.5rem;
+    background: rgb(255, 255, 255);
+}
+
 .layout-builder-tree-counts {
     margin-top: 0.25rem;
     color: rgb(100, 116, 139);
     font-size: 0.75rem;
     font-weight: 500;
     line-height: 1.25;
-}
-
-.layout-builder-tree-counts span {
-    margin-inline: 0.25rem;
-    opacity: 0.5;
 }
 
 .dark .layout-builder-tree-counts {
@@ -1070,10 +1144,41 @@
     gap: 0;
 }
 
-/* Long widget names wrap so editors can read the whole name; the secondary line stays on one row. */
+/* A name breaks between words, on two lines at most, and its title holds the rest; the secondary line stays on one row. */
 .layout-builder-tree-row-main span {
-    overflow-wrap: anywhere;
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    text-overflow: ellipsis;
     white-space: normal;
+}
+
+/* Lies in the end of its row, which keeps the place free. */
+.layout-builder-tree-row-container:has(+ .layout-builder-tree-every-page) {
+    padding-inline-end: 2.125rem;
+}
+
+.layout-builder-tree-every-page {
+    position: absolute;
+    inset-inline-end: 0.25rem;
+    top: 0.125rem;
+    display: inline-flex;
+    width: 1.75rem;
+    height: 2rem;
+    align-items: center;
+    justify-content: center;
+    border-radius: 0.375rem;
+    color: rgb(75, 85, 99);
+}
+
+.layout-builder-tree-every-page:focus-visible {
+    outline: 2px solid var(--primary-600, rgb(37, 99, 235));
+    outline-offset: -2px;
+}
+
+.dark .layout-builder-tree-every-page {
+    color: rgb(209, 213, 219);
 }
 
 .layout-builder-tree-row-main small {
@@ -1109,28 +1214,22 @@
 
 .layout-builder-inspector-stack {
     display: grid;
+    /* Without a zero minimum, one long line widens the panel and pushes Close off the screen. */
+    grid-template-columns: minmax(0, 1fr);
     gap: 0.875rem;
 }
 
 .layout-builder-inspector-header {
+    position: relative;
     display: flex;
-    align-items: flex-start;
+    align-items: center;
     justify-content: space-between;
     gap: 1rem;
 }
 
-.layout-builder-inspector-header p,
-.layout-builder-inspector-card h4 {
-    margin: 0;
-    color: rgb(100, 116, 139);
-    font-size: 0.75rem;
-    font-weight: 760;
-    letter-spacing: 0;
-    text-transform: uppercase;
-}
-
 .layout-builder-inspector-header h3 {
-    margin: 0.25rem 0 0;
+    margin: 0;
+    overflow-wrap: anywhere;
     color: rgb(15, 23, 42);
     font-size: 1.125rem;
     font-weight: 760;
@@ -1142,16 +1241,6 @@
     flex: 0 0 auto;
     align-items: center;
     gap: 0.375rem;
-}
-
-.layout-builder-inspector-header-actions > span {
-    border-radius: 0.3125rem;
-    background: color-mix(in srgb, var(--primary-500) 10%, transparent);
-    padding: 0.25rem 0.5625rem;
-    color: var(--primary-700);
-    font-size: 0.6875rem;
-    font-weight: 760;
-    text-transform: capitalize;
 }
 
 .layout-builder-inspector-close {
@@ -1177,68 +1266,45 @@
     outline: none;
 }
 
-.layout-builder-inspector-card {
+/* The fields scroll between the panel's title and its Save button, which are always in view. The footer is not laid
+   over the fields: the rich text field scrolls its caret to the edge of this box, and would type behind it. */
+.layout-builder-inspector-scroll {
+    position: relative;
     display: grid;
-    gap: 0.625rem;
-    border: 0;
-    border-radius: 0;
-    background: transparent;
-    padding: 0.625rem 0 0;
-    box-shadow: inset 0 1px 0 rgba(15, 23, 42, 0.08);
+    min-height: 0;
+    flex: 1 1 auto;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    gap: 0.75rem;
+    overflow-y: auto;
+    margin-inline: -1rem;
+    padding-inline: 1rem;
+    /* What is in the panel follows the panel's own width, not the window's. */
+    container: layout-builder-inspector / inline-size;
 }
 
-.dark .layout-builder-inspector-card {
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+.layout-builder-inspector-header,
+.layout-builder-inspector-footer {
+    flex: none;
 }
 
-.layout-builder-inspector-field {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 0.625rem;
-    padding: 0.375rem 0;
-    color: rgb(71, 85, 105);
-    font-size: 0.78125rem;
+.layout-builder-inspector-footer {
+    margin-inline: -1rem;
+    border-top: 1px solid rgba(15, 23, 42, 0.08);
+    padding: 0.75rem 1rem 0;
 }
 
-.layout-builder-inspector-field:not(:last-child) {
-    box-shadow: inset 0 -1px 0 rgba(15, 23, 42, 0.06);
+.dark .layout-builder-inspector-footer {
+    border-top-color: rgba(255, 255, 255, 0.08);
 }
 
-.layout-builder-inspector-field dd {
-    min-width: 0;
-    margin: 0;
-    color: rgb(15, 23, 42);
-    font-weight: 720;
-    overflow-wrap: anywhere;
-    text-align: right;
-    text-transform: capitalize;
-}
-
-.dark .layout-builder-inspector-field {
-    color: rgb(148, 163, 184);
-}
-
-.dark .layout-builder-inspector-field:not(:last-child) {
-    box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.08);
-}
-
-.dark .layout-builder-inspector-field dd {
-    color: rgb(241, 245, 249);
-}
-
-.layout-builder-inspector-actions-grid {
+.layout-builder-inspector-save {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0.375rem;
-}
-
-.layout-builder-inspector-actions-grid > :first-child {
-    grid-column: 1 / -1;
+    gap: 0.5rem;
 }
 
 .layout-builder-inspector-note {
-    margin-top: 0.5rem;
+    margin: 0;
     color: rgb(107, 114, 128);
     font-size: 0.75rem;
 }
@@ -1247,15 +1313,622 @@
     color: rgb(148, 163, 184);
 }
 
-.layout-builder-inspector-action.is-loading,
-.layout-builder-inspector-row-button.is-loading {
+.layout-builder-inspector-upload-failed {
+    color: rgb(185, 28, 28);
+}
+
+.dark .layout-builder-inspector-upload-failed {
+    color: rgb(252, 165, 165);
+}
+
+.layout-builder-inspector-note > p + .fi-btn {
+    margin-top: 0.75rem;
+}
+
+.layout-builder-inspector-intro {
+    display: grid;
+    gap: 0.75rem;
+    padding-bottom: 0.75rem;
+}
+
+.layout-builder-inspector-intro:not(
+    :has(> :not([style*='display: none'], [x-cloak]))
+) {
+    display: none;
+}
+
+.layout-builder-inspector-about {
+    margin: 0;
+    color: rgb(75, 85, 99);
+    font-size: 0.875rem;
+    line-height: 1.45;
+}
+
+.dark .layout-builder-inspector-about {
+    color: rgb(203, 213, 225);
+}
+
+/* The menu hangs from the whole header, so it is never wider than the panel. */
+.layout-builder-inspector-header .layout-builder-inspector-menu {
+    position: static;
+}
+
+/* The three-dot menu and Add content: each opens a short list under its button. */
+.layout-builder-inspector-menu {
+    position: relative;
+}
+
+.layout-builder-inspector-menu > summary {
+    cursor: pointer;
+    list-style: none;
+}
+
+.layout-builder-inspector-menu > summary::-webkit-details-marker {
+    display: none;
+}
+
+.layout-builder-inspector-menu-list {
+    position: absolute;
+    inset-block-start: calc(100% + 0.25rem);
+    inset-inline-end: 0;
+    z-index: 20;
+    display: grid;
+    width: min(18rem, 100%);
+    max-height: min(32rem, calc(100dvh - 9rem));
+    overflow-y: auto;
+    border: 1px solid rgba(15, 23, 42, 0.12);
+    border-radius: 0.5rem;
+    background: rgb(255, 255, 255);
+    padding: 0.25rem;
+    box-shadow: 0 12px 32px rgba(15, 23, 42, 0.18);
+}
+
+.dark .layout-builder-inspector-menu-list {
+    border-color: rgba(255, 255, 255, 0.14);
+    background: rgb(31, 41, 55);
+}
+
+.layout-builder-inspector-menu-item {
+    display: grid;
+    grid-template-columns: 1.25rem minmax(0, 1fr);
+    align-items: start;
+    gap: 0.625rem;
+    border-radius: 0.375rem;
+    padding: 0.5rem 0.625rem;
+    color: rgb(31, 41, 55);
+    font-size: 0.8125rem;
+    font-weight: 500;
+    text-align: start;
+}
+
+.layout-builder-inspector-menu-item > svg {
+    width: 1.125rem;
+    height: 1.125rem;
+    opacity: 0.7;
+}
+
+.layout-builder-inspector-menu-item > span:first-child {
+    grid-column: 1 / -1;
+}
+
+.layout-builder-inspector-menu-item small {
+    display: block;
+    margin-top: 0.125rem;
+    color: rgb(107, 114, 128);
+    font-size: 0.75rem;
+    font-weight: 400;
+}
+
+.layout-builder-inspector-menu-item:not(:disabled):is(:hover, :focus-visible) {
+    background: rgb(243, 244, 246);
+}
+
+.layout-builder-inspector-menu-item:disabled {
+    cursor: not-allowed;
+    opacity: 0.45;
+}
+
+.layout-builder-inspector-menu-item-danger {
+    color: rgb(185, 28, 28);
+}
+
+.dark .layout-builder-inspector-menu-item {
+    color: rgb(243, 244, 246);
+}
+
+.dark .layout-builder-inspector-menu-item small {
+    color: rgb(156, 163, 175);
+}
+
+.dark
+    .layout-builder-inspector-menu-item:not(:disabled):is(
+        :hover,
+        :focus-visible
+    ) {
+    background: rgba(255, 255, 255, 0.08);
+}
+
+.dark .layout-builder-inspector-menu-item-danger {
+    color: rgb(252, 165, 165);
+}
+
+.layout-builder-inspector-menu-list > .layout-builder-inspector-note {
+    padding: 0.5rem 0.625rem;
+}
+
+.layout-builder-inspector-add > summary {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.375rem;
+    border-radius: 0.5rem;
+    padding: 0.5rem 0.75rem;
+    color: var(--primary-700);
+    font-size: 0.875rem;
+    font-weight: 600;
+    box-shadow: inset 0 0 0 1px
+        color-mix(in srgb, var(--primary-600) 45%, transparent);
+}
+
+.layout-builder-inspector-add > summary > svg {
+    width: 1.125rem;
+    height: 1.125rem;
+}
+
+.layout-builder-inspector-add > summary:hover {
+    background: color-mix(in srgb, var(--primary-500) 10%, transparent);
+}
+
+.dark .layout-builder-inspector-add > summary {
+    color: var(--primary-300);
+}
+
+.layout-builder-inspector-add > .layout-builder-inspector-menu-list {
+    inset-inline: 0;
+    width: auto;
+}
+
+.layout-builder-inspector-menu
+    :is(summary, .layout-builder-inspector-menu-item):focus-visible,
+.layout-builder-inspector-group-button:focus-visible {
+    outline: 2px solid var(--primary-600);
+    outline-offset: -2px;
+}
+
+/* A closed group: its name, what it holds now, and one line between it and the next. */
+.layout-builder-inspector-group {
+    border-top: 1px solid rgba(15, 23, 42, 0.1);
+}
+
+.dark .layout-builder-inspector-group {
+    border-top-color: rgba(255, 255, 255, 0.1);
+}
+
+.layout-builder-inspector-group-heading {
+    margin: 0;
+}
+
+.layout-builder-inspector-group-button {
+    display: grid;
+    width: 100%;
+    min-height: 2.75rem;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 0.75rem;
+    border-radius: 0.375rem;
+    padding-block: 0.625rem;
+    text-align: start;
+}
+
+.layout-builder-inspector-group-name {
+    color: rgb(17, 24, 39);
+    font-size: 0.875rem;
+    font-weight: 600;
+}
+
+.layout-builder-inspector-group-value {
+    grid-column: 1;
+    color: rgb(107, 114, 128);
+    font-size: 0.8125rem;
+    overflow-wrap: anywhere;
+}
+
+.layout-builder-inspector-group-chevron {
+    width: 1.125rem;
+    height: 1.125rem;
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    color: rgb(107, 114, 128);
+    transition: transform 150ms ease;
+}
+
+.layout-builder-inspector-group-button[aria-expanded='true']
+    > .layout-builder-inspector-group-chevron {
+    transform: rotate(180deg);
+}
+
+.dark .layout-builder-inspector-group-name {
+    color: rgb(243, 244, 246);
+}
+
+.dark .layout-builder-inspector-group-value {
+    color: rgb(156, 163, 175);
+}
+
+.layout-builder-inspector-group-fields {
+    padding-block: 0.25rem 1rem;
+}
+
+/* A picture that is set: the picture itself, with Replace on it. */
+.layout-builder-widget-picture {
+    display: grid;
+    gap: 0.75rem;
+}
+
+.layout-builder-widget-picture-name {
+    margin-bottom: 0.5rem;
+    color: rgb(3, 7, 18);
+    font-size: 0.875rem;
+    font-weight: 500;
+}
+
+.dark .layout-builder-widget-picture-name {
+    color: rgb(255, 255, 255);
+}
+
+.layout-builder-widget-picture-shown {
+    position: relative;
+    display: flex;
+    justify-content: center;
+    overflow: hidden;
+    border: 1px solid rgba(15, 23, 42, 0.1);
+    border-radius: 0.5rem;
+    background: rgb(243, 244, 246);
+}
+
+.dark .layout-builder-widget-picture-shown {
+    border-color: rgba(255, 255, 255, 0.1);
+    background: rgba(255, 255, 255, 0.05);
+}
+
+.layout-builder-widget-picture-shown > img {
+    min-height: 4rem;
+    max-height: 11rem;
+    max-width: 100%;
+    object-fit: contain;
+}
+
+.layout-builder-widget-picture-replace {
+    position: absolute;
+    inset-block-end: 0.5rem;
+    inset-inline-end: 0.5rem;
+    min-height: 2rem;
+    border: 1px solid rgba(15, 23, 42, 0.15);
+    border-radius: 0.5rem;
+    background: rgb(255, 255, 255);
+    padding-inline: 0.75rem;
+    color: rgb(17, 24, 39);
+    font-size: 0.8125rem;
+    font-weight: 600;
+}
+
+.layout-builder-widget-picture-replace:hover {
+    background: rgb(243, 244, 246);
+}
+
+.layout-builder-widget-picture-replace:focus-visible {
+    outline: 2px solid var(--primary-600);
+    outline-offset: 2px;
+}
+
+.dark .layout-builder-widget-picture-replace {
+    border-color: rgba(255, 255, 255, 0.2);
+    background: rgb(31, 41, 55);
+    color: rgb(243, 244, 246);
+}
+
+.dark .layout-builder-widget-picture-replace:hover {
+    background: rgb(55, 65, 81);
+}
+
+/* The line under a picture belongs to the picture, so no rule parts them. */
+.layout-builder-widget-picture > .layout-builder-inspector-group {
+    border-top: 0;
+}
+
+.layout-builder-widget-picture .layout-builder-inspector-group-fields {
+    display: grid;
+    gap: 1.5rem;
+}
+
+/* The panel is narrow whatever the window is, so its fields never sit side by side. */
+.layout-builder-inspector-panel .layout-builder-inspector-fields .fi-sc {
+    grid-template-columns: minmax(0, 1fr);
+}
+
+.layout-builder-inspector-panel .layout-builder-inspector-fields .fi-grid-col {
+    grid-column: 1 / -1;
+}
+
+/* A row of choices fills the panel, and one wider than it goes on to a second line. */
+.layout-builder-inspector-fields .fi-fo-toggle-buttons.fi-btn-group {
+    display: flex;
+    width: 100%;
+    flex-wrap: wrap;
+}
+
+.layout-builder-inspector-fields .fi-fo-toggle-buttons.fi-btn-group > * {
+    flex: 1 1 auto;
+}
+
+/* No box inside the panel: a section, a fieldset or an open row adds a heading or a line, never an edge and padding. */
+.layout-builder-inspector-fields .fi-fieldset {
+    border: 0;
+    border-radius: 0;
+    padding: 0;
+}
+
+.layout-builder-inspector-fields .fi-fieldset > legend {
+    margin-inline-start: 0;
+    padding: 0 0 0.5rem;
+    font-weight: 600;
+}
+
+.layout-builder-inspector-fields .fi-section {
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+}
+
+.layout-builder-inspector-fields .fi-section > .fi-section-header {
+    padding: 0 0 0.75rem;
+}
+
+.layout-builder-inspector-fields .fi-section > .fi-section-content-ctn {
+    border-top: 0;
+}
+
+.layout-builder-inspector-fields
+    .fi-section
+    > .fi-section-content-ctn
+    > :is(.fi-section-content, .fi-section-footer) {
+    padding: 0;
+}
+
+.layout-builder-inspector-add-language {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+/* The language of the fields under it, in one row. */
+.layout-builder-inspector-language {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-bottom: 1rem;
+}
+
+.layout-builder-inspector-language > label {
+    flex: none;
+    color: rgb(75, 85, 99);
+    font-size: 0.8125rem;
+    font-weight: 500;
+}
+
+.dark .layout-builder-inspector-language > label {
+    color: rgb(156, 163, 175);
+}
+
+.layout-builder-inspector-language > .fi-input-wrp {
+    min-width: 0;
+    flex: 1 1 auto;
+}
+
+.layout-builder-inspector-language > .fi-dropdown {
+    flex: none;
+    margin-inline-start: auto;
+}
+
+.layout-builder-inspector-translations .layout-builder-inspector-note {
+    margin-bottom: 1rem;
+}
+
+/* One line for each row of a list: a handle, the row's name, More, and the arrow that opens it. */
+.layout-builder-inspector-rows
+    :is(.fi-fo-repeater-items, .fi-fo-builder-items) {
+    gap: 0;
+}
+
+.layout-builder-inspector-rows .fi-fo-builder-items > * + * {
+    margin-top: 0;
+}
+
+/* It floats over the next row's name. A new block goes under the list, and More moves it. */
+.layout-builder-inspector-rows .fi-fo-builder-add-between-items-ctn {
+    display: none;
+}
+
+.layout-builder-inspector-rows :is(.fi-fo-repeater-item, .fi-fo-builder-item) {
+    border-radius: 0;
+    background: transparent;
+    border-bottom: 1px solid rgba(15, 23, 42, 0.1);
+    box-shadow: none;
+}
+
+.dark
+    .layout-builder-inspector-rows
+    :is(.fi-fo-repeater-item, .fi-fo-builder-item) {
+    border-bottom-color: rgba(255, 255, 255, 0.1);
+}
+
+.layout-builder-inspector-rows
+    :is(.fi-fo-repeater-item-header, .fi-fo-builder-item-header) {
+    min-height: 2.75rem;
+    gap: 0.5rem;
+    overflow: visible;
+    padding: 0.25rem 0;
+}
+
+.layout-builder-inspector-rows
+    :is(.fi-fo-repeater-item-header-label, .fi-fo-builder-item-header-label) {
+    min-width: 0;
+    flex: 1 1 auto;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.layout-builder-inspector-rows
+    :is(
+        .fi-fo-repeater-item-header-start-actions,
+        .fi-fo-repeater-item-header-end-actions,
+        .fi-fo-builder-item-header-start-actions,
+        .fi-fo-builder-item-header-end-actions,
+        .fi-fo-table-repeater-actions,
+        .fi-fo-simple-repeater-item-actions
+    ) {
+    flex: none;
+    gap: 0.25rem;
+}
+
+/* The menu holds these actions, so the row does not show them a second time. */
+.layout-builder-inspector-rows
+    :is(
+        .fi-fo-repeater-item-header-end-actions,
+        .fi-fo-builder-item-header-end-actions,
+        .fi-fo-table-repeater-actions,
+        .fi-fo-simple-repeater-item-actions
+    ):has(> * > .layout-builder-inspector-row-menu)
+    > :not(
+        :has(> .layout-builder-inspector-row-menu),
+        [class*='collapsible-actions'],
+        :has([data-reorder-handle])
+    ),
+.layout-builder-inspector-rows
+    :is(
+        .fi-fo-repeater-item-header-start-actions,
+        .fi-fo-builder-item-header-start-actions
+    )
+    > :not(:first-child) {
+    display: none;
+}
+
+.layout-builder-inspector-rows .fi-icon-btn {
+    width: var(--layout-builder-hit-target);
+    height: var(--layout-builder-hit-target);
+    margin: 0;
+}
+
+.layout-builder-inspector-rows
+    :is(.fi-fo-repeater-item-content, .fi-fo-builder-item-content) {
+    border-top: 0;
+    padding: 0.5rem 0 1rem;
+}
+
+.layout-builder-inspector-rows
+    :is(.fi-fo-repeater-add, .fi-fo-builder-block-picker) {
+    justify-content: flex-start;
+    margin-top: 0.75rem;
+}
+
+/* A handle and an arrow stand under the panel's own edges, so the name gets the room between them. */
+.layout-builder-inspector-rows
+    :is(
+        .fi-fo-repeater-item-header-start-actions,
+        .fi-fo-builder-item-header-start-actions
+    ) {
+    margin-inline-start: -0.5rem;
+}
+
+.layout-builder-inspector-rows
+    :is(
+        .fi-fo-repeater-item-header-end-actions,
+        .fi-fo-builder-item-header-end-actions
+    ) {
+    margin-inline-end: -0.5rem;
+}
+
+/* A list whose row is one field: the handle, the field and More, in one line. */
+.layout-builder-inspector-rows > table {
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+}
+
+.layout-builder-inspector-rows > table > tbody > tr {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.375rem 0;
+}
+
+.layout-builder-inspector-rows > table > tbody > tr > td:has(.fi-fo-field) {
+    min-width: 0;
+    flex: 1 1 auto;
+}
+
+.layout-builder-inspector-rows > table .fi-fo-field {
+    row-gap: 0;
+}
+
+.layout-builder-inspector-rows > table .fi-fo-field-label-content {
+    position: absolute;
+    overflow: hidden;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+/* A text field's toolbar is one row, however narrow the panel is. */
+.layout-builder-inspector-fields .fi-fo-rich-editor-toolbar {
+    flex-wrap: nowrap;
+    padding: 0.375rem;
+}
+
+.layout-builder-inspector-fields .fi-fo-rich-editor-toolbar-group {
+    width: 100%;
+    gap: 0.25rem;
+}
+
+.layout-builder-inspector-fields
+    .fi-fo-rich-editor-toolbar-group
+    > .fi-fo-rich-editor-dropdown-tool {
+    margin-inline-start: auto;
+}
+
+.layout-builder-inspector-fields .fi-fo-rich-editor-dropdown-tool-trigger {
+    min-width: 2rem;
+}
+
+/* The list behind More is longer than the panel can show under the toolbar, so it scrolls. */
+.layout-builder-inspector-fields .fi-fo-rich-editor-dropdown-tool-panel {
+    max-height: 15rem;
+    overflow-y: auto;
+}
+
+/* Groups under each other touch, so the line between them is the only thing between them. */
+.layout-builder-inspector-fields
+    .fi-grid-col:has(> .fi-sc-component > .layout-builder-inspector-group)
+    ~ .fi-grid-col:has(> .fi-sc-component > .layout-builder-inspector-group) {
+    margin-top: -1.5rem;
+}
+
+/* The line under a picture brings its own room, so the first group after it does not add as much again. */
+.layout-builder-inspector-fields
+    .fi-grid-col:has(> .fi-sc-component > .layout-builder-widget-picture)
+    + .fi-grid-col:has(> .fi-sc-component > .layout-builder-inspector-group) {
+    margin-top: -1rem;
+}
+
+.layout-builder-inspector-action.is-loading {
     position: relative;
     color: transparent;
     pointer-events: none;
 }
 
-.layout-builder-inspector-action.is-loading::after,
-.layout-builder-inspector-row-button.is-loading::after {
+.layout-builder-inspector-action.is-loading::after {
     position: absolute;
     inset: calc(50% - 0.5rem);
     width: 1rem;
@@ -1271,46 +1944,6 @@
     to {
         transform: rotate(360deg);
     }
-}
-
-.layout-builder-inspector-widget-controls h4 {
-    margin-bottom: 0.5rem;
-    color: rgb(82, 97, 91);
-    font-size: 0.75rem;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-}
-
-.layout-builder-inspector-stack-buttons {
-    display: flex;
-    flex-direction: column;
-    gap: 0.375rem;
-}
-
-.layout-builder-inspector-asset-row {
-    display: flex;
-    flex-direction: column;
-    gap: 0.25rem;
-    padding-top: 0.25rem;
-}
-
-.layout-builder-inspector-asset-row-label {
-    color: rgb(82, 97, 91);
-    font-size: 0.6875rem;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-}
-
-.dark .layout-builder-inspector-asset-row-label {
-    color: rgb(148, 163, 184);
-}
-
-.layout-builder-inspector-asset-row-actions {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 0.375rem;
 }
 
 .layout-builder-tree-badge {
@@ -1392,6 +2025,43 @@
     inset: 0;
     z-index: 30;
     background: rgba(15, 23, 42, 0.45);
+}
+
+/* One item to a line, so a long name has room. A long list scrolls and leaves the fields in view. */
+.layout-builder-inspector-items {
+    display: grid;
+    max-height: 13.5rem;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.25rem;
+    overflow-y: auto;
+}
+
+.layout-builder-inspector-item {
+    overflow: hidden;
+    min-height: var(--layout-builder-hit-target);
+    border-radius: 0.375rem;
+    padding: 0.25rem 0.625rem;
+    color: var(--gray-600);
+    font-size: 0.8125rem;
+    text-align: start;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    box-shadow: inset 0 0 0 1px rgba(3, 7, 18, 0.12);
+}
+
+.layout-builder-inspector-item[aria-pressed='true'] {
+    color: var(--primary-600);
+    box-shadow: inset 0 0 0 1px var(--primary-600);
+}
+
+.dark .layout-builder-inspector-item {
+    color: var(--gray-300);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.15);
+}
+
+.dark .layout-builder-inspector-item[aria-pressed='true'] {
+    color: var(--primary-400);
+    box-shadow: inset 0 0 0 1px var(--primary-400);
 }
 
 .layout-builder-responsive-drawer {
@@ -1479,6 +2149,8 @@
 
 /* Refreshed editor shell. Keep this after the legacy builder rules. */
 .layout-builder-visual-editor {
+    /* The panel grows with the editor. The page in the middle always has more than the panel. */
+    --layout-builder-inspector-width: clamp(20rem, 25cqi, 30rem);
     border: 0;
     border-radius: 0.5rem;
     background: rgb(245, 247, 244);
@@ -1555,10 +2227,9 @@
     .layout-builder-visual-grid,
 .layout-builder-visual-editor[data-tree-collapsed='true'][data-inspector-open='false']
     .layout-builder-visual-grid {
-    grid-template-columns: minmax(14rem, 15.5rem) minmax(32rem, 1fr) minmax(
-            16rem,
-            17.5rem
-        );
+    grid-template-columns:
+        minmax(14rem, 15.5rem) minmax(32rem, 1fr)
+        var(--layout-builder-inspector-width);
     min-height: max(44rem, calc(100vh - 12rem));
     background: rgb(241, 244, 242);
     background-image: none;
@@ -1571,7 +2242,9 @@
 
 .layout-builder-visual-editor[data-tree-collapsed='true']
     .layout-builder-visual-grid {
-    grid-template-columns: minmax(32rem, 1fr) minmax(16rem, 17.5rem);
+    grid-template-columns:
+        minmax(32rem, 1fr)
+        var(--layout-builder-inspector-width);
 }
 
 .layout-builder-visual-editor[data-tree-collapsed='true'][data-inspector-open='false']
@@ -1595,7 +2268,12 @@
     border-right-width: 1px;
 }
 
+/* The canvas sets the height and the fields scroll inside it. A tall panel used to lengthen the page, so pressing
+   its Save scrolled the whole editor. */
 .layout-builder-inspector-panel {
+    height: 0;
+    min-height: 100%;
+    overflow: hidden;
     border-left: 1px solid rgba(15, 23, 42, 0.1);
     padding: 1rem;
 }
@@ -1712,14 +2390,11 @@
 
 .layout-builder-inspector-header {
     border-bottom: 1px solid rgba(15, 23, 42, 0.08);
-    padding-bottom: 1rem;
+    padding-bottom: 0.5rem;
 }
 
-.layout-builder-inspector-header p,
-.layout-builder-inspector-card h4 {
-    color: rgb(82, 97, 91);
-    font-size: 0.8125rem;
-    text-transform: none;
+.dark .layout-builder-inspector-header {
+    border-bottom-color: rgba(255, 255, 255, 0.08);
 }
 
 .layout-builder-inspector-header h3 {
@@ -1729,24 +2404,6 @@
 
 .dark .layout-builder-inspector-header h3 {
     color: rgb(248, 250, 252);
-}
-
-.dark .layout-builder-inspector-card h4 {
-    color: rgb(148, 163, 184);
-}
-
-.dark .layout-builder-inspector-header-actions > span {
-    background: color-mix(in srgb, var(--primary-500) 20%, transparent);
-    color: var(--primary-300);
-}
-
-.layout-builder-inspector-field {
-    background: transparent;
-}
-
-.layout-builder-inspector-card {
-    gap: 0.75rem;
-    padding-top: 1rem;
 }
 
 @container (max-width: 72rem) {
@@ -1774,7 +2431,8 @@
         z-index: 35;
         display: flex;
         width: min(28rem, calc(100vw - 2rem));
-        overflow-y: auto;
+        height: auto;
+        min-height: 0;
         border-left: 1px solid rgba(15, 23, 42, 0.1);
         box-shadow: 0 24px 80px rgba(15, 23, 42, 0.3);
     }
@@ -1959,21 +2617,6 @@
 }
 
 @container (max-width: 48rem) {
-    /* Device buttons show only their icons; each keeps its name as a tooltip and for
-       screen readers, so the toolbar fits on one or two tidy rows. */
-    .layout-builder-visual-editor .layout-builder-breakpoint-label {
-        position: absolute;
-        width: 1px;
-        height: 1px;
-        overflow: hidden;
-        clip-path: inset(50%);
-        white-space: nowrap;
-    }
-
-    .layout-builder-visual-editor .layout-builder-breakpoint-button {
-        padding-inline: 0.5rem;
-    }
-
     .layout-builder-visual-editor {
         padding-bottom: 4.5rem;
     }
@@ -2047,9 +2690,8 @@
 
 .layout-builder-visual-toolbar {
     display: flex;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     align-items: center;
-    justify-content: space-between;
     gap: 0.5rem;
     min-height: 0;
     border-bottom: 1px solid var(--gray-100);
@@ -2067,14 +2709,32 @@
 .layout-builder-visual-actions {
     display: flex;
     width: auto;
-    flex-wrap: wrap;
+    flex: none;
+    flex-wrap: nowrap;
     align-items: center;
-    justify-content: flex-end;
+    margin-inline-start: auto;
     gap: 0.5rem;
     overflow: visible;
 }
 
+/* Comes and goes with each action, so it hangs below the toolbar instead of pushing the buttons about. */
+:is(.layout-builder-visual-toolbar, .layout-builder-fullscreen-bar)
+    .layout-builder-action-inline-loading {
+    position: absolute;
+    inset-inline-end: 0.875rem;
+    top: calc(100% + 0.5rem);
+    background: rgb(255, 255, 255);
+    box-shadow: 0 0 0 1px rgba(3, 7, 18, 0.1);
+}
+
+.dark
+    :is(.layout-builder-visual-toolbar, .layout-builder-fullscreen-bar)
+    .layout-builder-action-inline-loading {
+    background: var(--gray-800);
+}
+
 .layout-builder-breakpoint-controls.layout-builder-command-group {
+    flex: none;
     gap: 0;
     border-radius: 0.5625rem;
     background: var(--gray-100);
@@ -2091,7 +2751,9 @@
     gap: 0.125rem;
 }
 
-.layout-builder-visual-editor .layout-builder-breakpoint-button {
+:is(.layout-builder-visual-editor, .layout-builder-fullscreen-bar)
+    .layout-builder-breakpoint-button {
+    flex: none;
     min-width: 0;
     height: 1.875rem;
     gap: 0.375rem;
@@ -2106,37 +2768,43 @@
     transform: none;
 }
 
-.layout-builder-visual-editor .layout-builder-breakpoint-button:hover {
+:is(.layout-builder-visual-editor, .layout-builder-fullscreen-bar)
+    .layout-builder-breakpoint-button:hover {
     background: transparent;
     color: var(--gray-700);
     box-shadow: none;
 }
 
-.layout-builder-visual-editor
+:is(.layout-builder-visual-editor, .layout-builder-fullscreen-bar)
     .layout-builder-breakpoint-button[aria-pressed='true'] {
     background: rgb(255, 255, 255);
     color: var(--gray-950);
     box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
 }
 
-.layout-builder-visual-editor .layout-builder-breakpoint-button svg {
+:is(.layout-builder-visual-editor, .layout-builder-fullscreen-bar)
+    .layout-builder-breakpoint-button
+    svg {
     width: 1rem;
     height: 1rem;
 }
 
-.dark .layout-builder-visual-editor .layout-builder-breakpoint-button {
+.dark
+    :is(.layout-builder-visual-editor, .layout-builder-fullscreen-bar)
+    .layout-builder-breakpoint-button {
     background: transparent;
     color: var(--gray-400);
 }
 
 .dark
-    .layout-builder-visual-editor
+    :is(.layout-builder-visual-editor, .layout-builder-fullscreen-bar)
     .layout-builder-breakpoint-button[aria-pressed='true'] {
     background: rgba(255, 255, 255, 0.1);
     color: rgb(255, 255, 255);
 }
 
-.layout-builder-visual-editor .layout-builder-toolbar-button {
+:is(.layout-builder-visual-editor, .layout-builder-fullscreen-bar)
+    .layout-builder-toolbar-button {
     display: inline-flex;
     height: 2.125rem;
     min-height: 0;
@@ -2156,12 +2824,13 @@
     transform: none;
 }
 
-.layout-builder-visual-editor .layout-builder-toolbar-button:hover {
+:is(.layout-builder-visual-editor, .layout-builder-fullscreen-bar)
+    .layout-builder-toolbar-button:hover {
     background: var(--gray-50);
     color: var(--gray-950);
 }
 
-.layout-builder-visual-editor
+:is(.layout-builder-visual-editor, .layout-builder-fullscreen-bar)
     .layout-builder-toolbar-button[aria-pressed='true'] {
     background: var(--gray-50);
     color: var(--primary-600);
@@ -2169,29 +2838,35 @@
         color-mix(in srgb, var(--primary-600) 35%, transparent);
 }
 
-.layout-builder-visual-editor .layout-builder-toolbar-button svg {
+:is(.layout-builder-visual-editor, .layout-builder-fullscreen-bar)
+    .layout-builder-toolbar-button
+    svg {
     width: 1rem;
     height: 1rem;
     flex: 0 0 auto;
     color: var(--gray-400);
 }
 
-.layout-builder-visual-editor
+:is(.layout-builder-visual-editor, .layout-builder-fullscreen-bar)
     .layout-builder-toolbar-button[aria-pressed='true']
     svg {
     color: currentColor;
 }
 
-.dark .layout-builder-visual-editor .layout-builder-toolbar-button {
+.dark
+    :is(.layout-builder-visual-editor, .layout-builder-fullscreen-bar)
+    .layout-builder-toolbar-button {
     border: 0;
     background: rgba(255, 255, 255, 0.05);
     color: var(--gray-200);
     box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.1);
 }
 
-.dark .layout-builder-visual-editor .layout-builder-toolbar-button:hover,
 .dark
-    .layout-builder-visual-editor
+    :is(.layout-builder-visual-editor, .layout-builder-fullscreen-bar)
+    .layout-builder-toolbar-button:hover,
+.dark
+    :is(.layout-builder-visual-editor, .layout-builder-fullscreen-bar)
     .layout-builder-toolbar-button[aria-pressed='true'] {
     background: rgba(255, 255, 255, 0.1);
     color: rgb(255, 255, 255);
@@ -2199,12 +2874,16 @@
 
 .layout-builder-history-actions {
     display: inline-flex;
+    flex: none;
     gap: 0.25rem;
 }
 
+/* Filament pulls an icon button over its neighbours with a negative margin. */
 .layout-builder-history-actions :where(.fi-icon-btn) {
+    flex: none;
     width: 2.125rem;
     height: 2.125rem;
+    margin: 0;
     border-radius: 0.5rem;
     background: rgb(255, 255, 255);
     color: var(--gray-400);
@@ -2221,6 +2900,64 @@
     background: rgba(255, 255, 255, 0.05);
     color: var(--gray-400);
     box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.1);
+}
+
+/*
+ * Toolbar steps, set by fitToolbar() from the toolbar's own width. A label that gives way
+ * stays the button's name for screen readers, and each button has a title.
+ */
+.layout-builder-visual-toolbar:not([data-compact='0'])
+    .layout-builder-breakpoint-label,
+.layout-builder-visual-toolbar:is([data-compact='2'], [data-compact='3'])
+    .layout-builder-toolbar-button
+    > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+.layout-builder-visual-editor
+    .layout-builder-visual-toolbar:is([data-compact='2'], [data-compact='3'])
+    .layout-builder-toolbar-button {
+    padding-inline: 0.5625rem;
+}
+
+/* These buttons print their label with no element round it. */
+.layout-builder-visual-toolbar:is([data-compact='2'], [data-compact='3'])
+    .fi-btn:not(.fi-color-primary) {
+    gap: 0;
+    min-width: 2.125rem;
+    padding-inline: 0.5rem;
+    font-size: 0;
+}
+
+/* Too narrow for every icon in one row: the devices, Preview and the history keep the first, the rest take a second. */
+.layout-builder-visual-toolbar[data-compact='3'] {
+    flex-wrap: wrap;
+}
+
+.layout-builder-visual-toolbar[data-compact='3']::after {
+    order: 1;
+    flex-basis: 100%;
+    content: '';
+}
+
+.layout-builder-visual-toolbar[data-compact='3']
+    .layout-builder-visual-actions {
+    display: contents;
+}
+
+.layout-builder-visual-toolbar[data-compact='3']
+    .layout-builder-history-actions
+    ~ * {
+    order: 2;
+}
+
+.layout-builder-visual-toolbar[data-compact='3'] .layout-builder-command-save {
+    margin-inline-start: auto;
 }
 
 .layout-builder-visual-editor .layout-builder-editor-status-unsaved {
@@ -2266,25 +3003,23 @@
     background: rgb(3, 7, 18);
 }
 
-.layout-builder-fullscreen-bar {
-    display: flex;
-    align-items: center;
-    gap: 0.75rem;
-    /* Above the builder's sticky toolbar (30), or the publish menu opens behind it. */
-    position: relative;
-    z-index: 35;
-    min-height: 3rem;
-    border-bottom: 1px solid rgba(15, 23, 42, 0.08);
-    background: rgb(255, 255, 255);
-    padding: 0.375rem 0.75rem;
+/* How tall the one bar is, for what has to stay clear of it: the notes that come and go, and the panel on a narrow screen. */
+:root:has(.layout-builder-fullscreen) {
+    --layout-builder-bar-height: 3.5rem;
 }
 
-.layout-builder-fullscreen-publish {
+.layout-builder-fullscreen-bar {
+    position: sticky;
+    top: 0;
+    z-index: 36;
     display: flex;
+    height: var(--layout-builder-bar-height);
     flex: none;
     align-items: center;
-    gap: 0.25rem;
-    margin-inline-start: auto;
+    gap: 0.5rem;
+    border-bottom: 1px solid rgba(15, 23, 42, 0.08);
+    background: rgb(255, 255, 255);
+    padding-inline: 0.75rem;
 }
 
 .dark .layout-builder-fullscreen-bar {
@@ -2297,11 +3032,11 @@
     flex: none;
     align-items: center;
     gap: 0.375rem;
-    min-height: 2.25rem;
+    height: 2.125rem;
     border-radius: 0.5rem;
-    padding: 0 0.625rem;
+    padding: 0 0.5625rem;
     color: rgb(55, 65, 81);
-    font-size: 0.875rem;
+    font-size: 0.8125rem;
     font-weight: 500;
 }
 
@@ -2309,7 +3044,8 @@
     background: rgb(243, 244, 246);
 }
 
-.layout-builder-fullscreen-back:focus-visible {
+.layout-builder-fullscreen-bar
+    :is(a, button):not(.fi-btn, .fi-icon-btn):focus-visible {
     outline: 2px solid var(--primary-600, rgb(37, 99, 235));
     outline-offset: 2px;
 }
@@ -2323,24 +3059,22 @@
 }
 
 .layout-builder-fullscreen-heading {
-    display: flex;
     min-width: 0;
-    flex: 1 1 auto;
-    align-items: baseline;
-    gap: 0.75rem;
-    border-left: 1px solid rgba(15, 23, 42, 0.1);
-    padding-left: 0.75rem;
+    flex: 1 1 0;
+    border-inline-start: 1px solid rgba(15, 23, 42, 0.1);
+    padding-inline-start: 0.75rem;
 }
 
 .dark .layout-builder-fullscreen-heading {
-    border-left-color: rgba(255, 255, 255, 0.12);
+    border-inline-start-color: rgba(255, 255, 255, 0.12);
 }
 
 .layout-builder-fullscreen-title {
     overflow: hidden;
     color: rgb(3, 7, 18);
-    font-size: 0.9375rem;
+    font-size: 0.875rem;
     font-weight: 600;
+    line-height: 1.25rem;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
@@ -2349,16 +3083,242 @@
     color: rgb(255, 255, 255);
 }
 
-.layout-builder-fullscreen-meta {
+/* What is true right now: it comes and goes under the page's name, where it moves no button. */
+.layout-builder-bar-now-line {
     overflow: hidden;
-    color: rgb(75, 85, 99);
-    font-size: 0.8125rem;
+    color: rgb(146, 64, 14);
+    font-size: 0.75rem;
+    font-weight: 500;
+    line-height: 1rem;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
 
-.dark .layout-builder-fullscreen-meta {
-    color: rgb(156, 163, 175);
+.layout-builder-bar-now-line > span + span::before {
+    content: ' \00b7 ';
+}
+
+.dark .layout-builder-bar-now-line {
+    color: rgb(252, 211, 77);
+}
+
+.layout-builder-bar-tools,
+.layout-builder-bar-tools-row,
+.layout-builder-bar-primary {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.layout-builder-fullscreen-bar .layout-builder-breakpoint-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+.layout-builder-fullscreen-bar .layout-builder-breakpoint-button {
+    padding-inline: 0.5rem;
+}
+
+/*
+ * The main button and its arrow are one button in two parts, as in the page form: the same rules stand in Admin's
+ * capell-admin.css under .capell-page-editor.
+ */
+.layout-builder-bar-primary {
+    gap: 0;
+    align-items: stretch;
+}
+
+.layout-builder-bar-primary > .fi-btn {
+    position: relative;
+    min-height: 2.125rem;
+    padding-inline: 1.125rem;
+    white-space: nowrap;
+}
+
+.layout-builder-bar-primary > .fi-btn:has(+ .fi-dropdown) {
+    border-start-end-radius: 0;
+    border-end-end-radius: 0;
+}
+
+.layout-builder-bar-primary > .fi-btn + .fi-dropdown [data-publish-menu] {
+    border-start-start-radius: 0;
+    border-end-start-radius: 0;
+}
+
+.layout-builder-bar-primary [data-publish-menu] {
+    height: 100%;
+    min-width: 2.5rem;
+    min-height: 2.125rem;
+    padding-inline: 0.5rem;
+    /* In the colour of the button's own words, and strong enough to be seen as a line on every theme colour. */
+    border-inline-start: 1px solid
+        color-mix(in srgb, currentcolor 80%, transparent);
+}
+
+.layout-builder-bar-primary [data-publish-menu] > .fi-icon {
+    width: 1.25rem;
+    height: 1.25rem;
+    color: inherit;
+}
+
+/* As wide as its longest words, so that none are cut. */
+.layout-builder-bar-primary .fi-dropdown-panel {
+    width: max-content;
+    min-width: 12rem;
+}
+
+/* What is switched on. */
+.layout-builder-bar-primary .fi-dropdown-list-item[aria-checked='true'] {
+    background: rgb(243, 244, 246);
+}
+
+.dark .layout-builder-bar-primary .fi-dropdown-list-item[aria-checked='true'] {
+    background: rgba(255, 255, 255, 0.08);
+}
+
+.layout-builder-bar-primary .fi-dropdown-list-item[inert] {
+    opacity: 0.5;
+}
+
+/* The turning circle stands in the button's margin: beside the words it would push every button of the bar aside. */
+.layout-builder-bar-primary > .fi-btn .fi-loading-indicator {
+    position: absolute;
+    inset-inline-start: 0.1875rem;
+    width: 0.75rem;
+    height: 0.75rem;
+}
+
+/* The press is taken, also while it waits for a request that was under way. */
+.layout-builder-bar-primary[data-pressed] {
+    cursor: progress;
+}
+
+.layout-builder-bar-primary[data-pressed] :is(.fi-btn, [data-publish-menu]) {
+    opacity: 0.7;
+}
+
+.layout-builder-bar-primary
+    .fi-btn[aria-busy='true']:not(
+        :has(.fi-loading-indicator:not([style*='none']))
+    )::before {
+    position: absolute;
+    inset-inline-start: 0.1875rem;
+    width: 0.625rem;
+    height: 0.625rem;
+    border: 2px solid currentcolor;
+    border-inline-end-color: transparent;
+    border-radius: 50%;
+    animation: layout-builder-bar-turn 0.8s linear infinite;
+    content: '';
+}
+
+@keyframes layout-builder-bar-turn {
+    to {
+        transform: rotate(1turn);
+    }
+}
+
+.layout-builder-bar-primary[inert] {
+    opacity: 0.6;
+}
+
+/* Somebody else editing, and the like: one short line that belongs to the bar, with its answer beside it. */
+.layout-builder-fullscreen
+    :is(
+        [data-capell-content-lock-notices],
+        [data-capell-content-lock-outdated]
+    ) {
+    margin: 0;
+    gap: 0;
+}
+
+.layout-builder-fullscreen [data-capell-content-lock-heartbeat] .fi-callout {
+    align-items: center;
+    border-radius: 0;
+    padding: 0.375rem 1rem;
+}
+
+.layout-builder-fullscreen
+    [data-capell-content-lock-heartbeat]
+    .fi-callout-main {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 0.75rem;
+    margin: 0;
+}
+
+.layout-builder-fullscreen
+    [data-capell-content-lock-heartbeat]
+    .fi-callout-footer
+    .fi-btn {
+    min-height: 1.75rem;
+    padding-block: 0.125rem;
+}
+
+/* Filament's messages come from the top corner, where the bar's buttons stand. */
+:root:has(.layout-builder-fullscreen) .fi-no {
+    inset-block-start: var(--layout-builder-bar-height);
+}
+
+/*
+ * The panel has its own buttons in that corner. Where there is room the messages stand beside it, over the page. Below
+ * 72rem the panel opens over the page from the right, in every language.
+ */
+:root:has(.layout-builder-fullscreen [data-inspector-open='true']) .fi-no {
+    right: 29rem;
+}
+
+@media (min-width: 72.0625rem) {
+    :root:has(.layout-builder-fullscreen [data-inspector-open='true']) .fi-no {
+        right: 1rem;
+        inset-inline-end: calc(clamp(20rem, 25vw, 30rem) + 1rem);
+    }
+}
+
+@media (max-width: 53.99rem) {
+    :root:has(.layout-builder-fullscreen [data-inspector-open='true']) .fi-no {
+        right: 1rem;
+        inset-block-start: calc(var(--layout-builder-bar-height) + 4rem);
+    }
+}
+
+.layout-builder-fullscreen-note {
+    border-block-end: 1px solid rgb(253, 230, 138);
+    background: rgb(255, 251, 235);
+    padding: 0.375rem 1rem;
+    color: rgb(146, 64, 14);
+    font-size: 0.8125rem;
+    line-height: 1.25rem;
+}
+
+.layout-builder-fullscreen-note :is(a, button) {
+    display: inline;
+    padding: 0;
+    color: inherit;
+    font-size: inherit;
+    font-weight: 600;
+    line-height: inherit;
+    text-decoration: underline;
+}
+
+.layout-builder-bar-waiting :is(a, button) {
+    margin-inline-start: 0.5rem;
+}
+
+.layout-builder-bar-waiting .fi-loading-indicator {
+    display: none;
+}
+
+.dark .layout-builder-fullscreen-note {
+    border-block-end-color: rgb(120, 53, 15);
+    background: rgb(28, 25, 23);
+    color: rgb(252, 211, 77);
 }
 
 .layout-builder-fullscreen-body {
@@ -2378,7 +3338,32 @@
 }
 
 .layout-builder-fullscreen .layout-builder-visual-grid {
-    min-height: calc(100dvh - 3rem - 3.75rem);
+    min-height: calc(100dvh - var(--layout-builder-bar-height));
+}
+
+/* With the panels side by side the editor is exactly the window's height, whatever notes sit above it: the structure,
+   the page and the fields each scroll on their own, and the page behind them never does. */
+@media (min-width: 72.01rem) {
+    .layout-builder-fullscreen {
+        height: 100vh;
+        height: 100dvh;
+    }
+
+    .layout-builder-fullscreen-body div:has(.layout-builder-visual-editor),
+    .layout-builder-fullscreen .layout-builder-visual-editor {
+        display: flex;
+        min-height: 0;
+        flex: 1 1 auto;
+        flex-direction: column;
+    }
+
+    .layout-builder-fullscreen
+        .layout-builder-visual-editor[data-tree-collapsed]
+        .layout-builder-visual-grid {
+        min-height: 0;
+        flex: 1 1 0;
+        grid-template-rows: minmax(0, 1fr);
+    }
 }
 
 .layout-builder-fullscreen .layout-builder-impact-note {
@@ -2404,38 +3389,128 @@
     color: rgb(209, 213, 219);
 }
 
-@media (max-width: 639.98px) {
+/* The list of areas and widgets opens over the page, and its own buttons stand at its top: below the bar, too. */
+.layout-builder-fullscreen .layout-builder-responsive-drawer {
+    top: var(--layout-builder-bar-height);
+}
+
+/* The panel opens over the page here, and starts below the bar. */
+@container (max-width: 72rem) {
+    .layout-builder-fullscreen .layout-builder-inspector-panel {
+        top: var(--layout-builder-bar-height);
+    }
+}
+
+@media (max-width: 1023.98px) {
     .layout-builder-fullscreen-back span {
         position: absolute;
         width: 1px;
         height: 1px;
         overflow: hidden;
-        clip: rect(0, 0, 0, 0);
+        clip-path: inset(50%);
         white-space: nowrap;
     }
 
-    .layout-builder-fullscreen-meta {
-        display: none;
+    /* The line itself says what matters, and it needs the room. Who and when is in its title. */
+    /* Whole on two short lines, never cut: saving a shared layout changes pages the person is not looking at. */
+    .layout-builder-bar-now-line {
+        font-size: 0.6875rem;
+        line-height: 0.8125rem;
+        white-space: normal;
     }
 }
 
-/* The page form's outline: the layout's containers and widgets as links into the visual editor. */
-.layout-builder-outline-sections,
+/* What a phone gets in another place: in the panel's title, or in a menu instead of in the bar or on the page. */
+@media (min-width: 768px) {
+    .layout-builder-phone-only {
+        display: none !important;
+    }
+}
+
+/* Below a tablet the bar has where the person is and the one button. The assistant, where there is one, gets a second
+   row: beside them it would leave the page's name and the line under it no room. */
+@media (max-width: 767.98px) {
+    :root:has(.layout-builder-fullscreen .layout-builder-assistant-toggle) {
+        --layout-builder-bar-height: 6.25rem;
+    }
+
+    .layout-builder-fullscreen-bar {
+        flex-wrap: wrap;
+        align-content: center;
+        row-gap: 0.375rem;
+    }
+
+    .layout-builder-fullscreen-heading {
+        padding-inline-start: 0.5rem;
+    }
+
+    .layout-builder-fullscreen-bar .layout-builder-history-actions {
+        display: none;
+    }
+
+    .layout-builder-bar-tools {
+        order: 1;
+        flex: 1 0 100%;
+    }
+
+    .layout-builder-bar-tools:not(:has(.layout-builder-assistant-toggle)) {
+        display: none;
+    }
+
+    .layout-builder-bar-tools-row {
+        width: 100%;
+    }
+}
+
+/* The page form's areas as tabs, inside the page's own tabs: they start at the left edge, with no second inset. */
+.fi-sc-flex > :has(> .layout-builder-outline) {
+    /* Many areas scroll inside their own row, and leave the button its place. */
+    min-width: 0;
+}
+
+.fi-sc-tabs.layout-builder-outline > .fi-tabs {
+    margin-inline: 0;
+    align-self: flex-start;
+}
+
+.fi-sc-tabs.fi-contained .layout-builder-outline > .fi-sc-tabs-tab.fi-active {
+    margin-top: 0.75rem;
+    padding: 0 0.75rem;
+}
+
+.layout-builder-outline-button {
+    white-space: nowrap;
+}
+
+/* Each person's own choice, below that button. */
+.layout-builder-choice {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    color: rgb(55, 65, 81);
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    cursor: pointer;
+}
+
+.dark .layout-builder-choice {
+    color: rgb(229, 231, 235);
+}
+
+/* On a phone the button stands at the left, and its choice below it. */
+@media (max-width: 39.99rem) {
+    .layout-builder-choice {
+        margin-inline-end: auto;
+    }
+}
+
+/* The page form's list of an area's items, each a link into the visual editor. */
 .layout-builder-outline-widgets {
     display: grid;
+    gap: 0.375rem;
     margin: 0;
     padding: 0;
     list-style: none;
-}
-
-.layout-builder-outline-sections {
-    gap: 0.75rem;
-}
-
-.layout-builder-outline-widgets {
-    gap: 0.125rem;
-    margin-top: 0.25rem;
-    padding-inline-start: 1rem;
 }
 
 .layout-builder-outline-link {
@@ -2456,27 +3531,18 @@
     outline-offset: 2px;
 }
 
-.layout-builder-outline-section-link {
-    color: rgb(3, 7, 18);
-    font-weight: 600;
-}
-
 .layout-builder-outline-link-missing {
     color: rgb(180, 83, 9);
 }
 
 .layout-builder-outline-note {
-    margin: 0.25rem 0 0;
+    margin: 0;
     color: rgb(75, 85, 99);
     font-size: 0.875rem;
 }
 
 .dark .layout-builder-outline-link {
     color: rgb(209, 213, 219);
-}
-
-.dark .layout-builder-outline-section-link {
-    color: rgb(255, 255, 255);
 }
 
 .dark .layout-builder-outline-link-missing {
@@ -2543,6 +3609,7 @@
 
     .layout-builder-fullscreen .layout-builder-theme-rail {
         top: 0;
+        height: 100%;
     }
 
     .layout-builder-visual-editor[data-theme-open='true']
@@ -2552,10 +3619,9 @@
 
     .layout-builder-visual-editor[data-theme-open='true'][data-inspector-open='true']
         .layout-builder-visual-grid {
-        grid-template-columns: minmax(16rem, 17.5rem) minmax(0, 1fr) minmax(
-                16rem,
-                17.5rem
-            );
+        grid-template-columns:
+            minmax(16rem, 17.5rem) minmax(0, 1fr)
+            var(--layout-builder-inspector-width);
     }
 
     .layout-builder-visual-editor[data-theme-open='true'][data-inspector-open='false']
@@ -2573,5 +3639,628 @@
         border-top: 1px solid rgba(15, 23, 42, 0.1);
         border-right: 0;
         box-shadow: 0 -12px 40px rgba(15, 23, 42, 0.2);
+    }
+}
+
+/* Assistant: the conversation stands where the panel of a widget does. */
+.layout-builder-fullscreen-bar
+    .layout-builder-toolbar-button.layout-builder-assistant-toggle {
+    position: relative;
+    width: 2.125rem;
+    flex: none;
+    justify-content: center;
+    padding: 0;
+}
+
+.layout-builder-assistant-toggle[aria-expanded='true'] {
+    background: var(--gray-100);
+    color: var(--gray-950);
+}
+
+.dark .layout-builder-assistant-toggle[aria-expanded='true'] {
+    background: rgba(255, 255, 255, 0.15);
+    color: rgb(255, 255, 255);
+}
+
+.layout-builder-fullscreen-bar
+    .layout-builder-toolbar-button
+    > .layout-builder-assistant-dot {
+    position: absolute;
+    top: 0.25rem;
+    right: 0.25rem;
+    width: 0.5rem;
+    height: 0.5rem;
+    border-radius: 9999px;
+    background: var(--primary-600);
+    clip-path: none;
+}
+
+.layout-builder-assistant {
+    --assistant-line: rgba(15, 23, 42, 0.1);
+    --assistant-ink: var(--gray-950);
+    --assistant-soft: var(--gray-600);
+    --assistant-tile: var(--gray-100);
+    --assistant-back: rgb(255, 255, 255);
+
+    display: flex;
+    min-width: 0;
+    height: 0;
+    min-height: 100%;
+    flex-direction: column;
+    overflow: hidden;
+    border-left: 1px solid var(--assistant-line);
+    background: var(--assistant-back);
+    color: var(--assistant-ink);
+    font-size: 0.875rem;
+    line-height: 1.45;
+}
+
+.dark .layout-builder-assistant {
+    --assistant-line: rgba(255, 255, 255, 0.1);
+    --assistant-ink: rgb(248, 250, 252);
+    --assistant-soft: var(--gray-400);
+    --assistant-tile: rgba(255, 255, 255, 0.08);
+    --assistant-back: rgb(17, 24, 39);
+}
+
+.layout-builder-assistant:focus {
+    outline: none;
+}
+
+.layout-builder-assistant :is(h3, h4, p) {
+    margin: 0;
+}
+
+.layout-builder-assistant-header {
+    display: flex;
+    flex: none;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.75rem;
+    border-bottom: 1px solid var(--assistant-line);
+    padding: 0.875rem 1rem;
+}
+
+.layout-builder-assistant-header h3 {
+    font-size: 1rem;
+    font-weight: 600;
+}
+
+.layout-builder-assistant :is(.layout-builder-assistant-header p, form > p) {
+    color: var(--assistant-soft);
+    font-size: 0.8125rem;
+}
+
+.layout-builder-assistant-talk {
+    display: flex;
+    min-height: 0;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: 1.25rem;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 1rem;
+}
+
+.layout-builder-assistant-turn,
+.layout-builder-assistant-examples {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.625rem;
+}
+
+.layout-builder-assistant-turn p {
+    overflow-wrap: anywhere;
+}
+
+/* The lines of what was said, and not those of the page's own code. */
+.layout-builder-assistant-turn p:not(:has(span)),
+.layout-builder-assistant-question span {
+    white-space: pre-line;
+}
+
+.layout-builder-assistant-question {
+    justify-self: end;
+    max-width: 88%;
+    border-radius: 0.875rem 0.875rem 0.125rem;
+    background: var(--assistant-tile);
+    padding: 0.625rem 0.875rem;
+}
+
+.layout-builder-assistant-status {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    color: var(--assistant-soft);
+}
+
+.layout-builder-assistant-status svg {
+    width: 1rem;
+    height: 1rem;
+    flex: none;
+}
+
+.layout-builder-assistant-suggestion,
+.layout-builder-assistant-problem {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: start;
+    gap: 0.375rem;
+    border: 1px solid var(--assistant-line);
+    border-radius: 0.75rem;
+    padding: 0.875rem;
+}
+
+.layout-builder-assistant-suggestion h4 {
+    font-size: 0.875rem;
+    font-weight: 600;
+}
+
+.layout-builder-assistant-suggestion p {
+    color: var(--assistant-soft);
+}
+
+.layout-builder-assistant
+    :is(
+        .layout-builder-assistant-examples,
+        .layout-builder-assistant-suggestion,
+        .layout-builder-assistant-problem
+    )
+    button {
+    display: inline-flex;
+    min-height: 2rem;
+    align-items: center;
+    gap: 0.375rem;
+    border: 1px solid var(--assistant-line);
+    border-radius: 0.5rem;
+    background: var(--assistant-back);
+    padding: 0.25rem 0.75rem;
+    color: inherit;
+    font-weight: 500;
+    text-align: start;
+    cursor: pointer;
+}
+
+.layout-builder-assistant
+    :is(
+        .layout-builder-assistant-examples,
+        .layout-builder-assistant-suggestion,
+        .layout-builder-assistant-problem
+    )
+    button:hover {
+    background: var(--assistant-tile);
+}
+
+.layout-builder-assistant-examples button {
+    justify-self: start;
+}
+
+.layout-builder-assistant-changes,
+.layout-builder-assistant-change {
+    justify-items: stretch;
+}
+
+.layout-builder-assistant-change {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.5rem;
+    border-top: 1px solid var(--assistant-line);
+    padding-block: 0.625rem;
+}
+
+.layout-builder-assistant-change h5 {
+    margin: 0;
+    font-size: 0.8125rem;
+    font-weight: 600;
+}
+
+.layout-builder-assistant-change dl {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: 0.25rem 0.625rem;
+    margin: 0;
+}
+
+.layout-builder-assistant-change dt {
+    color: var(--assistant-soft);
+    font-size: 0.8125rem;
+    line-height: 1.5;
+}
+
+.layout-builder-assistant-change dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+    white-space: pre-line;
+}
+
+.layout-builder-assistant-change dt + dd:not(:last-child) {
+    color: var(--assistant-soft);
+}
+
+.layout-builder-assistant-decide {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.layout-builder-assistant
+    .layout-builder-assistant-decide
+    button.layout-builder-assistant-keep {
+    border-color: var(--primary-500);
+    background: var(--primary-500);
+    color: rgb(17, 24, 39);
+}
+
+.layout-builder-assistant .layout-builder-assistant-decide button:disabled {
+    opacity: 0.6;
+    cursor: default;
+}
+
+.layout-builder-assistant button svg {
+    width: 1rem;
+    height: 1rem;
+    flex: none;
+}
+
+.layout-builder-assistant
+    :is(button, .layout-builder-assistant-talk):focus-visible {
+    outline: 2px solid var(--primary-600);
+    outline-offset: 2px;
+}
+
+.layout-builder-assistant-talk:focus-visible {
+    outline-offset: -2px;
+}
+
+.layout-builder-assistant-form {
+    display: grid;
+    flex: none;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.5rem;
+    border-top: 1px solid var(--assistant-line);
+    padding: 0.875rem 1rem;
+}
+
+.layout-builder-assistant-field {
+    display: flex;
+    align-items: flex-end;
+    gap: 0.5rem;
+}
+
+.layout-builder-assistant-field textarea {
+    min-width: 0;
+    max-height: 10rem;
+    flex: 1 1 auto;
+    field-sizing: content;
+    resize: none;
+    border: 1px solid var(--gray-400);
+    border-radius: 0.625rem;
+    background: transparent;
+    padding: 0.5rem 0.75rem;
+    color: inherit;
+    /* Below 16 pixels a phone zooms into the field. */
+    font-size: 1rem;
+    line-height: 1.4;
+}
+
+.layout-builder-assistant-field textarea::placeholder {
+    color: var(--assistant-soft);
+    opacity: 1;
+}
+
+.layout-builder-assistant-field textarea:focus {
+    border-color: var(--primary-600);
+    outline: 1px solid var(--primary-600);
+    box-shadow: none;
+}
+
+.layout-builder-assistant-field button {
+    display: inline-flex;
+    width: 2.5rem;
+    height: 2.5rem;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    border: 0;
+    border-radius: 0.625rem;
+    background: var(--assistant-tile);
+    color: var(--assistant-ink);
+    cursor: pointer;
+}
+
+.layout-builder-assistant-field button svg {
+    width: 1.25rem;
+    height: 1.25rem;
+}
+
+.layout-builder-assistant-field button:disabled {
+    background: transparent;
+    color: var(--assistant-soft);
+    cursor: default;
+}
+
+.layout-builder-assistant-new {
+    justify-self: start;
+    border: 0;
+    background: transparent;
+    padding: 0.125rem 0;
+    color: inherit;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+    cursor: pointer;
+}
+
+@container (min-width: 72.01rem) {
+    .layout-builder-visual-editor[data-inspector-open='false']:has(
+            .layout-builder-assistant[data-open='true']
+        )
+        .layout-builder-visual-grid {
+        grid-template-columns:
+            minmax(14rem, 15.5rem) minmax(0, 1fr)
+            var(--layout-builder-inspector-width);
+    }
+
+    .layout-builder-visual-editor[data-tree-collapsed='true'][data-theme-open='false'][data-inspector-open='false']:has(
+            .layout-builder-assistant[data-open='true']
+        )
+        .layout-builder-visual-grid {
+        grid-template-columns:
+            minmax(0, 1fr)
+            var(--layout-builder-inspector-width);
+    }
+}
+
+@container (max-width: 72rem) {
+    .layout-builder-assistant {
+        position: fixed;
+        top: var(--layout-builder-bar-height);
+        right: 0;
+        bottom: 0;
+        z-index: 35;
+        width: min(28rem, 100vw);
+        height: auto;
+        min-height: 0;
+        box-shadow: 0 24px 80px rgba(15, 23, 42, 0.3);
+    }
+}
+
+/* Add widget window */
+
+.capell-widget-picker {
+    --picker-line: rgb(229, 231, 235);
+    --picker-soft: rgb(75, 85, 99);
+    --picker-tile: rgb(243, 244, 246);
+    --picker-choice: rgb(37, 99, 235);
+    --picker-choice-back: rgb(239, 246, 255);
+
+    container-type: inline-size;
+    min-width: 0;
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+}
+
+.dark .capell-widget-picker {
+    --picker-line: rgb(63, 63, 70);
+    --picker-soft: rgb(212, 212, 216);
+    --picker-tile: rgb(39, 39, 42);
+    --picker-choice: rgb(96, 165, 250);
+    --picker-choice-back: rgb(23, 37, 84);
+}
+
+.capell-widget-picker [hidden] {
+    display: none;
+}
+
+.capell-widget-picker-search {
+    position: relative;
+}
+
+.capell-widget-picker-search svg {
+    position: absolute;
+    top: 50%;
+    left: 0.875rem;
+    width: 1.25rem;
+    height: 1.25rem;
+    color: var(--picker-soft);
+    pointer-events: none;
+    transform: translateY(-50%);
+}
+
+.capell-widget-picker-search input {
+    width: 100%;
+    height: 2.75rem;
+    padding: 0 0.875rem 0 2.625rem;
+    border: 1px solid rgb(113, 113, 122);
+    border-radius: 0.5rem;
+    background-color: transparent;
+    color: inherit;
+    font-size: 1rem;
+}
+
+.capell-widget-picker-search input:focus {
+    border-color: var(--primary-600);
+    box-shadow: 0 0 0 1px var(--primary-600);
+    outline: 2px solid transparent;
+}
+
+.capell-widget-picker-search input::placeholder {
+    color: var(--picker-soft);
+    opacity: 1;
+}
+
+.capell-widget-picker-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    height: min(28rem, 56vh);
+    margin-top: 0.875rem;
+    border-block: 1px solid var(--picker-line);
+}
+
+.capell-widget-picker-scroll {
+    position: relative;
+    min-height: 0;
+    padding: 0.875rem 0.25rem;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+.capell-widget-picker-heading {
+    padding: 0.25rem 0.5rem 0.375rem;
+    color: var(--picker-soft);
+    font-size: 0.8125rem;
+    font-weight: 600;
+}
+
+.capell-widget-picker-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.25rem;
+    padding-bottom: 0.5rem;
+}
+
+.capell-widget-picker-option {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.6875rem;
+    min-height: 2.75rem;
+    padding: 0.5625rem;
+    border-radius: 0.5625rem;
+    cursor: pointer;
+}
+
+.capell-widget-picker-option:hover {
+    background-color: var(--picker-tile);
+}
+
+.capell-widget-picker-option[aria-selected='true'] {
+    background-color: var(--picker-choice-back);
+    box-shadow: inset 0 0 0 2px var(--picker-choice);
+}
+
+.capell-widget-picker-icon {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 2.125rem;
+    height: 2.125rem;
+    border-radius: 0.5rem;
+    background-color: var(--picker-tile);
+    color: var(--picker-soft);
+}
+
+.capell-widget-picker-icon svg {
+    width: 1.25rem;
+    height: 1.25rem;
+}
+
+.capell-widget-picker-words {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.capell-widget-picker-words b,
+.capell-widget-picker-preview b {
+    display: block;
+    font-weight: 600;
+}
+
+.capell-widget-picker-words span,
+.capell-widget-picker-preview p {
+    display: block;
+    color: var(--picker-soft);
+    font-size: 0.8125rem;
+    line-height: 1.125rem;
+}
+
+.capell-widget-picker-none {
+    display: grid;
+    justify-items: center;
+    gap: 0.5rem;
+    padding: 2.5rem 1rem;
+    overflow-wrap: anywhere;
+    text-align: center;
+}
+
+.capell-widget-picker-none b {
+    font-weight: 600;
+}
+
+.capell-widget-picker-none p {
+    color: var(--picker-soft);
+}
+
+.capell-widget-picker-preview {
+    display: none;
+    min-height: 0;
+    padding: 1.125rem;
+    overflow-y: auto;
+    background-color: var(--picker-tile);
+}
+
+.capell-widget-picker-picture {
+    display: grid;
+    place-items: center;
+    aspect-ratio: 16 / 11;
+    margin-bottom: 0.75rem;
+    border: 1px solid var(--picker-line);
+    border-radius: 0.5rem;
+    background-color: rgb(255, 255, 255);
+    color: rgb(75, 85, 99);
+    overflow: hidden;
+}
+
+.capell-widget-picker-picture img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: top;
+}
+
+.capell-widget-picker-picture svg {
+    width: 3rem;
+    height: 3rem;
+}
+
+.capell-widget-picker-keys {
+    display: none;
+    padding-top: 0.75rem;
+    color: var(--picker-soft);
+    font-size: 0.8125rem;
+}
+
+.capell-widget-picker-keys kbd {
+    display: inline-block;
+    min-width: 1.375rem;
+    padding: 0 0.3125rem;
+    border: 1px solid var(--picker-line);
+    border-radius: 0.25rem;
+    font-family: inherit;
+    text-align: center;
+}
+
+@container (min-width: 34rem) {
+    .capell-widget-picker-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .capell-widget-picker-keys {
+        display: block;
+    }
+}
+
+@container (min-width: 46rem) {
+    .capell-widget-picker-body {
+        grid-template-columns: minmax(0, 1fr) 15.5rem;
+    }
+
+    .capell-widget-picker-scroll {
+        padding-right: 0.75rem;
+    }
+
+    .capell-widget-picker-preview {
+        display: block;
     }
 }

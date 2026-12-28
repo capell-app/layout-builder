@@ -2,6 +2,7 @@
     use Capell\Core\Enums\ContainerWidthEnum;
     use Capell\Frontend\Actions\GetLayoutContainerWidthAction;
     use Capell\Frontend\Data\MainContentRenderHookData;
+    use Capell\LayoutBuilder\Actions\LayoutWidgets\RenderLayoutWidgetAction;
     use Capell\LayoutBuilder\Actions\RenderErrorRecoveryHooksAction;
     use Capell\LayoutBuilder\Actions\WidgetExtensions\RenderPublicWidgetExtensionAction;
     use Capell\LayoutBuilder\Enums\ContainerAlignmentEnum;
@@ -10,6 +11,7 @@
     use Capell\LayoutBuilder\Support\CapellLayoutManager;
     use Capell\LayoutBuilder\Support\LayoutWidgetData;
     use Capell\LayoutBuilder\Support\WidgetExtensions\WidgetExtensionRegistry;
+    use Illuminate\Support\Arr;
 
     $containerWidth = ! empty($container['meta']['container'])
         ? ContainerWidthEnum::from($container['meta']['container'])
@@ -31,6 +33,9 @@
     $currentColspan = (int) $colspan;
     $pageMeta = is_array($page?->meta ?? null) ? $page->meta : [];
     $showHero = ! array_key_exists('show_hero', $pageMeta) || $pageMeta['show_hero'] !== false;
+    $errorRecovery = static fn (): string => ($recoveryHookContext ?? null) instanceof MainContentRenderHookData
+        ? RenderErrorRecoveryHooksAction::run($recoveryHookContext)
+        : '';
 @endphp
 
 @if ($colspan === 12 && $previousColspan && $previousColspan !== 12)
@@ -115,9 +120,20 @@
             if ($columnStart) {
                 $currentColspan += $columnStart - 1;
             }
+
+            // Without a page content widget the suggestions still come before a footer that stands in the layout.
+            $errorRecoveryOutput = str_ends_with((string) $widget->getMetaComponent(), '.footer') ? $errorRecovery() : '';
         @endphp
 
-        @include('capell-layout-builder::components.layout.widget', [
+        @if ($errorRecoveryOutput !== '')
+            <div class="capell-error-recovery">
+                {!! $errorRecoveryOutput !!}
+            </div>
+        @endif
+
+        {{-- One widget that fails is left out; the rest of the page is shown. --}}
+        {!! RenderLayoutWidgetAction::run($widget, $__env, [
+            ...Arr::except(get_defined_vars(), ['__data', '__path']),
             'component' => $component,
             'containerColspan' => $colspan,
             'container' => $container,
@@ -133,11 +149,11 @@
             'widgetKey' => $widgetKey,
             'publicRenderData' => $publicRenderData ?? null,
             'pageSlot' => $pageSlot,
-        ])
+        ]) !!}
 
-        @if ($widgetKey === 'page-content' && ($recoveryHookContext ?? null) instanceof MainContentRenderHookData)
+        @if ($widgetKey === 'page-content')
             @php
-                $errorRecoveryOutput = RenderErrorRecoveryHooksAction::run($recoveryHookContext);
+                $errorRecoveryOutput = $errorRecovery();
             @endphp
             @if ($errorRecoveryOutput !== '')
                 <div class="capell-error-recovery">

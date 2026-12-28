@@ -24,22 +24,12 @@ final class LayoutBuilderContainerWidgetMutationHarness extends LayoutBuilder
         $this->containerWidgets = $containerWidgets;
     }
 
-    public function exposeNormalizeContainerWidgetOccurrences(string $containerKey): void
-    {
-        $this->normalizeContainerWidgetOccurrences($containerKey);
-    }
-
     /**
      * @return array<array-key, mixed>
      */
     public function exposeGetContainerWidgetKeys(): array
     {
         return $this->getContainerWidgetKeys();
-    }
-
-    public function exposeGetLastContainerWidgetOccurrence(string $containerKey, string $widgetKey, ?int $compareIndex = null): int
-    {
-        return $this->getLastContainerWidgetOccurrence($containerKey, $widgetKey, $compareIndex);
     }
 
     #[Override]

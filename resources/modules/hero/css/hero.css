@@ -4,7 +4,44 @@
 }
 
 .hero-background {
-    background: var(--hero-background-color, #f4f7fb);
+    background: var(
+        --hero-surface-color,
+        var(--hero-background-color, #f4f7fb)
+    );
+}
+
+/* A drawn background follows dark mode: the chosen colour becomes a tint of the
+   dark page and the text turns light. A photo or video keeps its own colours. */
+.dark
+    .hero-item:has(.hero-background):not(
+        :has(.hero-bg-img, .swiper-slide-inner > :is(picture, video))
+    ) {
+    color: var(--foundation-body-fg, #e7e5e4);
+
+    .hero-background {
+        --hero-surface-color: color-mix(
+            in oklab,
+            var(--hero-background-color, #f4f7fb) 8%,
+            var(--foundation-page-bg, #121110)
+        );
+    }
+
+    /* Light text runs over the pattern, so even a pale accent colour with a
+       strong overlay has to leave it at 4.5:1. */
+    .hero-background__base {
+        opacity: 0.4;
+    }
+
+    .hero-background__overlay {
+        opacity: min(var(--hero-overlay-opacity, 0.2), 0.2);
+    }
+
+    .hero-content {
+        --tw-prose-body: var(--foundation-body-fg, #e7e5e4);
+        --tw-prose-headings: var(--foundation-heading-fg, #fff);
+        --tw-prose-bold: var(--foundation-heading-fg, #fff);
+        --tw-prose-links: var(--foundation-heading-fg, #fff);
+    }
 }
 
 .hero-background__base,
@@ -35,7 +72,7 @@
             ),
             transparent 42%
         ),
-        var(--hero-background-color, #f4f7fb);
+        var(--hero-surface-color, var(--hero-background-color, #f4f7fb));
 }
 
 .hero-background__overlay {

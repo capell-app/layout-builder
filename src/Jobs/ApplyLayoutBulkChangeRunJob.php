@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Capell\LayoutBuilder\Jobs;
 
+use Capell\Admin\Support\Permissions\CapellAbility;
 use Capell\Core\Actions\Extensions\RunUnderPackageAdmissionAction;
 use Capell\LayoutBuilder\Actions\BulkChanges\ApplyLayoutBulkChangeRunAction;
 use Capell\LayoutBuilder\Enums\LayoutBulkChangeRunStatus;
@@ -17,7 +18,6 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
-use Illuminate\Support\Facades\Gate;
 use Throwable;
 
 final class ApplyLayoutBulkChangeRunJob implements ShouldQueue
@@ -94,6 +94,6 @@ final class ApplyLayoutBulkChangeRunJob implements ShouldQueue
         $actor = $userModel::query()->find($this->actorId);
 
         return $actor instanceof Authenticatable
-            && Gate::forUser($actor)->allows(LayoutBuilderPermissionRegistrar::bulkMutateLayoutsPermission());
+            && CapellAbility::allowsFor($actor, LayoutBuilderPermissionRegistrar::bulkMutateLayoutsPermission());
     }
 }

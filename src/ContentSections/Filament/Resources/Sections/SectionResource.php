@@ -12,6 +12,7 @@ use Capell\Admin\Filament\Concerns\HasNavigationBadge;
 use Capell\Admin\Filament\ListKit\Contracts\DeclaresListKit;
 use Capell\Admin\Filament\ListKit\ListKitChart;
 use Capell\Admin\Filament\ListKit\ListKitTile;
+use Capell\ContentSections\Bridges\PublishingStudio\SectionWorkspaceBridge;
 use Capell\ContentSections\Enums\ConfiguratorTypeEnum;
 use Capell\ContentSections\Enums\LayoutTypeEnum;
 use Capell\ContentSections\Filament\Resources\Sections\Pages\CreateSection;
@@ -27,6 +28,7 @@ use Capell\ContentSections\Support\SectionSiteScope;
 use Capell\ContentSections\Support\SectionUsageScope;
 use Capell\Core\Facades\CapellCore;
 use Capell\Core\Support\TableName;
+use Closure;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Tables\Table;
@@ -88,6 +90,14 @@ class SectionResource extends Resource implements DeclaresListKit
             ]),
             TableName::resolve('sections') . '.site_id',
         );
+    }
+
+    /** A draft is hidden from every list outside its workspace, so its own address is looked up separately. */
+    #[Override]
+    public static function resolveRecordRouteBinding(int|string $key, ?Closure $modifyQuery = null): ?Model
+    {
+        return parent::resolveRecordRouteBinding($key, $modifyQuery)
+            ?? SectionWorkspaceBridge::openDraftByKey(static::getEloquentQuery(), $key, auth()->user());
     }
 
     /**

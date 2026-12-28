@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Capell\LayoutBuilder\Actions;
 
-use Capell\Admin\Actions\ReplicateLayoutAction;
 use Capell\Core\Data\Capabilities\LayoutWidgetPlacementRequestData;
 use Capell\Core\Models\Blueprint;
 use Capell\Core\Models\Layout;
@@ -154,9 +153,9 @@ final class PlaceLayoutWidgetAction
             return $layout;
         }
 
-        $copy = ReplicateLayoutAction::run($layout);
-        $copy->forceFill(['name' => $request->layoutName, 'default' => false])->save();
-        $page->forceFill(['layout_id' => $copy->getKey()])->save();
+        $copy = GiveThePageItsOwnLayoutAction::run($layout, $page);
+        $copy->update(['name' => $request->layoutName]);
+        $page->refresh();
 
         return $copy;
     }

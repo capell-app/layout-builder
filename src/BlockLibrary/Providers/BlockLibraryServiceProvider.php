@@ -30,6 +30,8 @@ use Capell\Core\Facades\CapellCore;
 use Capell\Core\Models\Translation;
 use Capell\Core\Support\Extensions\ExtensionContributionReceiptRegistry;
 use Capell\Core\Support\Packages\AbstractPackageServiceProvider;
+use Capell\LayoutBuilder\Actions\ContentBlocks\OfferOnlyVisibleBlocksAction;
+use Filament\Support\Components\ComponentManager;
 use Illuminate\Contracts\View\Factory as ViewFactory;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\View\FileViewFinder;
@@ -93,7 +95,9 @@ final class BlockLibraryServiceProvider extends AbstractPackageServiceProvider
         CapellCore::registerVendorAsset(VendorAssetData::tailwindSource('resources/modules/block-library/views/**/*.blade.php', self::$packageName));
         // Block views emit this static style; its hash lets a strict public CSP allow it in cached pages.
         $this->app->tag([BlockThemeTokens::class], ProvidesCspHashSources::TAG);
-        ContentBuilder::configureUsing(static function (ContentBuilder $component): void {
+        // By class name: calling it on the component would load the whole component in every command.
+        ComponentManager::resolve()->configureUsing(ContentBuilder::class, static function (ContentBuilder $component): void {
+            OfferOnlyVisibleBlocksAction::run($component);
             $component->afterStateUpdated(static function (ContentBuilder $component): void {
                 SeparateClonedBuilderBlockMediaAction::run($component);
             });
@@ -138,8 +142,8 @@ final class BlockLibraryServiceProvider extends AbstractPackageServiceProvider
                     );
                 });
 
-                $blockDiscovery = resolve(BuilderBlockDiscovery::class);
-                $blockDiscovery->filamentBlocks();
+                // Only the names and classes are needed here. Building the blocks would build every one of their forms.
+                resolve(BuilderBlockDiscovery::class)->discover();
 
                 // Admin owns the content alias; retain the catalog block registration receipt below.
                 resolve(WidgetDiscovery::class)->registerAuthoritative(ContentFilamentWidget::class);

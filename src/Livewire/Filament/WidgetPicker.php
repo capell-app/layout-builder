@@ -4,231 +4,170 @@ declare(strict_types=1);
 
 namespace Capell\LayoutBuilder\Livewire\Filament;
 
-use Capell\Core\Models\Blueprint;
+use Capell\LayoutBuilder\Actions\ResolveWidgetPickerPreviewAction;
 use Capell\LayoutBuilder\Enums\WidgetPickerCategory;
-use Capell\LayoutBuilder\Filament\Resources\Widgets\Tables\WidgetSelectionTable;
+use Capell\LayoutBuilder\Filament\Resources\Widgets\Schemas\WidgetForm;
 use Capell\LayoutBuilder\Models\Widget;
-use Filament\Actions\Action;
-use Filament\Actions\Concerns\InteractsWithActions;
-use Filament\Actions\Contracts\HasActions;
+use Capell\LayoutBuilder\Support\Widgets\SampleWidget;
+use Capell\LayoutBuilder\Support\Widgets\WidgetPlaces;
 use Filament\Facades\Filament;
-use Filament\Schemas\Concerns\InteractsWithSchemas;
-use Filament\Schemas\Contracts\HasSchemas;
-use Filament\Support\Enums\Size;
-use Filament\Tables\Concerns\InteractsWithTable;
-use Filament\Tables\Contracts\HasTable;
-use Filament\Tables\Grouping\Group;
-use Filament\Tables\Table;
 use Illuminate\Auth\AuthenticationException;
-use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Contracts\View\View;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
 use Livewire\Attributes\Locked;
+use Livewire\Attributes\Renderless;
 use Livewire\Component;
-use Livewire\WithoutUrlPagination;
 
 /**
- * The Add widget picker. It opens on a short list of common widgets; searching, or
- * choosing to browse everything, shows every widget grouped by kind. One click on a
- * card adds that widget through the parent layout builder's mounted Add widget action,
- * so the action keeps every check it runs.
+ * The Add widget window: every widget that can be added, the most used first. All of them are on the page from the
+ * start, so searching and choosing with the keyboard need no request. One click or Enter adds the widget through the
+ * parent layout builder's mounted Add widget action, so the action keeps every check it runs. A widget made for one page
+ * of a sample is listed only once something is typed that finds it, unless it stands in this layout.
  */
-class WidgetPicker extends Component implements HasActions, HasSchemas, HasTable
+class WidgetPicker extends Component
 {
-    use InteractsWithActions;
-    use InteractsWithSchemas;
-    use InteractsWithTable;
-    use WithoutUrlPagination;
-
-    /** How many widgets the picker opens on before a search or Browse all. */
-    public const int COMMON_LIMIT = 8;
-
-    private const int SUGGESTED_RANK = 0;
+    /** How many widgets stand under "Most used". */
+    public const int COMMON_LIMIT = 6;
 
     #[Locked]
     public ?string $area = null;
 
-    public bool $browseAll = false;
-
-    /** @var array<int, int>|null */
-    private ?array $blueprintRanks = null;
-
-    private ?int $widgetCount = null;
+    /** @var list<string> The keys of the widgets in the layout as it stands in the editor. */
+    #[Locked]
+    public array $placedKeys = [];
 
     public function mount(): void
+    {
+        $this->assertSignedIn();
+    }
+
+    public function render(): View
+    {
+        $widgets = $this->widgets();
+        // What a record covers, read once for all the widgets that have one.
+        (new EloquentCollection($widgets->filter(SampleWidget::isRecorded(...))->all()))->load(['translations', 'media', 'layoutWidgetAssets']);
+        $samples = $widgets->filter(SampleWidget::is(...));
+        $plain = $widgets->diffKeys($samples);
+        $samplesHere = $samples->filter(fn (Widget $widget): bool => in_array($widget->key, $this->placedKeys, true));
+        $samplesElsewhere = $samples->diffKeys($samplesHere);
+        $used = $plain->filter(static fn (Widget $widget): bool => self::uses($widget) > 0);
+        $common = ($used->isEmpty() ? $plain : $used)->take(self::COMMON_LIMIT);
+        $others = $plain->diffKeys($common)->concat($samplesHere);
+
+        $commonCards = $this->cards($common);
+        $otherCards = $this->cards($others->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE));
+        $cards = $this->withPlaces(
+            [...$commonCards, ...$otherCards, ...$this->cards($samplesElsewhere)],
+            $widgets,
+        );
+
+        return view('capell-layout-builder::livewire.filament.layout-builder.widget-picker', [
+            'groups' => array_filter([
+                $used->isEmpty() ? __('capell-layout-builder::table.widget_category_suggested') : __('capell-layout-builder::table.widget_picker_most_used') => array_slice($cards, 0, count($commonCards)),
+                __('capell-layout-builder::table.widget_picker_others') => array_slice($cards, count($commonCards), count($otherCards)),
+            ]),
+            // On the page, and shown by the browser once somebody types a word that finds them.
+            'samples' => array_slice($cards, count($commonCards) + count($otherCards)),
+            'widgetCount' => count($commonCards) + count($otherCards),
+        ]);
+    }
+
+    /** The picture of one widget, fetched when it is chosen: all of them together would make the window slow to open. */
+    #[Renderless]
+    public function picture(int $widgetId): ?string
+    {
+        $this->assertSignedIn();
+
+        $widget = Widget::query()->with(['image', 'blueprint'])->whereKey($widgetId)->where('status', true)->first();
+
+        return $widget instanceof Widget ? ResolveWidgetPickerPreviewAction::run($widget)->imageUrl : null;
+    }
+
+    private static function uses(Widget $widget): int
+    {
+        $count = $widget->getAttribute('layouts_count');
+
+        return is_numeric($count) ? (int) $count : 0;
+    }
+
+    private function assertSignedIn(): void
     {
         throw_if(! Filament::auth()->check(), AuthenticationException::class);
     }
 
-    public function table(Table $table): Table
-    {
-        WidgetSelectionTable::configure($table);
-
-        $group = Group::make('blueprint_id')
-            ->label(__('capell-layout-builder::table.widget_category'))
-            ->titlePrefixedWithLabel(false)
-            ->getKeyFromRecordUsing(fn (Widget $record): string => (string) $this->rankFor($record))
-            ->getTitleFromRecordUsing(fn (Widget $record): string => $this->groupTitle($this->rankFor($record)))
-            ->orderQueryUsing(fn (Builder $query): Builder => $this->orderByRank($query));
-
-        $table->searchPlaceholder(__('capell-layout-builder::table.widget_picker_search'));
-
-        return $table
-            ->modifyQueryUsing(fn (Builder $query, bool $isResolvingRecord): Builder => $this->showsCommonWidgets() && ! $isResolvingRecord
-                ? $this->commonWidgets($query)
-                : $query)
-            ->filters([])
-            ->headerActions([])
-            ->toolbarActions([])
-            ->emptyStateActions([])
-            ->selectable(false)
-            ->defaultGroup(fn (): ?Group => $this->showsCommonWidgets() ? null : $group)
-            ->groupingSettingsHidden()
-            ->paginated(fn (): bool => ! $this->showsCommonWidgets())
-            ->defaultSort('name')
-            ->recordAction(fn (Widget $record): ?string => $record->status === true ? 'pick' : null)
-            ->recordActions([
-                Action::make('pick')
-                    ->label(__('capell-layout-builder::button.add'))
-                    ->icon('heroicon-m-plus')
-                    ->size(Size::Small)
-                    ->link()
-                    ->disabled(fn (Widget $record): bool => $record->status !== true)
-                    ->action(fn (Widget $record) => $this->pick($record)),
-            ]);
-    }
-
-    public function render(): string
-    {
-        return <<<'BLADE'
-            <div class="capell-layout-builder-widget-picker">
-                {{ $this->table }}
-                @if ($this->showsCommonWidgets() && $this->hiddenWidgetCount() > 0)
-                    <div class="mt-3 text-center">
-                        <x-filament::link tag="button" wire:click="browseAllWidgets" size="sm">
-                            {{ $this->browseAllLabel() }}
-                        </x-filament::link>
-                    </div>
-                @endif
-            </div>
-            BLADE;
-    }
-
-    public function browseAllLabel(): string
-    {
-        return trans_choice('capell-layout-builder::table.widget_picker_browse_all', $this->widgetCount(), ['count' => $this->widgetCount()]);
-    }
-
-    public function browseAllWidgets(): void
-    {
-        $this->browseAll = true;
-        $this->resetPage();
-    }
-
-    public function showsCommonWidgets(): bool
-    {
-        return ! $this->browseAll && blank($this->tableSearch);
-    }
-
-    public function widgetCount(): int
-    {
-        return $this->widgetCount ??= Widget::query()->count();
-    }
-
-    public function hiddenWidgetCount(): int
-    {
-        $shown = min(self::COMMON_LIMIT, Widget::query()->where('status', true)->count());
-
-        return max(0, $this->widgetCount() - $shown);
-    }
-
-    protected function pick(Widget $record): void
-    {
-        if ($record->status !== true) {
-            return;
-        }
-
-        $this->js('$wire.$parent.callMountedAction(' . json_encode(['widget' => $record->getKey()], JSON_THROW_ON_ERROR) . ')');
-    }
-
     /**
-     * The common set: enabled widgets that layouts use most, then the kinds that suit
-     * this area, then by name, so a new site still opens on a sensible short list.
+     * The widgets that layouts use most, then the kinds that suit this area, then by name, so a new site still opens
+     * on a sensible few.
      *
-     * @param  Builder<Widget>  $query
-     * @return Builder<Widget>
+     * @return Collection<int, Widget>
      */
-    private function commonWidgets(Builder $query): Builder
+    private function widgets(): Collection
     {
-        /** @var Builder<Widget> $query */
-        $query = $query->where($query->qualifyColumn('status'), true);
-        // WidgetsTable already counts layouts; counting again selects layouts_count twice, which PostgreSQL rejects in ORDER BY.
-        $query->orderByDesc('layouts_count');
+        $suggested = WidgetPickerCategory::suggestedForArea($this->area);
 
-        return $this->orderByRank($query)->limit(self::COMMON_LIMIT);
-    }
-
-    private function rankFor(Widget $record): int
-    {
-        $blueprintId = filter_var($record->getAttribute('blueprint_id'), FILTER_VALIDATE_INT);
-
-        return ($blueprintId === false ? null : $this->blueprintRanks()[$blueprintId] ?? null) ?? $this->categoryRank(WidgetPickerCategory::Content);
-    }
-
-    private function groupTitle(int $rank): string
-    {
-        if ($rank === self::SUGGESTED_RANK) {
-            return __('capell-layout-builder::table.widget_category_suggested');
-        }
-
-        return (WidgetPickerCategory::cases()[$rank - 1] ?? WidgetPickerCategory::Content)->label();
-    }
-
-    private function categoryRank(WidgetPickerCategory $category): int
-    {
-        if (in_array($category, WidgetPickerCategory::suggestedForArea($this->area), true)) {
-            return self::SUGGESTED_RANK;
-        }
-
-        return (int) array_search($category, WidgetPickerCategory::cases(), true) + 1;
-    }
-
-    /**
-     * @param  Builder<Widget>  $query
-     * @return Builder<Widget>
-     */
-    private function orderByRank(Builder $query): Builder
-    {
-        $ranks = $this->blueprintRanks();
-        $fallback = $this->categoryRank(WidgetPickerCategory::Content);
-
-        if ($ranks === []) {
-            return $query;
-        }
-
-        $sql = 'CASE blueprint_id';
-        $bindings = [];
-
-        foreach ($ranks as $blueprintId => $rank) {
-            $sql .= ' WHEN ? THEN ?';
-            $bindings[] = $blueprintId;
-            $bindings[] = $rank;
-        }
-
-        $bindings[] = $fallback;
-
-        return $query->orderByRaw($sql . ' ELSE ? END', $bindings);
-    }
-
-    /**
-     * @return array<int, int>
-     */
-    private function blueprintRanks(): array
-    {
-        return $this->blueprintRanks ??= Blueprint::query()
-            ->whereIn('id', Widget::query()->select('blueprint_id'))
-            ->get(['id', 'key', 'admin'])
-            ->mapWithKeys(fn (Blueprint $blueprint): array => [
-                (int) filter_var($blueprint->getKey(), FILTER_VALIDATE_INT) => $this->categoryRank(WidgetPickerCategory::forBlueprint($blueprint)),
+        return Widget::query()
+            ->with(['image', 'blueprint'])
+            ->where('status', true)
+            ->withLayoutsCount()
+            ->orderBy('name')
+            ->get()
+            ->filter(WidgetForm::isKnownFor(...))
+            ->sortBy([
+                static fn (Widget $first, Widget $second): int => self::uses($second) <=> self::uses($first),
+                static fn (Widget $first, Widget $second): int => (int) in_array(WidgetPickerCategory::forBlueprint($second->blueprint), $suggested, true)
+                    <=> (int) in_array(WidgetPickerCategory::forBlueprint($first->blueprint), $suggested, true),
             ])
-            ->all();
+            ->values()
+            ->toBase();
+    }
+
+    /**
+     * @param  Collection<int, Widget>  $widgets
+     * @return list<array{id: int, name: string, icon: string, description: string, search: string}>
+     */
+    private function cards(Collection $widgets): array
+    {
+        return array_values($widgets->map(static function (Widget $widget): array {
+            $preview = ResolveWidgetPickerPreviewAction::run($widget, withImage: false);
+            $description = $preview->description !== ''
+                ? $preview->description
+                : (string) __('capell-layout-builder::table.widget_description_fallback', ['widget' => $preview->name]);
+
+            return [
+                'id' => $widget->id,
+                'name' => $preview->name,
+                'icon' => $preview->icon,
+                'description' => $description,
+                'search' => Str::lower(Str::squish($preview->name . ' ' . $description . ' ' . $preview->words)),
+            ];
+        })->all());
+    }
+
+    /**
+     * Widgets with the same name say where they are used.
+     *
+     * @param  list<array{id: int, name: string, icon: string, description: string, search: string}>  $cards
+     * @param  Collection<int, Widget>  $widgets
+     * @return list<array{id: int, name: string, icon: string, description: string, search: string}>
+     */
+    private function withPlaces(array $cards, Collection $widgets): array
+    {
+        $names = array_count_values(array_map(static fn (array $card): string => Str::lower($card['name']), $cards));
+        $ids = array_column(array_filter($cards, static fn (array $card): bool => $names[Str::lower($card['name'])] > 1), 'id');
+
+        if ($ids === []) {
+            return $cards;
+        }
+
+        $wanted = array_flip($ids);
+        $lines = WidgetPlaces::lines($widgets->filter(static fn (Widget $widget): bool => isset($wanted[$widget->id])));
+
+        return array_map(static function (array $card) use ($lines): array {
+            $card['description'] = trim(($lines[$card['id']] ?? '') . ' ' . $card['description']);
+
+            return $card;
+        }, $cards);
     }
 }

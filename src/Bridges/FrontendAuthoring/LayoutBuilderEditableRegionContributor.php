@@ -54,7 +54,8 @@ final class LayoutBuilderEditableRegionContributor
         ];
 
         // A hidden container has no markup on the page, so it has no region to edit there.
-        $containers = LayoutContainerVisibility::visible($layout->getAttribute('containers'));
+        $stored = $layout->getAttribute('containers');
+        $containers = LayoutContainerVisibility::visible($stored);
 
         $widgetKeys = collect($containers)
             ->flatMap(fn (mixed $container): array => LayoutWidgetData::fromContainer(is_array($container) ? $container : []))
@@ -75,6 +76,8 @@ final class LayoutBuilderEditableRegionContributor
             ->keyBy('key');
 
         foreach ($containers as $containerKey => $container) {
+            $editorIndexes = $this->editorIndexes(is_array($stored) ? ($stored[$containerKey] ?? null) : null);
+
             foreach (LayoutWidgetData::fromContainer(is_array($container) ? $container : []) as $widgetIndex => $widgetData) {
                 $widgetKey = LayoutWidgetData::key($widgetData);
                 $widget = $widgetKey === null ? null : $widgets->get($widgetKey);
@@ -83,8 +86,9 @@ final class LayoutBuilderEditableRegionContributor
                     continue;
                 }
 
-                $regions[] = $this->widgetRegion($pageUrl, $page, $layout, $widget, (string) $containerKey, (int) $widgetIndex);
-                $regions[] = $this->widgetAssetsRegion($pageUrl, $page, $layout, $widget, (string) $containerKey, (int) $widgetIndex);
+                $editorIndex = $editorIndexes[$widgetIndex] ?? $widgetIndex;
+                $regions[] = $this->widgetRegion($pageUrl, $page, $layout, $widget, (string) $containerKey, $widgetIndex, $editorIndex);
+                $regions[] = $this->widgetAssetsRegion($pageUrl, $page, $layout, $widget, (string) $containerKey, $widgetIndex, $editorIndex);
             }
         }
 
@@ -94,6 +98,23 @@ final class LayoutBuilderEditableRegionContributor
     public static function widgetSelector(int|string $layoutId, string $containerKey, int $widgetIndex): string
     {
         return '#layout-widget-' . hash('xxh128', $layoutId . ':' . $containerKey . ':' . $widgetIndex);
+    }
+
+    /**
+     * The place each widget on the page has in the editor, which also counts the hidden ones.
+     *
+     * @return list<int>
+     */
+    private function editorIndexes(mixed $container): array
+    {
+        $widgets = is_array($container) && is_array($container['widgets'] ?? null) ? $container['widgets'] : [];
+        $onThePage = array_filter(
+            $widgets,
+            static fn (mixed $widget): bool => ! LayoutContainerVisibility::isHidden($widget)
+                && LayoutWidgetData::key(LayoutWidgetData::normalize($widget)) !== null,
+        );
+
+        return array_map(intval(...), array_keys($onThePage));
     }
 
     private function pageLayoutRegion(PageUrl $pageUrl, Model $page, Layout $layout): EditableRegionPayloadData
@@ -112,7 +133,7 @@ final class LayoutBuilderEditableRegionContributor
         );
     }
 
-    private function widgetRegion(PageUrl $pageUrl, Model $page, Layout $layout, Widget $widget, string $containerKey, int $widgetIndex): EditableRegionPayloadData
+    private function widgetRegion(PageUrl $pageUrl, Model $page, Layout $layout, Widget $widget, string $containerKey, int $widgetIndex, int $editorIndex): EditableRegionPayloadData
     {
         return $this->region(
             pageUrl: $pageUrl,
@@ -128,11 +149,11 @@ final class LayoutBuilderEditableRegionContributor
                 ? $blueprint->name
                 : null,
             containerKey: $containerKey,
-            widgetIndex: $widgetIndex,
+            widgetIndex: $editorIndex,
         );
     }
 
-    private function widgetAssetsRegion(PageUrl $pageUrl, Model $page, Layout $layout, Widget $widget, string $containerKey, int $widgetIndex): EditableRegionPayloadData
+    private function widgetAssetsRegion(PageUrl $pageUrl, Model $page, Layout $layout, Widget $widget, string $containerKey, int $widgetIndex, int $editorIndex): EditableRegionPayloadData
     {
         return $this->region(
             pageUrl: $pageUrl,
@@ -146,7 +167,7 @@ final class LayoutBuilderEditableRegionContributor
             target: sprintf('layout.widget.%s.%d', $containerKey, $widgetIndex),
             description: __('capell-layout-builder::generic.assets'),
             containerKey: $containerKey,
-            widgetIndex: $widgetIndex,
+            widgetIndex: $editorIndex,
         );
     }
 

@@ -32,7 +32,7 @@ final class SectionMediaFields
         if (! $field instanceof SpatieMediaLibraryFileUpload) {
             $field = SpatieMediaLibraryFileUpload::make(Section::BLOCK_MEDIA_COLLECTION)
                 ->collection(Section::BLOCK_MEDIA_COLLECTION)
-                ->maxSize(GetMaxUploadSizeInBytes::run());
+                ->maxSize((int) floor(GetMaxUploadSizeInBytes::run() / 1024));
         }
 
         return $field

@@ -19,6 +19,9 @@ use Capell\LayoutBuilder\Filament\Components\Forms\BorderSelect;
 use Capell\LayoutBuilder\Filament\Components\Forms\ColumnInput;
 use Capell\LayoutBuilder\Filament\Components\Forms\ContainerWidthSelect;
 use Capell\LayoutBuilder\Filament\Components\Forms\HtmlClassInput;
+use Capell\LayoutBuilder\Filament\Components\Forms\Inspector\AdvancedAreaSection;
+use Capell\LayoutBuilder\Filament\Components\Forms\Inspector\InspectorGroup;
+use Capell\LayoutBuilder\Filament\Components\Forms\Inspector\InspectorGroupValue;
 use Capell\LayoutBuilder\Filament\Components\Forms\MarginSelect;
 use Capell\LayoutBuilder\Filament\Components\Forms\PaddingSelect;
 use Capell\LayoutBuilder\Filament\Components\Forms\SpacingSelect;
@@ -30,6 +33,7 @@ use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Schemas\Components\Component;
+use Filament\Schemas\Components\Group;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
@@ -62,85 +66,104 @@ class DefaultLayoutContainerConfigurator implements ConfiguratorInterface
         $context ??= LayoutContainerSchemaContextData::fromSchema($configurator);
 
         return [
-            Section::make(__('capell-layout-builder::generic.layout_and_appearance'))
+            Section::make(__('capell-layout-builder::tab.spacing_and_width'))
                 ->statePath('meta')
                 ->extraAttributes(['data-layout-container-section' => 'appearance'])
                 ->icon(Heroicon::OutlinedAdjustmentsHorizontal)
+                ->description(static fn (Section $component): string => InspectorGroupValue::of($component, self::themeDefault()))
+                ->collapsed()
                 ->columnSpanFull()
                 ->columns(['sm' => 2, 'md' => 3])
                 ->schema([
                     ContainerWidthSelect::make(),
-                    Select::make('alignment')
-                        ->label(__('capell-layout-builder::form.alignment'))
-                        ->options(ContainerAlignmentEnum::class)
-                        ->default(ContainerAlignmentEnum::Stretch->value),
-                    SpacingSelect::make('spacing')
-                        ->helperText(__('capell-admin::generic.container_spacing_help')),
-                    BorderSelect::make('border'),
-                    PaddingSelect::make('padding')
-                        ->helperText(__('capell-layout-builder::generic.padding_base_helper')),
-                    Toggle::make('responsive_padding_enabled')
-                        ->label(__('capell-layout-builder::form.customise_padding_by_breakpoint'))
-                        ->extraAttributes(['data-layout-container-control' => 'responsive-padding'])
-                        ->helperText(__('capell-layout-builder::generic.responsive_padding_helper'))
-                        ->live()
-                        ->dehydrated(false)
-                        ->afterStateHydrated(function (Toggle $component, Get $get): void {
-                            $component->state(filled($get('padding_tablet')) || filled($get('padding_desktop')));
-                        })
-                        ->afterStateUpdated(function (mixed $state, Set $set): void {
-                            if ($state === true) {
-                                return;
-                            }
+                    PaddingSelect::make('padding'),
+                    MarginSelect::make('margin'),
+                    InspectorGroup::make(__('capell-layout-builder::generic.more_spacing_options'))
+                        ->extraAttributes(['data-layout-container-section' => 'more-spacing'])
+                        ->value(static fn (InspectorGroup $component): string => InspectorGroupValue::of($component))
+                        ->columnSpanFull()
+                        ->columns(['sm' => 2, 'md' => 3])
+                        ->schema([
+                            Select::make('alignment')
+                                ->label(__('capell-layout-builder::form.alignment'))
+                                ->options(ContainerAlignmentEnum::class)
+                                ->default(ContainerAlignmentEnum::Stretch->value)
+                                ->placeholder(ContainerAlignmentEnum::Stretch->getLabel()),
+                            SpacingSelect::make('spacing'),
+                            Toggle::make('responsive_padding_enabled')
+                                ->label(__('capell-layout-builder::form.customise_padding_by_breakpoint'))
+                                ->extraAttributes(['data-layout-container-control' => 'responsive-padding'])
+                                ->live()
+                                ->dehydrated(false)
+                                ->afterStateHydrated(function (Toggle $component, Get $get): void {
+                                    $component->state(filled($get('padding_tablet')) || filled($get('padding_desktop')));
+                                })
+                                ->afterStateUpdated(function (mixed $state, Set $set): void {
+                                    if ($state === true) {
+                                        return;
+                                    }
 
-                            $set('padding_tablet', null);
-                            $set('padding_desktop', null);
-                        }),
-                    PaddingSelect::make('padding_tablet')
-                        ->label(__('capell-layout-builder::form.padding_tablet'))
-                        ->extraAttributes(['data-layout-container-field' => 'padding-tablet'])
-                        ->visible(fn (Get $get): bool => $get('responsive_padding_enabled') === true),
-                    PaddingSelect::make('padding_desktop')
-                        ->label(__('capell-layout-builder::form.padding_desktop'))
-                        ->visible(fn (Get $get): bool => $get('responsive_padding_enabled') === true),
+                                    $set('padding_tablet', null);
+                                    $set('padding_desktop', null);
+                                }),
+                            PaddingSelect::make('padding_tablet')
+                                ->label(__('capell-layout-builder::form.padding_tablet'))
+                                ->placeholder(__('capell-layout-builder::form.padding_as_smaller'))
+                                ->extraAttributes(['data-layout-container-field' => 'padding-tablet'])
+                                ->visible(fn (Get $get): bool => $get('responsive_padding_enabled') === true),
+                            PaddingSelect::make('padding_desktop')
+                                ->label(__('capell-layout-builder::form.padding_desktop'))
+                                ->placeholder(__('capell-layout-builder::form.padding_as_smaller'))
+                                ->visible(fn (Get $get): bool => $get('responsive_padding_enabled') === true),
+                        ]),
                 ]),
-            Section::make(__('capell-admin::generic.background'))
+            Section::make(__('capell-layout-builder::generic.border_and_background'))
+                ->icon(Heroicon::OutlinedPhoto)
+                ->description(static fn (Section $component): string => InspectorGroupValue::look($component))
                 ->collapsed()
-                ->columnSpanFull()
-                ->columns(['sm' => 2, 'md' => 3])
-                ->schema(
-                    BackgroundSchema::make(
-                        backgroundCollectionUsing: fn (Get $get): string => $get('key') . '-background',
-                    ),
-                ),
-            ...$this->themeSettingsSections($configurator, $context),
-            Section::make(__('capell-layout-builder::generic.advanced'))
-                ->statePath('meta')
-                ->collapsed()
-                ->icon(Heroicon::OutlinedWrenchScrewdriver)
                 ->columnSpanFull()
                 ->columns(['sm' => 2, 'md' => 3])
                 ->schema([
-                    ColumnInput::make('colspan')
-                        ->label(__('capell-layout-builder::form.colspan'))
-                        ->helperText(__('capell-admin::generic.colspan_info'))
-                        ->default(12),
-                    ColumnInput::make('column_start')
-                        ->label(__('capell-layout-builder::form.column_start')),
-                    CheckboxList::make('hidden_on')
-                        ->label(__('capell-layout-builder::form.hide_on'))
-                        ->options(ResponsiveVisibilityEnum::class)
-                        ->default([])
-                        ->columns(3),
-                    TagSelect::make('tag'),
-                    HtmlClassInput::make('html_class'),
-                    TextInput::make('override_columns')
-                        ->label(__('capell-layout-builder::form.override_columns'))
-                        ->helperText(__('capell-admin::generic.override_columns_info')),
-                    MarginSelect::make('margin')
-                        ->helperText(__('capell-layout-builder::generic.legacy_margin_helper')),
+                    Group::make()
+                        ->statePath('meta')
+                        ->schema([BorderSelect::make('border')]),
+                    ...BackgroundSchema::make(
+                        backgroundCollectionUsing: fn (Get $get): string => $get('key') . '-background',
+                    ),
+                ]),
+            ...$this->themeSettingsSections($configurator, $context),
+            AdvancedAreaSection::make(__('capell-layout-builder::generic.advanced'))
+                ->description(static fn (Section $component): string => InspectorGroupValue::of($component))
+                ->schema([
+                    Group::make()
+                        ->statePath('meta')
+                        ->columnSpanFull()
+                        ->columns(['sm' => 2, 'md' => 3])
+                        ->schema([
+                            ColumnInput::make('colspan')
+                                ->label(__('capell-layout-builder::form.colspan'))
+                                ->helperText(__('capell-admin::generic.colspan_info'))
+                                ->default(12),
+                            ColumnInput::make('column_start')
+                                ->label(__('capell-layout-builder::form.column_start')),
+                            CheckboxList::make('hidden_on')
+                                ->label(__('capell-layout-builder::form.hide_on'))
+                                ->options(ResponsiveVisibilityEnum::class)
+                                ->default([])
+                                ->columns(3),
+                            TagSelect::make('tag'),
+                            HtmlClassInput::make('html_class'),
+                            TextInput::make('override_columns')
+                                ->label(__('capell-layout-builder::form.override_columns'))
+                                ->helperText(__('capell-admin::generic.override_columns_info')),
+                        ]),
                 ]),
         ];
+    }
+
+    private static function themeDefault(): string
+    {
+        return (string) __('capell-layout-builder::form.theme_default');
     }
 
     /**
@@ -180,7 +203,7 @@ class DefaultLayoutContainerConfigurator implements ConfiguratorInterface
             Section::make(__('capell-layout-builder::generic.theme_settings_heading', [
                 'theme' => $themeLabel,
             ]))
-                ->description(__('capell-layout-builder::generic.theme_settings_description'))
+                ->description(static fn (Section $component): string => InspectorGroupValue::of($component, self::themeDefault()))
                 ->statePath('meta.theme_settings.' . $themeKey)
                 ->extraAttributes(['data-layout-container-section' => 'theme'])
                 ->collapsed()

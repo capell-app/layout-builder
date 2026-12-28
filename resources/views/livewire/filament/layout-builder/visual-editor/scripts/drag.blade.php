@@ -308,14 +308,28 @@
                     region.textContent = text;
                 }, 50);
             },
+            // The panel stays with the widget it shows, and so does what was typed there: nothing has to be asked.
             movePreviewNode(drop) {
-                this.actionLoading = true;
-                this.selectedNode = null;
+                const root = this.editorRoot;
+                const wire = this.editorWire();
+                const chosen = this.selectedNode;
 
-                return Promise.resolve(this.editorWire().$call(drop.method, ...drop.args))
-                    .then(() => this.editorWire().$call('refreshVisualPreview'))
-                    .then(() => this.afterLivewirePreviewMutation())
+                this.actionLoading = true;
+                // Until the canvas knows the new places, the chosen place names another widget.
+                root.clbWidgetsMoving = true;
+
+                // The server says where the chosen widget went, so it has to know which one that is.
+                if (chosen) wire.$call('selectPreviewNode', chosen);
+
+                return Promise.resolve(wire.$call(drop.method, ...drop.args))
+                    .then(() => wire.$call('refreshVisualPreview'))
+                    .then(() => {
+                        this.selectedNode = chosen ? (wire.selectedPreviewNodeHandle ?? null) : null;
+
+                        return this.afterLivewirePreviewMutation();
+                    })
                     .finally(() => {
+                        root.clbWidgetsMoving = false;
                         this.actionLoading = false;
                     });
             },

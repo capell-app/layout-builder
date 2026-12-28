@@ -14,6 +14,8 @@ use Capell\LayoutBuilder\Models\LayoutBulkChangeResult;
 use Capell\LayoutBuilder\Models\LayoutBulkChangeRun;
 use Capell\LayoutBuilder\Models\Widget;
 use Capell\LayoutBuilder\Models\WidgetAsset;
+use Capell\LayoutBuilder\Support\LayoutWidgetData;
+use Capell\LayoutBuilder\Support\PageItemsLock;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use LogicException;
@@ -66,17 +68,18 @@ final class ApplyLayoutBulkChangeRunAction
 
                 $current = is_array($layout->containers) ? $layout->containers : [];
 
-                if (PreviewLayoutBulkChangeAction::hashContainers($current) !== $result->original_container_hash) {
+                // The stored hash of an older run may have been made another way, so the stored areas are compared.
+                if (PreviewLayoutBulkChangeAction::hashContainers($current) !== PreviewLayoutBulkChangeAction::hashContainers($result->original_containers ?? [])) {
                     $drifted++;
                     $result->update(['status' => LayoutBulkChangeResultStatus::Drifted, 'skipped_reason' => 'The layout changed after this preview was generated.']);
 
                     continue;
                 }
 
-                $layout->containers = $result->proposed_containers ?? [];
-                $layout->save();
-                $this->migratePageScopedAssets($layout, $result);
+                // First, while the items are still where the removed widget was. The save moves or keeps all others.
                 $this->deleteRemovedPageScopedAssets($layout, $operation, $result);
+                $layout->setAttribute('containers', LayoutWidgetData::withMovedOrigins($result->proposed_containers ?? [], $this->movedPositions($result)));
+                $layout->save();
                 $applied++;
                 $result->update(['status' => LayoutBulkChangeResultStatus::Applied, 'applied_at' => Date::now()]);
             }
@@ -96,47 +99,13 @@ final class ApplyLayoutBulkChangeRunAction
         });
     }
 
-    private function migratePageScopedAssets(Layout $layout, LayoutBulkChangeResult $result): void
-    {
-        $changes = $result->changes ?? [];
-        $assetMoves = $this->arrayList($changes['asset_moves'] ?? []);
-
-        if ($assetMoves === []) {
-            return;
-        }
-
-        $pageIdsByType = $this->pageIdsByTypeForLayout($layout);
-
-        foreach ($assetMoves as $assetMove) {
-            $widget = Widget::query()->where('key', $this->stringValue($assetMove['widget_key'] ?? null))->first();
-
-            if (! $widget instanceof Widget) {
-                continue;
-            }
-
-            foreach ($pageIdsByType as $pageType => $pageIds) {
-                foreach (array_chunk($pageIds, $this->assetChunkSize()) as $pageIdChunk) {
-                    WidgetAsset::query()
-                        ->where('widget_id', $widget->id)
-                        ->where('container', $this->stringValue($assetMove['from_container'] ?? null))
-                        ->where('occurrence', $this->integerValue($assetMove['from_occurrence'] ?? null, 1))
-                        ->where('pageable_type', $pageType)
-                        ->whereIn('pageable_id', $pageIdChunk)
-                        ->update([
-                            'container' => $this->stringValue($assetMove['to_container'] ?? null),
-                            'occurrence' => $this->integerValue($assetMove['to_occurrence'] ?? null, 1),
-                        ]);
-                }
-            }
-        }
-    }
-
     private function deleteRemovedPageScopedAssets(Layout $layout, LayoutBulkWidgetOperationData $operation, LayoutBulkChangeResult $result): void
     {
         if ($operation->typeEnum() !== LayoutBulkWidgetOperationType::RemoveWidget || $operation->removeWidgetAssetMode !== 'delete_page_scoped') {
             return;
         }
 
+        PageItemsLock::lockPagesOf($layout);
         $changes = $result->changes ?? [];
         $pageIdsByType = $this->pageIdsByTypeForLayout($layout);
 
@@ -159,39 +128,5 @@ final class ApplyLayoutBulkChangeRunAction
                 }
             }
         }
-    }
-
-    /**
-     * @return list<array<string, mixed>>
-     */
-    private function arrayList(mixed $value): array
-    {
-        if (! is_array($value)) {
-            return [];
-        }
-
-        $items = [];
-
-        foreach ($value as $item) {
-            if (is_array($item)) {
-                $items[] = array_filter(
-                    $item,
-                    is_string(...),
-                    ARRAY_FILTER_USE_KEY,
-                );
-            }
-        }
-
-        return $items;
-    }
-
-    private function stringValue(mixed $value): string
-    {
-        return is_string($value) || is_numeric($value) ? (string) $value : '';
-    }
-
-    private function integerValue(mixed $value, int $fallback): int
-    {
-        return is_numeric($value) ? (int) $value : $fallback;
     }
 }

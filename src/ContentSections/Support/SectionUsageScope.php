@@ -7,6 +7,8 @@ namespace Capell\ContentSections\Support;
 use Capell\Admin\Support\MediaScope;
 use Capell\Admin\Support\SiteScope;
 use Capell\ContentSections\Actions\BuildSectionUsageSummaryAction;
+use Capell\ContentSections\Models\Section;
+use Capell\Core\Contracts\Permissions\UserAccess;
 use Capell\Core\Facades\CapellCore;
 use Capell\Core\Models\Layout;
 use Capell\LayoutBuilder\Models\WidgetAsset;
@@ -41,9 +43,26 @@ final class SectionUsageScope
      */
     public static function applyPlacedForCurrentActor(Builder $query): Builder
     {
-        $query->whereNotNull('pageable_type')->whereNotNull('pageable_id');
+        $query->inUse()->whereNotNull('pageable_type')->whereNotNull('pageable_id');
 
         return self::applyPageableScopeForCurrentActor($query);
+    }
+
+    /**
+     * Every widget item that places the section, whoever asks and whatever site or workspace it is in. For deciding
+     * what a change to the section reaches; never for showing somebody where it is used.
+     *
+     * @return list<WidgetAsset>
+     */
+    public static function everyPlacementOf(Section $section): array
+    {
+        $key = $section->getKey();
+
+        return array_values((new WidgetAsset)->newQueryWithoutScopes()
+            ->where('asset_type', $section->getMorphClass())
+            ->where('asset_id', is_int($key) || is_string($key) ? (string) $key : '')
+            ->get()
+            ->all());
     }
 
     /**
@@ -62,7 +81,7 @@ final class SectionUsageScope
             return $query;
         }
 
-        $assignedSiteIds = $actor->getAssignedSiteIds();
+        $assignedSiteIds = resolve(UserAccess::class)->assignedSiteIds($actor);
 
         if ($assignedSiteIds->isEmpty()) {
             return $query->whereHasMorph(

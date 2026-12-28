@@ -134,3 +134,26 @@ test('can search parent results', function (): void {
     $livewire->call('callSchemaComponentMethod', $component->getKey(), $parent->name)
         ->assertSuccessful();
 });
+
+test('text sent by a browser is stored the way the editor writes it', function (): void {
+    $language = Language::factory()->create();
+    $site = Site::factory()->state(['language_id' => $language->id])->withTranslations(collect([$language]))->create();
+    $blueprint = (new ContentBlueprintFactory)->default()->create();
+    assert($blueprint instanceof Blueprint);
+    $key = (string) Str::uuid();
+
+    livewire(CreateSection::class)
+        ->set('data.translations', [])
+        ->fillForm([
+            'blueprint_id' => $blueprint->getKey(),
+            'name' => 'Typed section',
+            'translations' => [$key => ['language_id' => $language->getKey(), 'title' => 'Typed section', 'content' => 'Before']],
+        ])
+        ->set("data.translations.{$key}.content", 'Fish & chips<script>alert(1)</script><img src="x" onerror="alert(1)">')
+        ->call('create')
+        ->assertHasNoFormErrors();
+
+    $content = Translation::query()->where('translatable_type', 'section')->where('title', 'Typed section')->sole()->content;
+
+    expect($content)->toStartWith('<p>')->toContain('Fish &amp; chips')->not->toContain('<script')->not->toContain('onerror');
+});

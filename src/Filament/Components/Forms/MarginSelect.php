@@ -18,6 +18,7 @@ class MarginSelect extends Select
             ->afterStateHydrated(function (Select $component, mixed $state): void {
                 $component->state(self::normalizeHydratedState($state));
             })
+            ->placeholder(__('capell-layout-builder::form.theme_default'))
             ->options(WidgetSpacingValue::class);
     }
 

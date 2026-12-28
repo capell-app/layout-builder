@@ -16,7 +16,6 @@ it('separates inspected release evidence from optional replacement targets', fun
     ];
 
     $optionalReplacementIds = [
-        'layout-builder-editor-content-first',
         'layout-builder-responsive-preview',
         'layout-builder-tree-selection',
         'layout-builder-tree-keyboard-search',
@@ -28,7 +27,7 @@ it('separates inspected release evidence from optional replacement targets', fun
         'layout-example-full-width-public',
     ];
 
-    $deferredMarketplaceIds = [
+    $editorActionIds = [
         'layout-builder-add-widget-action',
         'layout-builder-add-container-action',
         'layout-builder-edit-widget-action',
@@ -39,7 +38,7 @@ it('separates inspected release evidence from optional replacement targets', fun
         ->not->toContain('layout-example-main-sidebar-admin')
         ->toContain(...$requiredIds)
         ->toContain(...$optionalReplacementIds)
-        ->toContain(...$deferredMarketplaceIds);
+        ->toContain(...$editorActionIds);
 
     foreach ($requiredIds as $requiredId) {
         $entry = $entries->firstWhere('id', $requiredId);
@@ -61,13 +60,13 @@ it('separates inspected release evidence from optional replacement targets', fun
             ->and($entry['notes'] ?? '')->not->toBe('');
     }
 
-    foreach ($deferredMarketplaceIds as $deferredMarketplaceId) {
-        $entry = $entries->firstWhere('id', $deferredMarketplaceId);
+    foreach ($editorActionIds as $editorActionId) {
+        $entry = $entries->firstWhere('id', $editorActionId);
 
         expect($entry)
             ->not->toBeNull()
             ->and($entry['required'] ?? true)->toBeFalse()
-            ->and($entry['notes'] ?? '')->toBe('Deferred: the current fixture evidence has been retired. Replace it with an authentic installed-App route capture before Marketplace promotion.');
+            ->and($entry['notes'] ?? '')->toStartWith('The real visual editor');
     }
 });
 
@@ -177,34 +176,41 @@ it('captures widget integrity states through authenticated native widget screens
 it('uses stable selector interactions for admin screenshot captures that the workbench can drive', function (): void {
     $entries = collect(layout_builder_screenshot_entries())->keyBy('id');
 
+    // The structure column is closed when the editor opens.
+    $openMenu = ['type' => 'click', 'selector' => '[data-publish-menu]'];
+    // All pictures share one browser, which remembers that it is open: the button would close it again, and this key never does.
+    $openStructure = ['type' => 'press', 'selector' => 'body', 'value' => '/'];
     $expectedInteractions = [
         'layout-builder-add-widget-action' => [
-            ['type' => 'click', 'selector' => '[data-layout-builder-tree-item="main"]'],
-            ['type' => 'waitFor', 'selector' => '[data-layout-builder-selected="true"]'],
-            ['type' => 'click', 'selector' => '[data-layout-builder-action="add-widget"]:visible'],
+            $openStructure,
+            ['type' => 'click', 'selector' => '[data-layout-builder-action="tree-add-widget"]:visible'],
             ['type' => 'waitFor', 'selector' => '.fi-modal-window:visible'],
         ],
         'layout-builder-add-container-action' => [
-            ['type' => 'click', 'selector' => '[data-layout-builder-action="add-container"]:visible'],
-            ['type' => 'waitFor', 'selector' => '.fi-modal-window:visible'],
+            $openStructure,
+            ['type' => 'click', 'selector' => '.layout-builder-layout-actions-dropdown button:visible'],
+            ['type' => 'waitFor', 'selector' => '[data-layout-builder-action="add-container"]:visible'],
         ],
         'layout-builder-edit-widget-action' => [
-            ['type' => 'click', 'selector' => '[data-layout-builder-tree-widget]'],
-            ['type' => 'waitFor', 'selector' => '[data-layout-builder-action="edit-widget"]:visible'],
-            ['type' => 'click', 'selector' => '[data-layout-builder-action="edit-widget"]:visible'],
-            ['type' => 'waitFor', 'selector' => '.fi-modal-window:visible'],
+            $openStructure,
+            ['type' => 'click', 'selector' => '[data-layout-builder-tree-widget]:visible'],
+            ['type' => 'waitFor', 'selector' => '.layout-builder-inspector-panel .tiptap:has-text("Explore practical workshops")'],
         ],
         'layout-builder-edit-container-action' => [
-            ['type' => 'click', 'selector' => '[data-layout-builder-tree-item="main"]'],
+            $openStructure,
+            ['type' => 'click', 'selector' => '[data-layout-builder-tree-item="main"] .layout-builder-tree-row-container:visible'],
             ['type' => 'waitFor', 'selector' => '[data-layout-builder-action="edit-container"]:visible'],
             ['type' => 'click', 'selector' => '[data-layout-builder-action="edit-container"]:visible'],
             ['type' => 'waitFor', 'selector' => '.fi-modal-window:visible'],
             ['type' => 'waitFor', 'selector' => '[data-layout-container-section="appearance"]'],
+            ['type' => 'click', 'selector' => '[data-layout-container-section="appearance"] .fi-section-header'],
+            ['type' => 'click', 'selector' => '[data-layout-container-section="more-spacing"] button'],
             ['type' => 'click', 'selector' => '[data-layout-container-control="responsive-padding"][role="switch"]'],
             ['type' => 'waitFor', 'selector' => '[data-layout-container-field="padding-tablet"]'],
         ],
         'layout-builder-edit-container-theme-settings' => [
-            ['type' => 'click', 'selector' => '[data-layout-builder-tree-item="main"]'],
+            $openStructure,
+            ['type' => 'click', 'selector' => '[data-layout-builder-tree-item="main"] .layout-builder-tree-row-container:visible'],
             ['type' => 'waitFor', 'selector' => '[data-layout-builder-action="edit-container"]:visible'],
             ['type' => 'click', 'selector' => '[data-layout-builder-action="edit-container"]:visible'],
             ['type' => 'waitFor', 'selector' => '.fi-modal-window:visible'],
@@ -213,14 +219,17 @@ it('uses stable selector interactions for admin screenshot captures that the wor
             ['type' => 'waitFor', 'selector' => '[data-layout-container-action="reset-theme-settings"]:visible'],
         ],
         'layout-builder-responsive-preview' => [
-            ['type' => 'click', 'selector' => '[data-layout-builder-action="preview-tablet"]'],
+            $openMenu,
+            ['type' => 'click', 'selector' => '[data-layout-builder-action="preview-tablet"]:visible'],
             ['type' => 'waitFor', 'selector' => '[data-layout-builder-breakpoint="tablet"]'],
         ],
         'layout-builder-tree-selection' => [
+            $openStructure,
             ['type' => 'click', 'selector' => '[data-layout-builder-tree-widget]:visible'],
             ['type' => 'waitFor', 'selector' => '[data-layout-builder-tree-widget][data-layout-builder-selected="true"]:visible'],
         ],
         'layout-builder-tree-keyboard-search' => [
+            $openStructure,
             ['type' => 'fill', 'selector' => '.layout-builder-tree-search input:visible', 'value' => 'Workshop overview'],
             ['type' => 'waitForTimeout', 'timeout' => 400],
             ['type' => 'press', 'selector' => '[data-layout-builder-tree-item="main"]:visible', 'value' => 'ArrowRight'],
@@ -236,7 +245,9 @@ it('uses stable selector interactions for admin screenshot captures that the wor
             ->and($entry['surface'] ?? null)->toBe('admin')
             ->and($entry['targetType'] ?? null)->toBe('admin-surface')
             ->and($entry['url'] ?? null)->toBe('/screenshot-fixtures/layout-builder-admin-editor')
-            ->and($entry['waitFor'] ?? null)->toBe('.layout-builder-visual-toolbar')
+            ->and($entry['waitFor'] ?? null)->toBe('[data-publish-menu]')
+            // The address opens the visual editor itself, so no button leads to it.
+            ->and($entry)->not->toHaveKey('beforeWait')
             ->and($entry['interactions'] ?? null)->toBe($interactions);
     }
 });
@@ -245,7 +256,7 @@ it('opens the mobile structure drawer before selecting the container inspector a
     $entries = collect(layout_builder_screenshot_entries())->keyBy('id');
 
     $expectedInteractions = [
-        ['type' => 'click', 'selector' => '.layout-builder-panel-toggle[title="Layout structure"]'],
+        ['type' => 'press', 'selector' => 'body', 'value' => '/'],
         ['type' => 'waitFor', 'selector' => '[data-layout-builder-tree-item="main"] .layout-builder-tree-row-container:visible'],
         ['type' => 'click', 'selector' => '[data-layout-builder-tree-item="main"] .layout-builder-tree-row-container:visible'],
         ['type' => 'waitFor', 'selector' => '[data-layout-builder-action="edit-container"]:visible'],
@@ -266,24 +277,23 @@ it('opens the mobile structure drawer before selecting the container inspector a
             throw new LogicException("Expected interaction evidence for [{$entryId}].");
         }
 
-        expect($interactions)
-            ->and(array_slice($interactions, 0, count($expectedInteractions)))->toBe($expectedInteractions)
-            ->and(collect($interactions)->contains(static fn (mixed $interaction): bool => is_array($interaction) && ($interaction['type'] ?? null) === 'press'))->toBeFalse();
+        expect(array_slice($interactions, 0, count($expectedInteractions)))->toBe($expectedInteractions)
+            ->and(collect($interactions)->where('type', 'press'))->toHaveCount(1);
     }
 });
 
-it('keeps deferred page-building guide evidence out of required promotion', function (): void {
+it('keeps the pictures of adding an area and a widget optional, each with the receipt of its own run', function (): void {
     // The Core guide that must not embed this evidence is asserted in tests/Feature/LayoutBuilderDeferredGuideEvidenceTest.php:
     // this suite is a package attestation check, so it reads nothing from the Core checkout outside the keyed Core code.
     $packageRepository = dirname(__DIR__, 4);
     $entries = collect(layout_builder_screenshot_entries())->keyBy('id');
 
-    $deferredEntries = [
+    $optionalEntries = [
         'layout-builder-add-container-action',
         'layout-builder-add-widget-action',
     ];
 
-    foreach ($deferredEntries as $id) {
+    foreach ($optionalEntries as $id) {
         $entry = $entries->get($id);
 
         throw_unless(is_array($entry), RuntimeException::class, sprintf('Expected the %s screenshot entry to be an array.', $id));
@@ -295,10 +305,13 @@ it('keeps deferred page-building guide evidence out of required promotion', func
         expect($entry)
             ->and($entry['required'] ?? true)->toBeFalse()
             ->and(is_file($packageRepository . '/' . $screenshotPath))->toBeTrue()
-            ->and($entry['notes'] ?? '')->toBe('Deferred: the current fixture evidence has been retired. Replace it with an authentic installed-App route capture before Marketplace promotion.')
+            ->and($entry['notes'] ?? '')->toStartWith('The real visual editor')
             ->and($entry['useCase'] ?? '')->not->toBe('');
 
-        $receiptPath = $packageRepository . '/docs/screenshot-receipts/native-layout-actions-20261020/layout-builder--' . $id . '.json';
+        $sha256 = hash_file('sha256', $packageRepository . '/' . $screenshotPath);
+        $receiptPath = collect(glob($packageRepository . '/docs/screenshot-receipts/*/layout-builder*.json') ?: [])
+            ->first(static fn (string $path): bool => str_contains((string) file_get_contents($path), (string) $sha256));
+        throw_unless(is_string($receiptPath), RuntimeException::class, 'Expected a receipt for the accepted screenshot.');
         $report = json_decode((string) file_get_contents($receiptPath), true, flags: JSON_THROW_ON_ERROR);
         throw_unless(is_array($report), RuntimeException::class, 'Expected an accepted screenshot report.');
         $provenance = $report['provenance'] ?? null;
@@ -310,7 +323,7 @@ it('keeps deferred page-building guide evidence out of required promotion', func
         $output = $receipt['output'] ?? null;
         throw_unless(is_array($output), RuntimeException::class, 'Expected the accepted screenshot output.');
         expect($output['path'] ?? null)->toBe($screenshotPath)
-            ->and($output['sha256'] ?? null)->toBe(hash_file('sha256', $packageRepository . '/' . $screenshotPath))
+            ->and($output['sha256'] ?? null)->toBe($sha256)
             ->and($provenance['generator'] ?? null)->toBe('shared-capell-screenshot-runner');
     }
 });

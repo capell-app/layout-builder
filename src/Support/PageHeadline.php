@@ -9,6 +9,7 @@ use Capell\Core\Models\Page;
 use Capell\Core\Models\Translation;
 use Capell\Core\Support\Publishing\PageReviewGuard;
 use Capell\LayoutBuilder\Enums\WidgetComponentEnum;
+use Capell\LayoutBuilder\Exceptions\LayoutNeedsPublishRightException;
 use Capell\LayoutBuilder\Exceptions\PageHeadlineNotSavedException;
 use Capell\LayoutBuilder\Livewire\Filament\LayoutBuilder;
 use Capell\LayoutBuilder\Models\Widget;
@@ -55,6 +56,16 @@ final readonly class PageHeadline
     public function stored(mixed $widget = null): ?string
     {
         return $this->source($widget instanceof Widget ? $widget : null)['text'] ?? null;
+    }
+
+    /** The value the heading is stored as, with the paragraph around a `hero`, or null when there is none to edit here. */
+    public function asStored(Widget $widget): ?string
+    {
+        $key = $this->source($widget)['key'] ?? null;
+        $meta = $this->translation()?->meta;
+        $stored = $key !== null && is_array($meta) ? ($meta[$key] ?? null) : null;
+
+        return is_string($stored) ? $stored : null;
     }
 
     /**
@@ -115,20 +126,35 @@ final readonly class PageHeadline
     /**
      * Writes the heading where the Hero reads it from and records the page revision the way a page save does. Call it
      * inside the widget's transaction.
+     *
+     * @param  string|null  $asStored  what {@see self::asStored()} gave for this heading before, to put back to the letter
      */
-    public function write(string $headline): void
+    public function write(string $headline, ?string $asStored = null): void
     {
-        $translation = $this->translation();
+        $translation = $this->withHeadline($headline, $asStored);
         $page = $this->page();
-        $source = $this->source();
 
-        throw_unless($translation instanceof Translation && $page instanceof Page && $source !== null, PageHeadlineNotSavedException::class, __('capell-layout-builder::message.page_headline_unavailable'));
+        throw_unless($translation instanceof Translation && $page instanceof Page, PageHeadlineNotSavedException::class, __('capell-layout-builder::message.page_headline_unavailable'));
 
-        $meta = is_array($translation->meta) ? $translation->meta : [];
-        $meta[$source['key']] = $source['key'] === 'hero' ? '<p>' . e($headline) . '</p>' : $headline;
-        $translation->update(['meta' => $meta]);
+        $translation->save();
 
         PageSavedAction::run($page->fresh() ?? $page);
+    }
+
+    /** The page's words with this heading where the Hero reads it from, not stored. */
+    public function withHeadline(string $headline, ?string $asStored = null): ?Translation
+    {
+        $translation = $this->translation();
+        $source = $this->source();
+
+        if (! $translation instanceof Translation || $source === null) {
+            return null;
+        }
+
+        $meta = is_array($translation->meta) ? $translation->meta : [];
+        $meta[$source['key']] = $asStored ?? ($source['key'] === 'hero' ? '<p>' . e($headline) . '</p>' : $headline);
+
+        return $translation->fill(['meta' => $meta]);
     }
 
     /**
@@ -140,7 +166,7 @@ final readonly class PageHeadline
         $page = $this->page();
 
         throw_unless($actor !== null && $page instanceof Page && Gate::forUser($actor)->allows('update', $page), AuthorizationException::class);
-        throw_if(PageReviewGuard::requiresReview($actor, $page, includingStagedCopies: true), AuthorizationException::class, __('capell-layout-builder::message.changes_need_review'));
+        throw_if(LayoutReviewGuard::pageRequiresReview($actor, $page), LayoutNeedsPublishRightException::forPage(PageReviewGuard::canStage($page)));
     }
 
     /**

@@ -85,7 +85,7 @@ it('adds saves renames duplicates moves and removes containers while keeping sta
     $primaryContainer = capell_test_array($containers['primary'] ?? null);
     $primaryContainerMeta = capell_test_array($primaryContainer['meta'] ?? null);
 
-    capell_expect(array_keys($containers))->toBe(['hero', 'aside', 'primary'])
+    capell_expect(array_keys($containers))->toBe(['hero', 'primary', 'aside'])
         ->and($primaryContainerMeta['area'] ?? null)->toBe('main')
         ->and($harness->knownContainerKeys)->toContain('primary')
         ->and($harness->knownContainerKeys)->not->toContain('main');
@@ -129,14 +129,14 @@ it('adds saves renames duplicates moves and removes containers while keeping sta
 
     throw_unless(is_string($duplicatedKey));
 
-    capell_expect($duplicatedKey)->toStartWith('container-')
+    capell_expect($duplicatedKey)->toStartWith('section-')
         ->and($harness->selectedRecords[$duplicatedKey])->toBe([]);
 
     $harness->moveContainerUp($duplicatedKey);
 
     $containers = layoutBuilderMutationContainers($harness);
 
-    capell_expect(array_keys($containers)[2] ?? null)->toBe($duplicatedKey);
+    capell_expect(array_keys($containers))->toBe(['hero', $duplicatedKey, 'primary', 'aside']);
 
     $harness->removeContainer('aside');
 
@@ -212,7 +212,7 @@ it('mutates widgets across positions containers and occurrence metadata', functi
     $mainWidgets = layoutBuilderMutationWidgets($mainContainer);
 
     capell_expect($mainWidgets[2]['widget_key'] ?? null)->toBe('card')
-        ->and($mainWidgets[2]['occurrence'] ?? null)->toBe(3)
+        ->and($mainWidgets[2]['occurrence'] ?? null)->toBe(2)
         ->and($harness->assets['main'][2])->toBe($assetPayload);
 
     $harness->editLayoutWidget('main', 2, ['html_class' => 'featured']);
@@ -234,10 +234,7 @@ it('mutates widgets across positions containers and occurrence metadata', functi
         ->and($asideWidgets[0]['occurrence'] ?? null)->toBe(1)
         ->and($harness->assets['aside'][0][0]['container'])->toBe('main');
 
-    $harness->exposeNormalizeContainerWidgetOccurrences('main');
-
-    capell_expect($harness->exposeGetContainerWidgetKeys())->toBe(['hero', 'card'])
-        ->and($harness->exposeGetLastContainerWidgetOccurrence('main', 'card', 1))->toBe(1);
+    capell_expect($harness->exposeGetContainerWidgetKeys())->toBe(['hero', 'card']);
 
     $harness->removeWidget('main', 0);
 

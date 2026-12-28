@@ -25,7 +25,6 @@ use Capell\LayoutBuilder\Models\Widget;
 use Capell\LayoutBuilder\Models\WidgetAsset;
 use Capell\PublishingStudio\Models\Workspace;
 use Capell\Tests\Support\Concerns\CreatesAdminUser;
-use Filament\Forms\Components\Field;
 use Filament\Forms\Components\SpatieMediaLibraryFileUpload;
 use Filament\Forms\Components\TextInput;
 use Illuminate\Http\UploadedFile;
@@ -128,6 +127,7 @@ it('resolves only an image attached to the same section on a public disk without
     $private = sectionBlockMedia($section, ['disk' => 'local']);
     $deleted = sectionBlockMedia($section);
     $deleted->delete();
+
     $section->refresh();
 
     $resolved = ResolveSectionMediaAction::run($section, $own->uuid);
@@ -169,11 +169,12 @@ it('stores images uploaded in the section editor on a public disk even when Fila
     config()->set('filament.default_filesystem_disk', 'local');
     config()->set('filesystems.disks.public.visibility', 'public');
     config()->set('media-library.disk_name', 'local');
+    config()->set('files.max_upload_mb', 2);
     // A package that replaces the Admin media field leaves the plain Spatie upload, which would
     // otherwise take Filament's default (private) disk.
     app()->bind(AdminMediaFieldFactory::class, static fn (): AdminMediaFieldFactory => new class implements AdminMediaFieldFactory
     {
-        public function make(string $name): Field
+        public function make(string $name): TextInput
         {
             return TextInput::make($name);
         }
@@ -190,7 +191,9 @@ it('stores images uploaded in the section editor on a public disk even when Fila
 
     expect($uploads)->toHaveCount(1)
         ->and($uploads[0]->getDiskName())->toBe('public')
-        ->and($uploads[0]->getVisibility())->toBe('public');
+        ->and($uploads[0]->getVisibility())->toBe('public')
+        // Filament counts in kilobytes: 2 MB is 2048.
+        ->and($uploads[0]->getMaxSize())->toBe(2048);
 });
 
 it('refuses media that is not attached to the section being edited', function (): void {
@@ -401,7 +404,7 @@ it('drops the reference instead of copying when the source file is missing or em
     'duplicate, empty' => ['replicate', 'empty'],
 ]);
 
-it('never copies another section\'s media through a foreign reference in meta', function (string $how): void {
+it("never copies another section's media through a foreign reference in meta", function (string $how): void {
     [$section] = sectionWithStoredMedia();
     $foreign = sectionBlockMedia(sectionForBlock('logos'));
     $section->update(['meta' => ['logos' => [['name' => 'Acme', 'media' => $foreign->uuid], ['name' => 'Globex', 'media' => 'not-a-uuid']]]]);
@@ -539,6 +542,7 @@ it('copies the row of an external video, which has no file', function (string $h
     $video = Media::factory()->model($section)->create(['collection_name' => 'video', 'file_name' => 'youtube.json', 'mime_type' => 'video/youtube']);
     $video->setExternalVideo(new ExternalVideoData('youtube', 'abc123', 'https://youtu.be/abc123', 'https://www.youtube.com/embed/abc123', 'https://img.youtube.com/vi/abc123/0.jpg'));
     $video->save();
+
     $section->refresh();
 
     $copied = copyBlockMedia($how, $section);

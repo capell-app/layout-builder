@@ -156,6 +156,7 @@ const openCanvas = (t, order, { takenOnArrival = false } = {}) => {
         previewPayloadElement: (name) => canvas.$refs[name],
         fitCanvasFrame: () => {},
         handleEscape: () => {},
+        mayLeaveInspectorText: () => true,
         syncPreviewPayload() {
             this.previewContainerActions = payload.containers
             this.previewWidgetActions = payload.widgets
@@ -229,16 +230,6 @@ const openCanvas = (t, order, { takenOnArrival = false } = {}) => {
                     cancelable: true,
                 }),
             )
-            await settle()
-        },
-        click: async (name) => {
-            const button = [
-                ...active()
-                    .closest('.clb-canvas-bar')
-                    .querySelectorAll('button'),
-            ].find((item) => item.getAttribute('aria-label') === name)
-            button.focus()
-            button.click()
             await settle()
         },
         owner: () =>
@@ -321,16 +312,16 @@ test('a section steps over one in another area', async (t) => {
     await canvas.announced('offers moved. Position 1 of 3.')
 })
 
-test('the buttons move a widget, and focus follows it to its new place', async (t) => {
+test('Move down in More moves a widget, and focus follows it to its new place', async (t) => {
     const canvas = openCanvas(t, sections())
 
     canvas.focus('dom-intro-0')
     await canvas.press('Enter')
-    await canvas.click('Move down')
+    // What the panel's Move down button calls: the strip itself has no up and down buttons.
+    await canvas.canvas.movePreviewNodeBy('intro-0', 1, 'move')
 
     assert.deepEqual(canvas.calls, [['moveWidgetDown', 'intro', 0]])
     assert.equal(canvas.owner(), 'intro-1')
-    // Move down is off at the end, so focus falls to the handle.
     assert.equal(canvas.name(), 'Move widget')
     await canvas.announced('Banner moved. Position 2 of 2.')
 })

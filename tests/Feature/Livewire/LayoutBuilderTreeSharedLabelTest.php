@@ -29,6 +29,10 @@ it('labels header and footer containers as shown on every page and no others', f
         ->and($rendered->count($panel . '//*[@data-layout-builder-tree-item="top"]' . $marker))->toBe(1)
         ->and($rendered->count($panel . '//*[@data-layout-builder-tree-item="bottom"]' . $marker))->toBe(1)
         ->and($rendered->count($panel . '//*[@data-layout-builder-tree-item="main"]' . $marker))->toBe(0)
+        // An icon with the words as its name and tooltip: the words beside the name broke "Header" in two. It is reached by
+        // keyboard, so it stands beside the row's button and not in it.
+        ->and($rendered->count($panel . '//section/button[@data-layout-builder-every-page-marker][@aria-label="Shown on every page"][@x-tooltip][not(@tabindex)][normalize-space()=""]'))->toBe(2)
+        ->and($rendered->count($panel . '//*[contains(@class, "layout-builder-tree-row-main")]/span[@title="Top"]'))->toBe(1)
         ->and($rendered->count($panel . '//*[@data-layout-builder-tree-page-count]'))->toBe(0);
 });
 

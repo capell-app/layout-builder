@@ -94,7 +94,41 @@
         </h2>
     </div>
 
-    @if ($inventory->itemCount === 0)
+    @if ($this->fullScreen)
+        <div
+            x-data="{ inspectorUploading: false, showSavePress() {}, followPageLock() {} }"
+        >
+            @include('capell-layout-builder::livewire.filament.layout-builder.visual-editor.bar.saving-slots', ['hasCanvas' => false])
+        </div>
+    @endif
+
+    @if ($inventory->itemCount === 0 && $this->hasWidgetsThisPersonCannotChange())
+        @unless ($this->fullScreen && $this->saysLayoutNeedsPublishRight())
+            <p class="text-sm text-gray-600 dark:text-gray-300">
+                {{ __('capell-layout-builder::message.widgets_not_yours_to_change') }}
+            </p>
+        @endunless
+
+        @if ($this->fullScreen && ($pageAsItIsUrl = $this->canvasFrameUrl()) !== null)
+            {{-- Only to look at: as tall as the page, so the editor scrolls and nothing in it can be clicked. --}}
+            <iframe
+                src="{{ $pageAsItIsUrl }}"
+                wire:ignore
+                wire:key="layout-builder-page-as-it-is"
+                x-on:load="
+                    $el.style.height =
+                        ($el.contentDocument?.documentElement.scrollHeight || 600) + 'px'
+                "
+                inert
+                sandbox="allow-same-origin allow-scripts"
+                title="{{ __('capell-layout-builder::generic.canvas') }}"
+                class="layout-builder-page-as-it-is"
+                data-layout-builder-surface="page-as-it-is"
+            ></iframe>
+        @elseif ($this->fullScreen && $this->siteHasNoAddress())
+            @include('capell-layout-builder::livewire.filament.layout-builder.visual-editor.no-site-address')
+        @endif
+    @elseif ($inventory->itemCount === 0)
         <div
             class="rounded-lg border border-dashed border-gray-300 bg-white p-8 text-center dark:border-gray-700 dark:bg-gray-900"
         >
@@ -107,13 +141,13 @@
                 {{ __('capell-layout-builder::message.content_inventory_empty') }}
             </p>
             <p class="mt-1 text-sm text-gray-600 dark:text-gray-300">
-                {{ __('capell-layout-builder::message.content_inventory_empty_hint') }}
+                {{ $this->emptyLayoutHint() }}
             </p>
         </div>
     @else
         <div class="space-y-4">
             @if ($inventory->itemCount > 3)
-                <label class="widget relative block w-full sm:max-w-xs">
+                <label class="relative block w-full sm:max-w-xs">
                     <span class="sr-only">
                         {{ __('capell-layout-builder::form.search_content_inventory') }}
                     </span>

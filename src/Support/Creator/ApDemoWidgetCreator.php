@@ -28,7 +28,7 @@ abstract class ApDemoWidgetCreator extends ModernDemoWidgetCreator
         ]);
 
         foreach (Site::getDefault()->languages ?? [] as $language) {
-            $widget->translations()->updateOrCreate(
+            $widget->translations()->firstOrCreate(
                 ['language_id' => $language->id],
                 [
                     'title' => 'Architecture-Grade CMS',
@@ -54,7 +54,7 @@ abstract class ApDemoWidgetCreator extends ModernDemoWidgetCreator
         ]);
 
         foreach (Site::getDefault()->languages ?? [] as $language) {
-            $widget->translations()->updateOrCreate(
+            $widget->translations()->firstOrCreate(
                 ['language_id' => $language->id],
                 ['title' => 'AP Card Grid'],
             );
@@ -103,13 +103,13 @@ abstract class ApDemoWidgetCreator extends ModernDemoWidgetCreator
             'name' => 'AP Feature List',
             'blueprint_id' => $widgetType->id,
             'meta' => [
-                'layout' => 'vertical',
+                'layout' => 'horizontal',
                 'margin' => ['lg'],
             ],
         ]);
 
         foreach (Site::getDefault()->languages ?? [] as $language) {
-            $widget->translations()->updateOrCreate(
+            $widget->translations()->firstOrCreate(
                 ['language_id' => $language->id],
                 ['title' => 'AP Feature List'],
             );
@@ -209,7 +209,7 @@ abstract class ApDemoWidgetCreator extends ModernDemoWidgetCreator
         ]);
 
         foreach (Site::getDefault()->languages ?? [] as $language) {
-            $widget->translations()->updateOrCreate(
+            $widget->translations()->firstOrCreate(
                 ['language_id' => $language->id],
                 [
                     'title' => 'Ready to build with precision?',
@@ -231,13 +231,12 @@ abstract class ApDemoWidgetCreator extends ModernDemoWidgetCreator
             'meta' => [
                 'layout' => 'grid',
                 'columns' => 3,
-                'lightbox' => true,
                 'margin' => ['lg'],
             ],
         ]);
 
         foreach (Site::getDefault()->languages ?? [] as $language) {
-            $widget->translations()->updateOrCreate(
+            $widget->translations()->firstOrCreate(
                 ['language_id' => $language->id],
                 ['title' => 'Our Work'],
             );

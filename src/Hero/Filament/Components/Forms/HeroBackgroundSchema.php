@@ -12,6 +12,10 @@ use Capell\Hero\Enums\HeroBackgroundOverlayOpacity;
 use Capell\Hero\Enums\HeroBackgroundOverlayStyle;
 use Capell\Hero\Enums\HeroMediaMode;
 use Capell\Hero\Enums\HeroMediaPreload;
+use Capell\LayoutBuilder\Enums\WidgetComponentEnum;
+use Capell\LayoutBuilder\Filament\Components\Forms\Widget\Tab\WidgetAdvancedTab;
+use Capell\LayoutBuilder\Models\Widget;
+use Capell\LayoutBuilder\Models\WidgetAsset;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Forms\Components\Checkbox;
@@ -24,6 +28,7 @@ use Filament\Schemas\Components\Fieldset;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Illuminate\Contracts\Support\Htmlable;
+use Illuminate\Database\Eloquent\Model;
 
 final class HeroBackgroundSchema
 {
@@ -42,7 +47,7 @@ final class HeroBackgroundSchema
                     ->helperText(__('capell-layout-builder::hero.form.hero_background.theme_helper')),
             ]),
             self::mediaSettingsFieldset(HeroMediaMode::Off->value),
-            self::mediaUploadsFieldset(),
+            self::mediaUploadsFieldset(HeroMediaMode::Off->value),
         ];
     }
 
@@ -51,7 +56,7 @@ final class HeroBackgroundSchema
      */
     public static function widget(): array
     {
-        return [
+        return array_map(static fn (Fieldset $fieldset): Fieldset => $fieldset->meta(WidgetAdvancedTab::PART, WidgetAdvancedTab::HERO), [
             self::fieldset([
                 self::modeSelect(HeroBackgroundMode::options(
                     HeroBackgroundMode::Inherit,
@@ -61,14 +66,14 @@ final class HeroBackgroundSchema
                     ->helperText(__('capell-layout-builder::hero.form.hero_background.widget_helper')),
             ]),
             self::mediaSettingsFieldset(HeroMediaMode::Inherit->value),
-            self::mediaUploadsFieldset(),
-        ];
+            self::mediaUploadsFieldset(HeroMediaMode::Inherit->value),
+        ]);
     }
 
     /**
      * @return array<int, Component | Action | ActionGroup | string | Htmlable>
      */
-    public static function asset(): array
+    public static function asset(bool $withUploads = true): array
     {
         return [
             self::fieldset([
@@ -80,8 +85,22 @@ final class HeroBackgroundSchema
                     ->helperText(__('capell-layout-builder::hero.form.hero_background.asset_helper')),
             ], withMetaStatePath: true),
             self::mediaSettingsFieldset(HeroMediaMode::Inherit->value, withMetaStatePath: true),
-            self::mediaUploadsFieldset('meta.'),
+            ...($withUploads ? [
+                self::mediaUploadsFieldset(HeroMediaMode::Inherit->value, 'meta.')
+                    ->visible(fn (?Model $record): bool => ! $record instanceof WidgetAsset || self::showsUploads($record)),
+            ] : []),
         ];
+    }
+
+    /**
+     * Only the Hero shows an item's own media. Any other widget would store it unseen.
+     */
+    public static function showsUploads(WidgetAsset $widgetAsset): bool
+    {
+        $widget = $widgetAsset->widget;
+
+        return ! $widget instanceof Widget
+            || $widget->loadMissing('blueprint')->getMetaComponent() === WidgetComponentEnum::Hero->value;
     }
 
     /**
@@ -132,6 +151,7 @@ final class HeroBackgroundSchema
             ->label(__('capell-layout-builder::hero.form.hero_background.mode'))
             ->default($default)
             ->options($options)
+            ->placeholder($options[$default])
             ->live();
     }
 
@@ -145,6 +165,7 @@ final class HeroBackgroundSchema
                     ->label(__('capell-layout-builder::hero.form.hero_media.mode'))
                     ->default($defaultMode)
                     ->options(HeroMediaMode::class)
+                    ->placeholder(HeroMediaMode::from($defaultMode)->getLabel())
                     ->helperText($withMetaStatePath ? __('capell-layout-builder::hero.form.hero_media.asset_inheritance') : ($defaultMode === HeroMediaMode::Off->value ? __('capell-layout-builder::hero.form.hero_media.theme_inheritance') : __('capell-layout-builder::hero.form.hero_media.widget_inheritance')))
                     ->live(),
                 Checkbox::make('hero_media.autoplay')
@@ -173,16 +194,16 @@ final class HeroBackgroundSchema
         return $withMetaStatePath ? $fieldset->statePath('meta') : $fieldset;
     }
 
-    private static function mediaUploadsFieldset(string $prefix = ''): Fieldset
+    private static function mediaUploadsFieldset(string $whenUnset, string $prefix = ''): Fieldset
     {
         return Fieldset::make(__('capell-layout-builder::hero.form.hero_media.uploads_label'))
             ->columns(1)
             ->columnSpanFull()
             ->schema(array_map(static fn (Field $field): Field => $field
-                ->helperText(fn (Get $get): string => __('capell-layout-builder::hero.form.hero_media.upload_help.' . (self::mediaMode($get, $prefix . 'hero_media.mode') === HeroMediaData::ModeCustom && $prefix === 'meta.' ? 'custom_asset' : self::mediaMode($get, $prefix . 'hero_media.mode'))))
+                ->helperText(fn (Get $get): string => __('capell-layout-builder::hero.form.hero_media.upload_help.' . (self::mediaMode($get, $prefix . 'hero_media.mode', $whenUnset) === HeroMediaData::ModeCustom && $prefix === 'meta.' ? 'custom_asset' : self::mediaMode($get, $prefix . 'hero_media.mode', $whenUnset))))
                 ->hintAction(Action::make('useCustomMedia')
                     ->label(__('capell-layout-builder::hero.form.hero_media.use_custom'))
-                    ->visible(fn (Get $get): bool => self::mediaMode($get, $prefix . 'hero_media.mode') !== HeroMediaData::ModeCustom)
+                    ->visible(fn (Get $get): bool => self::mediaMode($get, $prefix . 'hero_media.mode', $whenUnset) !== HeroMediaData::ModeCustom)
                     ->action(fn (Set $set): mixed => $set($prefix . 'hero_media.mode', HeroMediaData::ModeCustom))), [
                         self::videoUpload(HeroMediaData::CollectionDesktopVideo, __('capell-layout-builder::hero.form.hero_media.desktop_video')),
                         self::videoUpload(HeroMediaData::CollectionTabletVideo, __('capell-layout-builder::hero.form.hero_media.tablet_video')),
@@ -193,11 +214,11 @@ final class HeroBackgroundSchema
                     ]));
     }
 
-    private static function mediaMode(Get $get, string $path): string
+    private static function mediaMode(Get $get, string $path, string $whenUnset = HeroMediaData::ModeOff): string
     {
         $mode = $get($path);
 
-        return $mode instanceof HeroMediaMode ? $mode->value : (is_string($mode) ? $mode : HeroMediaData::ModeOff);
+        return $mode instanceof HeroMediaMode ? $mode->value : (is_string($mode) && $mode !== '' ? $mode : $whenUnset);
     }
 
     private static function videoUpload(string $collection, string $label): Field

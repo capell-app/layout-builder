@@ -17,6 +17,7 @@ use Capell\LayoutBuilder\Filament\Components\Forms\Widget\Tab\WidgetAdvancedTab;
 use Capell\LayoutBuilder\Filament\Components\Forms\Widget\Tab\WidgetPresentationTabs;
 use Capell\LayoutBuilder\Filament\Components\Forms\Widget\Tab\WidgetSettingsTab;
 use Capell\LayoutBuilder\Filament\Components\Forms\Widget\TranslationsRepeater;
+use Capell\LayoutBuilder\Livewire\Filament\LayoutBuilder;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Schemas\Components\Component;
@@ -156,6 +157,8 @@ class AssetsWidgetConfigurator extends DefaultWidgetConfigurator
         return AssetsRepeater::make('widgetAssets')
             ->compactRepeater()
             ->hiddenLabel()
+            // The editor's own panel has buttons that pick or create an item for this page.
+            ->addable(fn (mixed $livewire): bool => ! $livewire instanceof LayoutBuilder)
             ->hint(__('capell-layout-builder::generic.widget_assets_repeater_hint'));
     }
 }

@@ -70,7 +70,7 @@ it('creates modern and application preview demo widgets with asset-backed conten
         ->and(Widget::query()->firstWhere('key', 'ap-card-grid')?->assets()->count())->toBe(3)
         ->and(Widget::query()->firstWhere('key', 'ap-feature-list')?->assets()->count())->toBe(4)
         ->and($apCtaSectionWidgetMeta['primary_button_text'] ?? null)->toBe('Get Started Free')
-        ->and($apImageGalleryWidgetMeta['lightbox'] ?? null)->toBeTrue()
+        ->and($apImageGalleryWidgetMeta)->not->toHaveKey('lightbox')
         ->and($apImageGalleryWidget->media()->count())->toBe(6);
 });
 

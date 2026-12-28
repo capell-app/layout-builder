@@ -80,7 +80,9 @@ it('creates reusable section assets from the builder as draft records', function
             'widgetIndex' => 0,
             'type' => 'section',
         ])
-        ->assertHasNoActionErrors();
+        ->assertHasNoActionErrors()
+        // The new section is a draft on its own, so nothing may say it was added to this layout.
+        ->assertNotNotified(__('capell-layout-builder::message.asset_added'));
 
     $draft = Section::query()
         ->withoutGlobalScopes()

@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace Capell\LayoutBuilder\Support\Admin;
 
-use Capell\Admin\Contracts\Pages\PageEditorProvider;
+use Capell\Admin\Contracts\Pages\PageWordsEditor;
 use Capell\Core\Models\Page;
 use Capell\LayoutBuilder\Filament\Resources\Pages\Pages\VisualEditorPage;
 use Override;
 
-/** Offers the full-screen visual editor as the place to edit a page, such as the homepage on first run. */
-final class VisualEditorPageEditorProvider implements PageEditorProvider
+/** Offers the full-screen visual editor as the place to edit a page, and opens a page built from sections in it first. */
+final class VisualEditorPageEditorProvider implements PageWordsEditor
 {
     #[Override]
     public function urlFor(Page $page): ?string
@@ -23,5 +23,24 @@ final class VisualEditorPageEditorProvider implements PageEditorProvider
     public function editedByPerson(Page $page): bool
     {
         return VisualEditorPage::layoutFor($page)?->getAttribute('updated_by') !== null;
+    }
+
+    #[Override]
+    public function holdsWordsOf(Page $page): bool
+    {
+        // Resolved for each call: what was read belongs to one request.
+        return resolve(PageWordsAreInSections::class)->check($page);
+    }
+
+    #[Override]
+    public function wordsNotice(): string
+    {
+        return __('capell-layout-builder::message.page_words_in_sections');
+    }
+
+    #[Override]
+    public function buttonLabel(): string
+    {
+        return __('capell-layout-builder::button.visual_editor');
     }
 }

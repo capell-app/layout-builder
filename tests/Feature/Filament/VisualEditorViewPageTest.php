@@ -8,7 +8,7 @@ use Capell\Core\Models\Page;
 use Capell\Core\Models\PageUrl;
 use Capell\Core\Models\Site;
 use Capell\Core\Support\Publishing\PublishSentinel;
-use Capell\LayoutBuilder\Filament\Resources\Pages\Pages\VisualEditorPage;
+use Capell\LayoutBuilder\Livewire\Filament\LayoutBuilder;
 use Capell\Tests\Support\Concerns\CreatesAdminUser;
 use Filament\Actions\Action;
 use Filament\Notifications\Livewire\Notifications;
@@ -56,6 +56,12 @@ function viewPageAddress(Page $page, string $languageCode): string
         ->fullUrl();
 }
 
+/** The builder of the full-screen editor, which holds the bar's button and its menu. */
+function viewPageEditor(Page $page): Testable
+{
+    return livewire(LayoutBuilder::class, ['siteId' => $page->site_id, 'layoutId' => $page->layout_id, 'pageId' => $page->getKey(), 'pageClass' => Page::class, 'fullScreen' => true]);
+}
+
 /** @return list<array{href: string, target: string}> */
 function viewPageLinks(Testable $editor): array
 {
@@ -96,7 +102,7 @@ function viewPageNotificationLinks(Notification $notification): array
 it('links a live page from the top bar to its public address in a new tab', function (): void {
     $page = viewPageFixture();
 
-    $links = viewPageLinks(livewire(VisualEditorPage::class, ['record' => $page->getRouteKey()]));
+    $links = viewPageLinks(viewPageEditor($page));
 
     expect($links)->toBe([['href' => viewPageAddress($page, 'en'), 'target' => '_blank']]);
 });
@@ -105,7 +111,7 @@ it('offers no link to a page visitors cannot see', function (array $state): void
     $page = viewPageFixture();
     $page->forceFill($state)->saveQuietly();
 
-    $editor = livewire(VisualEditorPage::class, ['record' => $page->getRouteKey()])
+    $editor = viewPageEditor($page)
         ->assertDontSeeText(__('capell-admin::button.view_page'));
 
     expect(viewPageLinks($editor))->toBe([]);
@@ -122,7 +128,7 @@ it('uses the address in the second language for a page written only in that lang
     $page->translations()->where('language_id', $siteLanguageId)->delete();
     PageUrl::query()->where('pageable_id', $page->getKey())->where('language_id', $siteLanguageId)->delete();
 
-    $links = viewPageLinks(livewire(VisualEditorPage::class, ['record' => $page->getRouteKey()]));
+    $links = viewPageLinks(viewPageEditor($page));
 
     expect(viewPageAddress($page, 'de'))->toContain('/de/')
         ->and(array_column($links, 'href'))->toBe([viewPageAddress($page, 'de')]);
@@ -131,7 +137,7 @@ it('uses the address in the second language for a page written only in that lang
 it('uses the address in the language the editor shows for a page written in both', function (): void {
     $page = viewPageFixture(['de', 'en']);
 
-    $links = viewPageLinks(livewire(VisualEditorPage::class, ['record' => $page->getRouteKey()]));
+    $links = viewPageLinks(viewPageEditor($page));
 
     expect(array_column($links, 'href'))->toBe([viewPageAddress($page, 'en')]);
 });
@@ -141,7 +147,7 @@ it('skips an address that is switched off', function (): void {
     $siteLanguageId = Language::query()->where('code', 'en')->value('id');
     PageUrl::query()->where('pageable_id', $page->getKey())->where('language_id', $siteLanguageId)->update(['status' => false]);
 
-    $links = viewPageLinks(livewire(VisualEditorPage::class, ['record' => $page->getRouteKey()]));
+    $links = viewPageLinks(viewPageEditor($page));
 
     expect(array_column($links, 'href'))->toBe([viewPageAddress($page, 'de')]);
 });
@@ -150,7 +156,7 @@ it('puts the same link on the published notification', function (): void {
     $page = viewPageFixture();
     $page->forceFill(['visible_from' => PublishSentinel::draftValue()])->saveQuietly();
 
-    $editor = livewire(VisualEditorPage::class, ['record' => $page->getRouteKey()]);
+    $editor = viewPageEditor($page);
     expect(viewPageLinks($editor))->toBe([]);
 
     $editor->callAction('publishPage')->assertHasNoActionErrors();
@@ -163,12 +169,12 @@ it('gives no link with a scheduled notification, because the page is not live ye
     $page = viewPageFixture();
     $page->forceFill(['visible_from' => PublishSentinel::draftValue()])->saveQuietly();
 
-    livewire(VisualEditorPage::class, ['record' => $page->getRouteKey()])
-        ->callAction('schedulePage', ['publish_at' => now()->addWeek()->toDateTimeString()])
+    viewPageEditor($page)
+        ->callAction('schedulePage', ['goes_live_on' => now()->addWeek()->toDateTimeString()])
         ->assertHasNoActionErrors();
 
     $notification = viewPageNotification();
 
-    expect($notification->getTitle())->toBe(__('capell-admin::message.scheduled_publish_notification'))
+    expect($notification->getTitle())->toBe(__('capell-admin::page_saving.scheduled'))
         ->and(viewPageNotificationLinks($notification))->toBe([]);
 });

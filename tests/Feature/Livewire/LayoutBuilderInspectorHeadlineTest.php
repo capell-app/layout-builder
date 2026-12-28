@@ -15,11 +15,14 @@ use Capell\Core\Models\PageRevision;
 use Capell\Core\Models\Site;
 use Capell\Core\Models\Translation;
 use Capell\Core\Support\Publishing\PageReviewGuard;
+use Capell\Core\Support\Publishing\PublishSentinel;
 use Capell\LayoutBuilder\Actions\CreateHeroWidgetAction;
 use Capell\LayoutBuilder\Exceptions\PageHeadlineNotSavedException;
 use Capell\LayoutBuilder\Livewire\Filament\LayoutBuilder;
 use Capell\LayoutBuilder\Models\Widget;
 use Capell\LayoutBuilder\Models\WidgetAsset;
+use Capell\LayoutBuilder\Support\Canvas\LayoutCanvasDraftStore;
+use Capell\LayoutBuilder\Support\Canvas\UnsavedPanelValues;
 use Capell\LayoutBuilder\Support\PageHeadline;
 use Capell\Tests\Fixtures\Models\User;
 use Capell\Tests\Support\Concerns\CreatesAdminUser;
@@ -56,7 +59,7 @@ afterEach(function (): void {
  */
 function headlineFixture(array $meta = [], bool $withBlueprint = false, bool $live = false, ?bool $heroTitled = null): array
 {
-    $site = Site::factory()->createOne();
+    $site = Site::factory()->withTranslations()->createOne();
     // Core's --demo Hero has no title of its own when the page has no hero_title, so by default the fixture matches.
     $heroTitled ??= ! array_key_exists('hero_title', $meta) || $meta['hero_title'] !== null;
     $heroWidget = $withBlueprint
@@ -228,7 +231,7 @@ it('shows and saves the headline for a hero that has the Hero blueprint too', fu
 });
 
 it('puts the headline field in the panel, ahead of the widget fields', function (): void {
-    // Bug caught: the field is built but never drawn, or is drawn after the tabs where a new user will not look.
+    // Bug caught: the field is built but never drawn, or is drawn after the closed groups where a new user will not look.
     [, , , , $component] = headlineFixture();
 
     $document = new RenderedHtml($component->call('openInspectorWidget', 'main', 0)->html());
@@ -238,7 +241,7 @@ it('puts the headline field in the panel, ahead of the widget fields', function 
 
     expect($document->count($form . $field))->toBe(1)
         ->and($document->count($form . '//label[@for="inspectorWidgetForm.page_headline"][contains(., "' . __('capell-layout-builder::form.page_headline') . '")]'))->toBe(1)
-        ->and($document->count($form . $field . '/following::*[@role="tab"]'))->toBeGreaterThan(0);
+        ->and($document->count($form . $field . '/following::*[@data-layout-builder-surface="inspector-group"]'))->toBeGreaterThan(0);
 });
 
 it('leaves the stored heading alone when the headline is left as it was or cleared', function (?string $submitted): void {
@@ -388,6 +391,8 @@ it('offers no headline on a hero built from its own slides', function (): void {
 it('offers no headline to someone who may edit the layout but not update the page, and refuses a forged one', function (): void {
     // Bug caught: the Gate that guards a page save is skipped because the write comes from the widget panel.
     [$page, $translation, $hero] = headlineFixture();
+    // Nobody sees the page yet, so the widget opens for this person and only the headline is refused.
+    $page->forceFill(['visible_from' => PublishSentinel::draftValue()])->save();
     test()->actingAs(headlineRoleEditor($page, [
         headlineShieldPermission('view', 'Page'),
         headlineShieldPermission('edit_layout', 'Page'),
@@ -433,7 +438,7 @@ it('keeps the page unchanged when an editor whose changes go to review saves the
             TestAction::make('editWidget')->arguments(['containerKey' => 'main', 'widgetIndex' => 0]),
             data: ['page_headline' => 'Not reviewed', 'page_headline_seen' => 'Welcome to Capell Demo'],
         )
-        ->assertForbidden();
+        ->assertNotified(__('capell-layout-builder::message.changes_need_review'));
 
     expect($translation->refresh()->meta)->toBe($before);
 });
@@ -446,7 +451,7 @@ it('keeps the page unchanged when an editor whose changes go to review saves the
 
     headlineEditor($page)
         ->call('saveInspectorWidget')
-        ->assertForbidden();
+        ->assertNotified(__('capell-layout-builder::message.changes_need_review'));
 
     expect($translation->refresh()->meta)->toBe($before);
 });
@@ -701,4 +706,25 @@ it('words the shared widget note without jargon', function (): void {
     expect(__('capell-layout-builder::message.edit_widget_linked'))
         ->not->toContain('occurrence')
         ->not->toContain('Blueprint');
+});
+
+it('draws a headline that is only typed on a copy of the page words, and writes nothing', function (): void {
+    // Bug caught: the Hero's heading is the page's own, so it would not follow the panel, or typing would store it.
+    [, $translation, , , $component] = headlineFixture();
+    headlineCanvasVersion($component);
+
+    $component
+        ->call('openInspectorWidget', 'main', 0)
+        ->set('inspectorWidgetData.page_headline', 'Typed headline')
+        ->call('drawInspector', false, true)
+        ->assertHasNoErrors();
+
+    $token = $component->get('canvasDraftToken');
+    $values = resolve(LayoutCanvasDraftStore::class)->typed(is_string($token) ? $token : '')['values'];
+    $drawn = new UnsavedPanelValues($values)->pageWords($translation->refresh());
+
+    expect($drawn?->meta['hero_title'] ?? null)->toBe('Typed headline')
+        ->and($drawn?->meta['hero'] ?? null)->toBe('<p>Shape this page around your content.</p>')
+        ->and($drawn?->exists)->toBeFalse()
+        ->and(headlineText($translation))->toBe('Welcome to Capell Demo');
 });

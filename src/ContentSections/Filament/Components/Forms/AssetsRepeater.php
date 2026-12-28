@@ -66,7 +66,16 @@ class AssetsRepeater extends Repeater
                     ->url(function (array $arguments, Repeater $component): ?string {
                         $itemData = $component->getRawItemState($arguments['item']);
 
-                        return GetAssetResourceUrlAction::run($itemData['asset_type'], $itemData['asset_id']);
+                        $type = $itemData['asset_type'] ?? null;
+
+                        if (! is_string($type)) {
+                            return null;
+                        }
+
+                        // A page's address depends on the page itself, so its number is not enough.
+                        $asset = CapellCore::getAsset($type)->model::withTrashed()->find($itemData['asset_id'] ?? null);
+
+                        return $asset instanceof Model ? GetAssetResourceUrlAction::run($type, $asset) : null;
                     }),
             ])
             ->registerActions([
@@ -211,11 +220,11 @@ class AssetsRepeater extends Repeater
             CapellCore::getAssets()
                 ->sortBy('name')
                 ->map(
-                    fn (AssetData $asset): Action => $component->getAddAssetAction()
+                    // Only arguments given by calling the action are sent back with the click.
+                    fn (AssetData $asset): Action => ($component->getAddAssetAction()
                         ->schemaComponent($component)
                         ->label($asset->getLabel())
-                        ->icon($asset->getIcon())
-                        ->arguments(['asset_type' => $asset->getKey()]),
+                        ->icon($asset->getIcon()))(['asset_type' => $asset->getKey()]),
                 )
                 ->all(),
         )

@@ -18,6 +18,8 @@ use Capell\Frontend\Support\SafeHtml;
 use Capell\LayoutBuilder\Contracts\PublicLayoutWidgetPayloadContributor;
 use Capell\LayoutBuilder\Models\Widget;
 use Capell\LayoutBuilder\Models\WidgetAsset;
+use Capell\LayoutBuilder\Support\FullPageAddress;
+use Capell\LayoutBuilder\Support\OwnSectionWidgetRegistry;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Blade;
@@ -32,7 +34,7 @@ final class SectionPublicLayoutWidgetPayloadContributor implements PublicLayoutW
      */
     private WeakMap $sectionDataByWidgetObject;
 
-    public function __construct()
+    public function __construct(private readonly OwnSectionWidgetRegistry $ownSections)
     {
         $this->sectionDataByWidgetObject = new WeakMap;
     }
@@ -94,7 +96,7 @@ final class SectionPublicLayoutWidgetPayloadContributor implements PublicLayoutW
      */
     private function sectionAssets(Widget $widget): Collection
     {
-        if (! $widget->relationLoaded('assets')) {
+        if (! $widget->relationLoaded('assets') || $this->ownSections->draws($widget)) {
             return collect();
         }
 
@@ -256,7 +258,7 @@ final class SectionPublicLayoutWidgetPayloadContributor implements PublicLayoutW
             return null;
         }
 
-        return $linkedPage->pageUrl?->full_url;
+        return FullPageAddress::of($linkedPage->pageUrl);
     }
 
     private function translationFor(Section $section): ?Translation

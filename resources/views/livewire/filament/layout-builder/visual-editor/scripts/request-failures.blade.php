@@ -10,6 +10,8 @@
                 return status >= 500 ? 'serverError' : 'rejected';
             },
             handleRequestFailure(failure) {
+                this.endSavePress();
+
                 const kind = this.requestFailureKind(failure?.status);
                 const labels = this.actionLabels.requestFailures || {};
                 const message = labels[kind];

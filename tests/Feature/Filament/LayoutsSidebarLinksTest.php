@@ -3,12 +3,14 @@
 declare(strict_types=1);
 
 use Capell\Admin\Enums\NavigationGroupEnum;
+use Capell\Core\Models\Layout;
 use Capell\LayoutBuilder\Filament\Resources\LayoutBuilderResource;
 use Capell\LayoutBuilder\Filament\Resources\LayoutPresets\LayoutPresetResource;
 use Capell\LayoutBuilder\Filament\Resources\Layouts\Pages\ListLayouts;
 use Capell\LayoutBuilder\Filament\Resources\Widgets\WidgetResource;
 use Capell\LayoutBuilder\Models\Widget;
 use Capell\Tests\Support\Concerns\CreatesAdminUser;
+use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
 use Filament\GlobalSearch\GlobalSearchResult;
 use Filament\Navigation\NavigationGroup;
@@ -94,3 +96,16 @@ it('keeps widgets in global search', function (): void {
     expect(WidgetResource::canGloballySearch())->toBeTrue()
         ->and($urls)->toContain(WidgetResource::getUrl('edit', ['record' => $widget]));
 });
+
+it('shows the details of a layout with no widgets and of one whose widget is gone', function (array $containers, string $seen): void {
+    $this->actingAsAdmin();
+    $layout = Layout::factory()->createOne(['containers' => $containers]);
+
+    Livewire::test(ListLayouts::class)
+        ->mountAction(TestAction::make('info')->table($layout))
+        ->assertSuccessful()
+        ->assertMountedActionModalSeeHtml($seen);
+})->with([
+    'no widgets' => [[], 'capell-entries-layout-widgets'],
+    'a widget that was deleted' => [['main' => ['widgets' => [['widget_key' => 'deleted-widget']]]], 'deleted-widget'],
+]);

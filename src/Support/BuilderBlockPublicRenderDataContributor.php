@@ -133,6 +133,13 @@ final class BuilderBlockPublicRenderDataContributor implements PublicRenderDataC
             $mediaOwners[spl_object_id($mediaOwner)] = $mediaOwner;
         }
 
+        // A widget without words in this language still shows its picture, whose own words the view needs.
+        foreach ($owners as $owner) {
+            if ($owner->relationLoaded('media')) {
+                $mediaOwners[spl_object_id($owner)] = $owner;
+            }
+        }
+
         $this->loadOwnerMedia(array_values($mediaOwners));
 
         $allMedia = [];

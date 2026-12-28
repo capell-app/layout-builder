@@ -70,6 +70,12 @@ final class LayoutBuilderActionFlowHarness extends LayoutBuilder
     }
 
     #[Override]
+    public function insertContainerAtPosition(?int $position = null): void
+    {
+        $this->record('insertContainerAtPosition', [$position]);
+    }
+
+    #[Override]
     public function undoLayoutMutation(): void
     {
         $this->record('undoLayoutMutation');
@@ -323,6 +329,12 @@ final class LayoutBuilderActionFlowHarness extends LayoutBuilder
     public function assertCanUpdateLayout(): void
     {
         $this->record('assertCanUpdateLayout');
+    }
+
+    #[Override]
+    public function assertCanGiveThePageAnotherLayout(): void
+    {
+        $this->record('assertCanGiveThePageAnotherLayout');
     }
 
     #[Override]

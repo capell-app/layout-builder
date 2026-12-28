@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Capell\LayoutBuilder\Actions\BulkChanges;
 
 use Capell\Admin\Support\SiteScope;
+use Capell\Core\Contracts\Permissions\UserAccess;
+use Capell\LayoutBuilder\Support\LayoutReviewGuard;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -37,17 +39,16 @@ final class ScopeLayoutBulkChangeQueryForActorAction
             return $actor instanceof Authenticatable ? $query : $query->whereRaw('1 = 0');
         }
 
-        if (! method_exists($actor, 'getAssignedSiteIds')) {
-            return $query->whereRaw('1 = 0');
-        }
-
-        $assignedSiteIds = $actor->getAssignedSiteIds();
+        $assignedSiteIds = resolve(UserAccess::class)->assignedSiteIds($actor);
 
         if ($assignedSiteIds->isEmpty()) {
             return $query->whereRaw('1 = 0');
         }
 
-        return $query->whereIn('site_id', $assignedSiteIds->map(static fn (mixed $siteId): int => (int) $siteId)->filter(static fn (int $siteId): bool => $siteId > 0)->all());
+        // Published pages show these, and this person may not publish them. The queue asks here too, with nobody signed in.
+        $needReview = LayoutReviewGuard::layoutsNeedingReview($actor)?->select('id');
+
+        return $query->when($needReview instanceof Builder, static fn (Builder $query): Builder => $query->whereNotIn($query->getModel()->getQualifiedKeyName(), $needReview))->whereIn('site_id', $assignedSiteIds->map(static fn (mixed $siteId): int => (int) $siteId)->filter(static fn (int $siteId): bool => $siteId > 0)->all());
     }
 
     private function actor(int $actorId): ?Authenticatable

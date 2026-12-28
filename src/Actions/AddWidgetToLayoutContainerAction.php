@@ -6,6 +6,7 @@ namespace Capell\LayoutBuilder\Actions;
 
 use Capell\Core\Models\Layout;
 use Capell\LayoutBuilder\Models\Widget;
+use Capell\LayoutBuilder\Support\FreeWidgetNumber;
 use Lorisleiva\Actions\Concerns\AsFake;
 use Lorisleiva\Actions\Concerns\AsObject;
 use RuntimeException;
@@ -37,11 +38,9 @@ class AddWidgetToLayoutContainerAction
             return;
         }
 
-        $occurrence = count($existingWidgets) + 1;
-
         $widgets[] = [
             'widget_key' => $widget->key,
-            'occurrence' => $occurrence,
+            'occurrence' => FreeWidgetNumber::forNew($widgets, $widget->key),
         ];
         $containerData['widgets'] = $widgets;
         $containers[$container] = $containerData;

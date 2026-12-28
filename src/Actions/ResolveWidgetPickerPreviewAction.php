@@ -17,7 +17,7 @@ use Illuminate\Support\Str;
 use Lorisleiva\Actions\Concerns\AsFake;
 use Lorisleiva\Actions\Concerns\AsObject;
 
-/** @method static WidgetPickerPreviewData run(Widget $widget) */
+/** @method static WidgetPickerPreviewData run(Widget $widget, bool $withImage = true) */
 final class ResolveWidgetPickerPreviewAction
 {
     use AsFake;
@@ -25,7 +25,8 @@ final class ResolveWidgetPickerPreviewAction
 
     private const string FALLBACK_ICON = 'heroicon-o-squares-2x2';
 
-    public function handle(Widget $widget): WidgetPickerPreviewData
+    /** A list of many widgets leaves the pictures out: each is read from disk and is sent only for the chosen one. */
+    public function handle(Widget $widget, bool $withImage = true): WidgetPickerPreviewData
     {
         // The picker query hydrates these relations. Never lazy-load from a card.
         $previewWidget = clone $widget;
@@ -36,12 +37,17 @@ final class ResolveWidgetPickerPreviewAction
         $name = $widget->getAttribute('name');
         $name = is_string($name) ? trim($name) : '';
 
-        $imageUrl = GetLayoutPreviewImageUrlAction::run($previewWidget);
-        $blueprint = $widget->relationLoaded('blueprint') ? $widget->getRelation('blueprint') : null;
-        $icon = $widget->admin['icon'] ?? ($blueprint instanceof Blueprint ? ($blueprint->admin['icon'] ?? null) : null);
-        $identifiers = array_filter([$widget->key, $widget->getMetaComponent(), $widget->getViewFile()]);
+        $component = $widget->getMetaComponent();
+        $registry = resolve(WidgetPickerCopyRegistry::class);
+        $copy = $registry->forComponent($component);
 
-        foreach (CapellCore::getInstalledPackages() as $package) {
+        $imageUrl = $withImage ? GetLayoutPreviewImageUrlAction::run($previewWidget) : null;
+        $blueprint = $widget->relationLoaded('blueprint') ? $widget->getRelation('blueprint') : null;
+        // The package that draws the widget knows its icon best; a blueprint's is shared by every widget of that kind.
+        $icon = $copy['icon'] ?? $widget->admin['icon'] ?? ($blueprint instanceof Blueprint ? ($blueprint->admin['icon'] ?? null) : null);
+        $identifiers = array_filter([$widget->key, $component, $widget->getViewFile()]);
+
+        foreach ($withImage || $icon === null ? CapellCore::getInstalledPackages() : [] as $package) {
             if (! CapellCore::isPackageEnabled($package->name)) {
                 continue;
             }
@@ -53,12 +59,10 @@ final class ResolveWidgetPickerPreviewAction
             }
 
             $icon ??= $package->icon;
-            $imageUrl ??= $this->imageUrl($package, $path);
+            $imageUrl ??= $withImage ? $this->imageUrl($package, $path) : null;
         }
 
-        $registry = resolve(WidgetPickerCopyRegistry::class);
-        $copy = $registry->forComponent($widget->getMetaComponent());
-        $generated = $copy !== null && $registry->isGeneratedName($widget->getMetaComponent(), $name);
+        $generated = $copy !== null && $copy['name'] !== '' && $registry->isGeneratedName($component, $name);
 
         return new WidgetPickerPreviewData(
             name: $generated && $copy !== null ? $this->plainName($copy['name'], $name) : ($name !== '' ? $name : __('capell-layout-builder::generic.widget')),
@@ -66,6 +70,7 @@ final class ResolveWidgetPickerPreviewAction
             icon: $this->icon($icon),
             disabled: $widget->status === false,
             description: $this->description($widget, $blueprint, $copy['description'] ?? null),
+            words: trim(implode(' ', [$copy['words'] ?? '', $name, str_replace('-', ' ', (string) $widget->key)])),
         );
     }
 

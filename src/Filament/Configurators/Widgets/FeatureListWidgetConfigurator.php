@@ -42,7 +42,7 @@ class FeatureListWidgetConfigurator extends DefaultWidgetConfigurator
                         Select::make('layout')
                             ->label(__('capell-layout-builder::form.layout'))
                             ->options(FeatureListLayout::class)
-                            ->default('vertical'),
+                            ->default(FeatureListLayout::Horizontal->value),
                     ]),
             ]);
     }

@@ -5,9 +5,8 @@ declare(strict_types=1);
 namespace Capell\LayoutBuilder\Filament\Configurators\Widgets;
 
 use Capell\Admin\Facades\CapellAdmin;
-use Capell\Core\Facades\CapellCore;
+use Capell\LayoutBuilder\Bridges\PublishingStudio\WidgetItemDraftBridge;
 use Capell\LayoutBuilder\Models\WidgetAsset;
-use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Schema;
 use Illuminate\Contracts\Support\Arrayable;
 use Illuminate\Database\Eloquent\Model;
@@ -15,25 +14,6 @@ use Override;
 
 class RegisteredAssetWidgetAssetForm extends AbstractWidgetAssetConfigurator
 {
-    /**
-     * @return array<array-key, mixed>
-     */
-    #[Override]
-    public function make(Schema $configurator): array
-    {
-        if (! $this->usesDraftStatePath($configurator)) {
-            return parent::make($configurator);
-        }
-
-        return [
-            Grid::make()
-                ->statePath('asset')
-                ->model($this->draftableAssetRecord($configurator))
-                ->columnSpanFull()
-                ->schema($this->extendAssetComponents($configurator, $this->getAssetSchema($configurator))),
-        ];
-    }
-
     #[Override]
     protected function getAssetSchema(Schema $configurator): array
     {
@@ -53,41 +33,9 @@ class RegisteredAssetWidgetAssetForm extends AbstractWidgetAssetConfigurator
         return $asset->formClass::configure($assetConfigurator)->getComponents();
     }
 
-    private function usesDraftStatePath(Schema $configurator): bool
+    #[Override]
+    protected function savesOutsideTheRow(?Model $item): bool
     {
-        if (! CapellCore::isPackageAvailable('capell-app/publishing-studio')) {
-            return false;
-        }
-
-        $workspaceRegistry = 'Capell\\PublishingStudio\\WorkspaceRegistry';
-
-        if (! class_exists($workspaceRegistry)) {
-            return false;
-        }
-
-        $record = $configurator->getRecord();
-
-        if (! $record instanceof WidgetAsset) {
-            return false;
-        }
-
-        $record->loadMissing('asset');
-        $asset = $record->asset;
-
-        return $asset instanceof Model && $workspaceRegistry::isRegistered($asset::class);
-    }
-
-    private function draftableAssetRecord(Schema $configurator): ?Model
-    {
-        $record = $configurator->getRecord();
-
-        if (! $record instanceof WidgetAsset) {
-            return null;
-        }
-
-        $record->loadMissing('asset');
-        $asset = $record->asset;
-
-        return $asset instanceof Model ? $asset : null;
+        return $item instanceof Model && WidgetItemDraftBridge::handles($item::class);
     }
 }

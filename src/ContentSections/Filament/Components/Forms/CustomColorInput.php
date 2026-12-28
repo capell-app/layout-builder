@@ -31,6 +31,8 @@ class CustomColorInput
                 'danger' => __('capell-admin::generic.danger'),
                 'info' => __('capell-admin::generic.info'),
                 'dark-gray' => __('capell-admin::generic.dark_gray'),
+                'light' => __('capell-admin::generic.light'),
+                'dark' => __('capell-admin::generic.dark'),
                 'custom' => __('capell-admin::generic.custom'),
             ];
         }

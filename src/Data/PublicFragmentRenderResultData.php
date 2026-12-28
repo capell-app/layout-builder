@@ -19,6 +19,8 @@ final class PublicFragmentRenderResultData extends Data
     public function __construct(
         public readonly PublicFragmentRenderOutcome $outcome,
         public readonly ?string $html = null,
+        /** The page is closed to strangers: this copy is for the visitor asking now, and no cache may keep it. */
+        public readonly bool $forThisVisitorOnly = false,
     ) {
         if ($outcome->isRendered() && (! is_string($html) || trim($html) === '')) {
             throw new InvalidArgumentException('A rendered public fragment requires non-blank HTML.');
@@ -29,9 +31,9 @@ final class PublicFragmentRenderResultData extends Data
         }
     }
 
-    public static function rendered(string $html): self
+    public static function rendered(string $html, bool $forThisVisitorOnly = false): self
     {
-        return new self(PublicFragmentRenderOutcome::Rendered, $html);
+        return new self(PublicFragmentRenderOutcome::Rendered, $html, $forThisVisitorOnly);
     }
 
     public static function failed(PublicFragmentRenderOutcome $outcome): self

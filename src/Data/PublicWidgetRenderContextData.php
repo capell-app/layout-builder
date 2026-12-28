@@ -23,5 +23,6 @@ final class PublicWidgetRenderContextData extends Data
         public array $resourcePublicIds,
         public array $interactions,
         public bool $unavailable = false,
+        public bool $fromAnotherTheme = false,
     ) {}
 }

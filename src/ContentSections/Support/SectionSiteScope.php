@@ -6,6 +6,7 @@ namespace Capell\ContentSections\Support;
 
 use Capell\Admin\Support\SiteScope;
 use Capell\ContentSections\Models\Section;
+use Capell\Core\Contracts\Permissions\UserAccess;
 use Capell\Core\Models\Site;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\Builder;
@@ -50,7 +51,7 @@ final class SectionSiteScope
             return $query;
         }
 
-        $assignedSiteIds = $actor->getAssignedSiteIds();
+        $assignedSiteIds = resolve(UserAccess::class)->assignedSiteIds($actor);
 
         return $query->where(function (Builder $query) use ($assignedSiteIds, $column, $includeGlobal): void {
             if ($includeGlobal) {
@@ -95,7 +96,7 @@ final class SectionSiteScope
             return true;
         }
 
-        return $actor->getAssignedSiteIds()->contains((int) $siteId);
+        return resolve(UserAccess::class)->assignedSiteIds($actor)->contains((int) $siteId);
     }
 
     public static function actorCanMutateSiteId(?Authenticatable $actor, int|string|null $siteId): bool

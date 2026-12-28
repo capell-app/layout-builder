@@ -8,6 +8,7 @@ use Capell\LayoutBuilder\Models\Widget;
 use Capell\LayoutBuilder\Models\WidgetAsset;
 use Capell\LayoutBuilder\Tests\Fixtures\LayoutBuilderAssetHarness;
 use Capell\Tests\Support\Concerns\CreatesAdminUser;
+use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 
@@ -65,7 +66,7 @@ function convertToPageAssets(Page $page, Widget $widget): LayoutBuilderAssetHarn
     $harness = sharedConversionHarness($page, $widget);
     $harness->assets = ['main' => [$harness->exposeMapWidgetAssets($widget->load('assets'), 'main')]];
     $harness->exposeUpdatePageAssets('main', 0, true);
-    $harness->exposeUpdateAssets('main', 0);
+    $harness->exposeSaveAssets();
 
     return $harness;
 }
@@ -98,11 +99,10 @@ it('never deletes the shared row when an asset is removed from the page copy', f
     convertToPageAssets($page, $widget);
 
     $harness = sharedConversionHarness($page, $widget);
-    $harness->assets = ['main' => [[[
-        'asset_type' => $page->getMorphClass(), 'asset_id' => $page->getKey(), 'order' => 0, 'occurrence' => 1,
-        'pageable_id' => $page->getKey(), 'pageable_type' => $page->getMorphClass(),
-    ]]]];
-    $harness->exposeUpdateAssets('main', 0);
+    $harness->assets = ['main' => [$harness->exposeMapWidgetAssets($widget->load(['assets' => fn (Relation $query): Relation => $query->where('pageable_id', $page->getKey())]), 'main')]];
+    $harness->selectedRecords = ['main' => [['page.' . $shared->asset_id]]];
+    $harness->removeSelectedAssets('main', 0);
+    $harness->exposeSaveAssets();
 
     expect(WidgetAsset::query()->whereKey($shared->getKey())->exists())->toBeTrue()
         ->and(WidgetAsset::query()->where('pageable_id', $page->getKey())->where('asset_id', (string) $shared->asset_id)->exists())->toBeFalse();
@@ -119,7 +119,7 @@ it('goes back to the shared assets by dropping the page copies, without changing
     expect($harness->exposeShowSharedAssetsInstead('main', 0))->toBeTrue()
         ->and(data_get($harness->assets, 'main.0.*.id'))->toBe([$shared->getKey()]);
 
-    $harness->exposeUpdateAssets('main', 0);
+    $harness->exposeSaveAssets();
 
     expect(WidgetAsset::query()->where('widget_id', $widget->getKey())->pluck('id')->all())->toBe([$shared->getKey()])
         ->and($shared->refresh()->pageable_id)->toBeNull()
@@ -143,7 +143,7 @@ it('promotes page assets to shared when the widget has no shared assets to go ba
     expect($harness->exposeShowSharedAssetsInstead('main', 0))->toBeFalse();
 
     $harness->exposeUpdatePageAssets('main', 0, false);
-    $harness->exposeUpdateAssets('main', 0);
+    $harness->exposeSaveAssets();
 
     expect($own->refresh()->pageable_id)->toBeNull()
         ->and($own->container)->toBeNull()

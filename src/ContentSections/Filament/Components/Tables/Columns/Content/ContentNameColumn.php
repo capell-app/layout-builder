@@ -27,8 +27,8 @@ class ContentNameColumn extends TextColumn
         // The cell shows the title first, so typing what the editor reads must find the section, as well as its name.
         $this->searchable(query: fn (Builder $query, string $search): Builder => $query->where(
             fn (Builder $query): Builder => $query
-                ->where('name', 'like', '%' . $search . '%')
-                ->orWhereHas('translations', fn (Builder $translations): Builder => $translations->where('title', 'like', '%' . $search . '%')),
+                ->whereLike('name', '%' . $search . '%')
+                ->orWhereHas('translations', fn (Builder $translations): Builder => $translations->whereLike('title', '%' . $search . '%')),
         ))
             ->sortable()
             ->wrap()

@@ -23,6 +23,7 @@ use Capell\Core\Models\Page;
 use Capell\LayoutBuilder\Filament\Components\Forms\AssetTypeSelect;
 use Capell\LayoutBuilder\Models\Widget;
 use Capell\LayoutBuilder\Models\WidgetAsset;
+use Capell\LayoutBuilder\Support\Assets\PlaceableAssets;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\CreateAction;
@@ -39,6 +40,7 @@ use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Validation\ValidationException;
 use Override;
 use RuntimeException;
 use Throwable;
@@ -107,6 +109,8 @@ class WidgetAssetsTable implements TableConfigurator
             PageNameColumn::make('pageable.name')
                 ->label(__('capell-admin::table.page'))
                 ->withParents()
+                // The items here are on no page. Searching asked every item's page type, also one whose extension is gone.
+                ->searchable(false)
                 ->sortable(),
             DateColumn::make('updated_at')
                 ->toggleable(isToggledHiddenByDefault: true),
@@ -268,6 +272,11 @@ class WidgetAssetsTable implements TableConfigurator
                 $ownerRecord = $livewire->getOwnerRecord();
 
                 throw_if(! $ownerRecord instanceof Widget, RuntimeException::class, 'Widget assets can only be attached to widgets.');
+
+                // The browser can send any id, so each one is checked before any is stored.
+                if (count(PlaceableAssets::accepted($assetType, $assetIds, siteId: null, workspaceId: null)) !== count($assetIds)) {
+                    throw ValidationException::withMessages(['asset_id' => __('capell-layout-builder::message.item_cannot_be_used')]);
+                }
 
                 $createdAsset = null;
 

@@ -7,7 +7,6 @@ use BezhanSalleh\FilamentShield\Support\Utils;
 use Capell\Admin\Filament\Resources\Pages\Pages\EditPage;
 use Capell\Core\Actions\ContentLocks\AcquireContentLockAction;
 use Capell\Core\Enums\LayoutEnum;
-use Capell\Core\Models\EditorScratchDraft;
 use Capell\Core\Models\Language;
 use Capell\Core\Models\Layout;
 use Capell\Core\Models\Page;
@@ -20,9 +19,11 @@ use Capell\LayoutBuilder\Filament\Resources\Pages\Pages\VisualEditorPage;
 use Capell\LayoutBuilder\Livewire\Filament\LayoutBuilder;
 use Capell\LayoutBuilder\Support\Creator\WidgetCreator;
 use Capell\LayoutBuilder\Support\LayoutPreviews\LayoutPreviewMetaKey;
+use Capell\LayoutBuilder\Tests\Support\PutsEditorDraftLive;
 use Capell\Tests\Fixtures\Models\User;
 use Capell\Tests\Support\Concerns\CreatesAdminUser;
 use Capell\Tests\Support\Concerns\TestingFrontend;
+use Capell\Tests\Support\TypedWords;
 use Filament\Notifications\Notification;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
@@ -97,15 +98,24 @@ function pageOnlyForm(Page $page): Testable
     return Livewire::test(EditPage::class, ['record' => $page->getRouteKey()]);
 }
 
-/** @return array<string, mixed> */
-function pageOnlyAutosave(Page $page): array
+/** @return array<array-key, mixed> */
+function pageOnlyDraft(Page $page): array
 {
-    return EditorScratchDraft::query()
-        ->where('record_type', $page->getMorphClass())
-        ->where('record_id', $page->getKey())
-        ->where('context', 'page-editor')
-        ->firstOrFail()
-        ->payload;
+    return TypedWords::of($page)->payload ?? [];
+}
+
+/**
+ * The split saved the page after the form was opened, so the form is refused with what was typed in it kept. Restore
+ * puts it back once the page is loaded again.
+ */
+function keepWordsOfOlderPageForm(Testable $form, Page $page): Testable
+{
+    $live = $page->refresh()->only(['name', 'layout_id']);
+    $form->call('save');
+    $form->assertNotified(__('capell-admin::message.newer_save_blocked_own', ['time' => $form->get('newerOwnSaveAt')]));
+    expect($page->refresh()->only(['name', 'layout_id']))->toBe($live);
+
+    return TypedWords::restore(pageOnlyForm($page));
 }
 
 /** What a visitor gets, without the parts that differ between any two requests. */
@@ -168,12 +178,13 @@ function actAsPageOnlyEditor(Site $site, array $abilities): void
     test()->actingAs($user);
 }
 
-it('offers it beside the shared layout note, in the full-screen editor only', function (): void {
+it('offers it under More and says that other pages change too, in the full-screen editor only', function (): void {
     test()->actingAsAdmin();
     ['page' => $page] = sharedLayoutFixture();
 
     $editor = pageOnlyEditor($page)
-        ->assertSee('Shared with 1 other page')
+        ->assertSee('Also changes 1 other page')
+        ->assertDontSee('Shared with 1 other page')
         ->assertActionVisible(PAGE_ONLY_ACTION)
         ->assertSee(__('capell-layout-builder::button.use_layout_on_this_page_only'));
 
@@ -221,6 +232,7 @@ it('leaves the other page exactly as it was when this page is then changed and s
 
     pageOnlyEditor($page)->callAction(PAGE_ONLY_ACTION);
     pageOnlyEditor($page)->call('removeWidget', 'main', 0)->call('removeWidget', 'aside', 0)->call('saveLayout');
+    PutsEditorDraftLive::of($page);
 
     expect(widgetKeysBySection($page->refresh()->layout()->firstOrFail()))->toBe(['main:', 'aside:'])
         ->and($layout->refresh()->containers)->toBe($sharedContainers)
@@ -262,6 +274,7 @@ it('carries unsaved changes to the copy, still unsaved, and never onto the share
     expect($reopened->get('containers.aside.widgets'))->toBe([]);
 
     $reopened->call('saveLayout');
+    PutsEditorDraftLive::of($page);
 
     expect(widgetKeysBySection($copy->refresh()))->toBe(['main:page-content', 'aside:'])
         ->and($layout->refresh()->containers)->toBe($sharedContainers)
@@ -316,7 +329,9 @@ it('keeps the page on its copy when a page form that was already open is saved',
     $copy = $page->refresh()->layout_id;
     expect($copy)->not->toBe($layout->getKey());
 
-    $form->set('data.name', 'Renamed in the open form')->call('save')->assertHasNoFormErrors();
+    $form = keepWordsOfOlderPageForm($form->set('data.name', 'Renamed in the open form'), $page)
+        ->assertSet('data.name', 'Renamed in the open form');
+    $form->call('save')->assertHasNoFormErrors();
 
     expect($page->refresh()->layout_id)->toBe($copy)
         ->and($page->name)->toBe('Renamed in the open form');
@@ -325,7 +340,7 @@ it('keeps the page on its copy when a page form that was already open is saved',
     expect($page->refresh()->layout_id)->toBe($copy);
 })->with(['not saved before the split' => [false], 'saved once before the split' => [true]]);
 
-it('keeps the page on its copy when an older autosave is kept', function (bool $autosavedAfterTheSplit): void {
+it('keeps the page on its copy when words typed before are restored', function (bool $autosavedAfterTheSplit): void {
     test()->actingAsAdmin();
     ['layout' => $layout, 'page' => $page] = sharedLayoutFixture();
     $form = pageOnlyForm($page);
@@ -341,12 +356,10 @@ it('keeps the page on its copy when an older autosave is kept', function (bool $
         // The form is still open in another tab and saves its own copy of the fields.
         $form->set('data.name', 'Typed before')->call('autosave');
     } else {
-        expect(pageOnlyAutosave($page)['layout_id'])->toEqual($copy);
+        expect(pageOnlyDraft($page)['layout_id'])->toEqual($copy);
     }
 
-    pageOnlyForm($page)
-        ->assertSet('autosaveIsStale', true)
-        ->callAction('resolveStaleAutosave')
+    TypedWords::restore(pageOnlyForm($page))
         ->assertSet('data.name', 'Typed before')
         ->call('save')
         ->assertHasNoFormErrors();
@@ -364,12 +377,16 @@ it('keeps a layout the person chooses on purpose', function (string $when): void
     pageOnlyEditor($page)->callAction(PAGE_ONLY_ACTION);
 
     [$form, $chosen] = match ($when) {
-        'another layout, in a form opened before the split' => [$openBeforeTheSplit, $third],
-        'the shared layout, in a form opened after it' => [pageOnlyForm($page), $shared],
-        default => [$openBeforeTheSplit->call('save'), $shared],
+        'another layout, in a form opened before the split' => [keepWordsOfOlderPageForm($openBeforeTheSplit->set('data.layout_id', $third->getKey()), $page), $third],
+        'the shared layout, in a form opened after it' => [pageOnlyForm($page)->set('data.layout_id', $shared->getKey()), $shared],
+        default => [
+            keepWordsOfOlderPageForm($openBeforeTheSplit->set('data.name', 'Typed before'), $page)->call('save')->assertHasNoFormErrors()
+                ->set('data.layout_id', $shared->getKey()),
+            $shared,
+        ],
     };
 
-    $form->set('data.layout_id', $chosen->getKey())->call('save')->assertHasNoFormErrors();
+    $form->call('save')->assertHasNoFormErrors();
 
     expect($page->refresh()->layout_id)->toBe($chosen->getKey());
 })->with([
@@ -439,9 +456,9 @@ it('refuses a direct call from someone without the rights the change needs', fun
         ->and($page->refresh()->layout_id)->toBe($layout->getKey())
         ->and(implode("\n", array_column($editor->effects['xjs'] ?? [], 'expression')))->not->toContain('window.location.href');
 })->with([
-    'may edit content but not the layout' => [['view Page', 'update Page', 'view Layout', 'edit_content Layout', 'create Layout']],
+    'may edit content but not the layout' => [['view Page', 'update Page', 'publish Page', 'view Layout', 'edit_content Layout', 'create Layout']],
     'may edit the layout but not the page' => [['view Page', 'view Layout', 'update Layout', 'edit_content Layout', 'create Layout']],
-    'may not add layouts' => [['view Page', 'update Page', 'view Layout', 'update Layout']],
+    'may not add layouts' => [['view Page', 'update Page', 'publish Page', 'view Layout', 'update Layout']],
 ]);
 
 it('gives no button to someone without the rights the change needs', function (array $abilities): void {
@@ -452,13 +469,13 @@ it('gives no button to someone without the rights the change needs', function (a
         ->assertActionHidden(PAGE_ONLY_ACTION)
         ->assertDontSee(__('capell-layout-builder::button.use_layout_on_this_page_only'));
 })->with([
-    'may edit content but not the layout' => [['view Page', 'update Page', 'view Layout', 'edit_content Layout', 'create Layout']],
-    'may not add layouts' => [['view Page', 'update Page', 'view Layout', 'update Layout']],
+    'may edit content but not the layout' => [['view Page', 'update Page', 'publish Page', 'view Layout', 'edit_content Layout', 'create Layout']],
+    'may not add layouts' => [['view Page', 'update Page', 'publish Page', 'view Layout', 'update Layout']],
 ]);
 
 it('offers it to someone who holds exactly those rights', function (): void {
     ['site' => $site, 'layout' => $layout, 'page' => $page] = sharedLayoutFixture();
-    actAsPageOnlyEditor($site, ['view Page', 'update Page', 'view Layout', 'update Layout', 'create Layout']);
+    actAsPageOnlyEditor($site, ['view Page', 'update Page', 'publish Page', 'view Layout', 'update Layout', 'create Layout']);
 
     pageOnlyEditor($page)->assertActionVisible(PAGE_ONLY_ACTION)->callAction(PAGE_ONLY_ACTION);
 

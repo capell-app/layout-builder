@@ -14,9 +14,7 @@
         <div>
             <h2>{{ $title }}</h2>
             <p class="layout-builder-tree-counts">
-                {{ trans_choice('capell-layout-builder::message.layout_tree_container_count', $tree->containerCount, ['count' => $tree->containerCount]) }}
-                <span aria-hidden="true">,</span>
-                {{ trans_choice('capell-layout-builder::message.layout_tree_widget_count', $tree->widgetCount, ['count' => $tree->widgetCount]) }}
+                {{ trans_choice('capell-layout-builder::message.layout_tree_container_count', $tree->containerCount, ['count' => $tree->containerCount]) }}, {{ trans_choice('capell-layout-builder::message.layout_tree_widget_count', $tree->widgetCount, ['count' => $tree->widgetCount]) }}
             </p>
             @if ($tree->layoutPageCount !== null && $tree->layoutPageCount > 1)
                 <p class="layout-builder-tree-counts" data-layout-builder-tree-page-count>
@@ -25,7 +23,10 @@
             @endif
         </div>
 
-        <div class="layout-builder-tree-header-actions">
+        <div
+            class="layout-builder-tree-header-actions"
+            x-on:click.capture="askBeforeNewSection($event)"
+        >
             @if ($this->canEditLayout())
                 @php
                     $addActionLabel = $this->selectedContainerKey
@@ -33,10 +34,13 @@
                         : __('capell-layout-builder::button.add_container');
                 @endphp
 
+                {{-- The panel stands at the edge of the screen and cuts off what goes beyond it, so the menu keeps inside. --}}
                 <x-filament::dropdown
                     class="layout-builder-layout-actions-dropdown"
-                    placement="bottom-end"
-                    width="!w-auto"
+                    placement="bottom-start"
+                    :flip="false"
+                    :shift="true"
+                    width="xs"
                 >
                     <x-slot name="trigger">
                         <x-filament::icon-button
@@ -169,7 +173,10 @@
                         @svg('heroicon-o-rectangle-group', 'h-4 w-4')
                     </span>
                     <span class="layout-builder-tree-row-main">
-                        <span>{{ $container->label }}</span>
+                        <span
+                            title="{{ $container->label }}"
+                            >{{ $container->label }}</span
+                        >
                     </span>
                     @if ($container->isHidden)
                         <span
@@ -178,14 +185,6 @@
                             title="{{ __('capell-layout-builder::message.container_hidden_from_visitors') }}"
                         >
                             {{ __('capell-layout-builder::generic.hidden') }}
-                        </span>
-                    @endif
-                    @if ($container->isShownOnEveryPage)
-                        <span
-                            class="layout-builder-tree-badge"
-                            data-layout-builder-every-page-marker
-                        >
-                            {{ __('capell-layout-builder::message.container_shown_on_every_page') }}
                         </span>
                     @endif
                     @if ($container->widgetCount > 0)
@@ -208,6 +207,24 @@
                     </span>
                 </button>
 
+                @if ($container->isShownOnEveryPage)
+                    {{-- Laid over the row, not put in it: a button cannot hold another. The tooltip opens on hover, focus or a tap. --}}
+                    <button
+                        type="button"
+                        class="layout-builder-tree-every-page"
+                        data-layout-builder-every-page-marker
+                        aria-label="{{ __('capell-layout-builder::message.container_shown_on_every_page') }}"
+                        x-tooltip="{
+                            content: @js(__('capell-layout-builder::message.container_shown_on_every_page')),
+                            theme: $store.theme,
+                        }"
+                        x-on:keydown.enter.stop
+                        x-on:keydown.space.stop
+                    >
+                        @svg('heroicon-o-globe-alt', 'h-4 w-4', ['aria-hidden' => 'true'])
+                    </button>
+                @endif
+
                 <div
                     x-show="treeContainerOpen(open, $el.closest('[data-layout-builder-tree-container]'))"
                     x-collapse
@@ -222,6 +239,7 @@
                                 $widget->widgetKey,
                                 trans_choice('capell-layout-builder::message.layout_tree_asset_count', $widget->assetCount, ['count' => $widget->assetCount]),
                                 $widget->usesPageContent ? __('capell-layout-builder::generic.page_content_widget') : null,
+                                $widget->isHidden ? __('capell-layout-builder::generic.hidden') : null,
                             ])->filter()->implode(' ');
                         @endphp
 
@@ -230,6 +248,7 @@
                             @class([
                                 'layout-builder-tree-row layout-builder-tree-row-widget',
                                 'layout-builder-tree-row-selected' => $widget->isSelected,
+                                'layout-builder-tree-row-hidden' => $widget->isHidden,
                             ])
                             role="treeitem"
                             aria-level="2"
@@ -250,11 +269,23 @@
                                 @svg($widget->icon ?: 'heroicon-o-cube', 'h-4 w-4')
                             </span>
                             <span class="layout-builder-tree-row-main">
-                                <span>{{ $widget->label }}</span>
+                                <span
+                                    title="{{ $widget->label }}"
+                                    >{{ $widget->label }}</span
+                                >
                                 <small>
                                     {{ collect([$widget->typeLabel, $widget->usesPageContent ? __('capell-layout-builder::generic.page_content_widget') : null])->filter()->implode(', ') }}
                                 </small>
                             </span>
+                            @if ($widget->isHidden)
+                                <span
+                                    class="layout-builder-tree-badge layout-builder-tree-badge-hidden"
+                                    data-layout-builder-hidden-marker
+                                    title="{{ __('capell-layout-builder::message.widget_hidden_from_visitors') }}"
+                                >
+                                    {{ __('capell-layout-builder::generic.hidden') }}
+                                </span>
+                            @endif
                             @if ($widget->assetCount > 0)
                                 <span class="layout-builder-tree-badge">
                                     {{ $widget->assetCount }}

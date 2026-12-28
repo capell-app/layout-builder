@@ -6,6 +6,7 @@ namespace Capell\LayoutBuilder\Actions;
 
 use Capell\Core\Models\Layout;
 use Capell\LayoutBuilder\Enums\LayoutPreviewStatusEnum;
+use Capell\LayoutBuilder\Support\EditorDraft\EditorDraftWorld;
 use Capell\LayoutBuilder\Support\LayoutPreviews\LayoutPreviewMetaKey;
 use Capell\LayoutBuilder\Support\LayoutPreviews\LayoutPreviewSignature;
 use Illuminate\Support\Facades\Storage;
@@ -22,6 +23,11 @@ class InvalidateLayoutPreviewImageAction
 
     public function handle(Layout $layout, bool $force = false): bool
     {
+        // The picture shows the live layout, and its file cannot be put back.
+        if (resolve(EditorDraftWorld::class)->isOpen()) {
+            return false;
+        }
+
         $layout->refresh();
 
         $signature = resolve(LayoutPreviewSignature::class)->forLayout($layout);

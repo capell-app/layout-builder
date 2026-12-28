@@ -11,6 +11,7 @@ use Capell\Core\Models\Page;
 use Capell\Core\Models\Translation;
 use Capell\Core\Support\Creator\LayoutCreator;
 use Capell\LayoutBuilder\Actions\CreateHeroWidgetAction;
+use Capell\LayoutBuilder\Models\Widget;
 use Capell\LayoutBuilder\Support\Creator\WidgetCreator;
 use Illuminate\Database\Eloquent\Model;
 use Lorisleiva\Actions\Concerns\AsFake;
@@ -39,7 +40,9 @@ final class InstallHeroLayoutDefaultsAction
         resolve(LayoutCreator::class)->setup();
         resolve(WidgetCreator::class)->pageContentWidget();
 
-        $heroWidget = CreateHeroWidgetAction::run(height: 'small', meta: [
+        // A hero that is there keeps the settings an editor gave it.
+        $heroWidget = $force ? null : Widget::query()->where('key', 'hero')->first();
+        $heroWidget ??= CreateHeroWidgetAction::run(height: 'small', meta: [
             'color' => 'light',
             'content_align' => 'center',
             'content_width' => 'balanced',
@@ -78,7 +81,8 @@ final class InstallHeroLayoutDefaultsAction
                         ['widget_key' => $heroWidget->key],
                     ],
                 ],
-                ...$this->mainContainer($containers),
+                // Without --force, what an editor put on the layout stays, below the hero.
+                ...($force || $containers === [] ? $this->mainContainer($containers) : $containers),
             ],
         ]);
 

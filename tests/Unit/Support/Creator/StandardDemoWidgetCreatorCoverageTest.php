@@ -218,3 +218,24 @@ it('creates standard demo collection widgets with translations and reusable asse
         ->and($statisticsWidget->assets()->count())->toBe(4)
         ->and($teamPortfolioWidget->assets()->count())->toBe(16);
 });
+
+it('leaves the words of a section and a widget that exist already alone', function (): void {
+    $language = Language::factory()->create(['code' => 'en']);
+    prepareStandardDemoCreatorHarness($language);
+    $creator = new LayoutBuilderStandardDemoWidgetCreatorHarness;
+    $pages = Page::factory()->site(Site::query()->sole())->withTranslations($language)->count(2)->create();
+    $widget = resolve(WidgetCreator::class)->assetsWidget();
+    $creator->createContentsWidget($widget, $pages[0], 'hero');
+    $section = $widget->assets()->oldest('id')->firstOrFail()->asset;
+    throw_unless($section instanceof LayoutBuilderStandardDemoContentPage, RuntimeException::class, 'The first item holds no section.');
+    $section->translations()->update(['title' => 'Our title', 'content' => '<p>Ours.</p>']);
+    $banner = $creator->createClientLogosWidget(new Collection([$language]));
+    $banner->translations()->update(['title' => 'Our banner']);
+
+    $creator->createContentsWidget($widget, $pages[1], 'hero');
+    $creator->createClientLogosWidget(new Collection([$language]));
+
+    expect($section->translations()->get()->pluck('title')->all())->toBe(['Our title'])
+        ->and($section->translations()->get()->pluck('content')->all())->toBe(['<p>Ours.</p>'])
+        ->and($banner->translations()->get()->pluck('title')->unique()->all())->toBe(['Our banner']);
+});

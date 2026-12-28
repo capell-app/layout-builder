@@ -7,6 +7,7 @@ namespace Capell\LayoutBuilder\Filament\Resources\Layouts\Tables;
 use Capell\Admin\Enums\FilamentColorEnum;
 use Capell\Admin\Filament\Components\Tables\Columns\ImageColumn;
 use Capell\Admin\Filament\Components\Tables\Columns\NameColumn;
+use Capell\Admin\Support\Permissions\CapellAbility;
 use Capell\Core\Models\Layout;
 use Capell\Core\Models\Site;
 use Capell\Core\Models\Theme;
@@ -63,7 +64,7 @@ class LayoutsTable extends \Capell\Admin\Filament\Resources\Layouts\Tables\Layou
         return Action::make($name)
             ->label(fn (?Widget $record = null): string => self::bulkChangeActionLabel($sourceWidget ?? $record))
             ->icon('heroicon-o-arrows-right-left')
-            ->authorize(fn (): bool => auth()->user()?->can(LayoutBuilderPermissionRegistrar::bulkMutateLayoutsPermission()) === true)
+            ->authorize(fn (): bool => CapellAbility::allows(LayoutBuilderPermissionRegistrar::bulkMutateLayoutsPermission()))
             ->slideOver()
             ->modalWidth('7xl')
             ->modalSubmitActionLabel(__('capell-layout-builder::button.approve_bulk_change'))

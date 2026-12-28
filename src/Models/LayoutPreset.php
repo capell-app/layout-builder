@@ -8,6 +8,7 @@ use Capell\Core\Concerns\HasCapellTable;
 use Capell\Core\Models\Concerns\HasUserstamps;
 use Capell\Core\Models\Contracts\Userstampable;
 use Capell\Core\Models\Site;
+use Capell\LayoutBuilder\Casts\OrderedAreas;
 use Capell\LayoutBuilder\Database\Factories\LayoutPresetFactory;
 use Capell\LayoutBuilder\Enums\LayoutPresetMode;
 use Carbon\CarbonImmutable;
@@ -102,7 +103,7 @@ final class LayoutPreset extends Model implements Userstampable
     protected function casts(): array
     {
         return [
-            'snapshot' => 'json',
+            'snapshot' => OrderedAreas::class . ':containers',
             'mode' => LayoutPresetMode::class,
             'snapshot_version' => 'integer',
             'revision' => 'integer',

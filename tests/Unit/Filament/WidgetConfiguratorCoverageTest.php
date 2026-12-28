@@ -6,7 +6,6 @@ use Capell\Admin\Filament\Components\Forms\ComponentSelect;
 use Capell\Admin\Filament\Components\Forms\ConfiguratorSelect;
 use Capell\LayoutBuilder\Enums\FeatureListLayout;
 use Capell\LayoutBuilder\Enums\ImageGalleryColumnCount;
-use Capell\LayoutBuilder\Enums\ImageGalleryLayout;
 use Capell\LayoutBuilder\Enums\ModernAccentColor;
 use Capell\LayoutBuilder\Enums\ModernCardGridColumnCount;
 use Capell\LayoutBuilder\Enums\ModernCardGridHoverEffect;
@@ -54,6 +53,7 @@ use Capell\LayoutBuilder\Filament\Configurators\Widgets\PageContentWidgetConfigu
 use Capell\LayoutBuilder\Filament\Configurators\Widgets\ResultsWidgetConfigurator;
 use Capell\LayoutBuilder\Filament\Configurators\Widgets\SystemWidgetConfigurator;
 use Capell\LayoutBuilder\Tests\Fixtures\LayoutBuilderCoverageSchemaHarness;
+use Filament\Forms\Components\Field;
 use Filament\Schemas\Components\Callout;
 use Filament\Schemas\Components\Component;
 use Filament\Schemas\Components\Group;
@@ -105,6 +105,22 @@ it('builds widget configurator schemas for each supported form operation', funct
     'image gallery option' => [ImageGalleryWidgetConfigurator::class, 'editOption'],
 ]);
 
+it('offers only the choices a widget draws, and starts a new feature list as a grid', function (): void {
+    $fields = static function (string $configurator): array {
+        $details = (new ReflectionMethod($configurator, 'detailsTab'))->invoke(new $configurator);
+        assert($details instanceof Component);
+        $schema = Schema::make(new LayoutBuilderCoverageSchemaHarness)->components([$details]);
+
+        return array_filter($schema->getFlatComponents(withHidden: true), static fn (mixed $component): bool => $component instanceof Field);
+    };
+    $names = static fn (array $drawn): array => array_values(array_map(static fn (Field $field): string => $field->getName(), $drawn));
+    $feature = array_values($fields(FeatureListWidgetConfigurator::class));
+
+    expect($names($fields(ImageGalleryWidgetConfigurator::class)))->toBe(['columns'])
+        ->and($names($feature))->toBe(['layout'])
+        ->and($feature[0]->getDefaultState())->toBe('horizontal');
+});
+
 it('exposes static modern widget configurator schemas and defaults', function (
     string $configuratorClass,
     string $expectedDefaultKey,
@@ -154,7 +170,6 @@ it('backs persisted widget select options with labelled enums', function (string
 })->with([
     'feature list layout' => [FeatureListLayout::class, ['vertical', 'horizontal']],
     'image gallery columns' => [ImageGalleryColumnCount::class, [1, 2, 3, 4]],
-    'image gallery layout' => [ImageGalleryLayout::class, ['grid', 'carousel']],
     'modern accent color' => [ModernAccentColor::class, ['primary', 'secondary', 'tertiary']],
     'modern card grid columns' => [ModernCardGridColumnCount::class, [2, 3, 4]],
     'modern card grid hover effect' => [ModernCardGridHoverEffect::class, ['scale', 'shadow', 'lift']],

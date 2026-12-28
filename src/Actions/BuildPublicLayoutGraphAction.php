@@ -9,21 +9,25 @@ use Capell\Core\Models\Language;
 use Capell\Core\Models\Layout;
 use Capell\Core\Models\Page;
 use Capell\Core\Models\Site;
+use Capell\Frontend\Contracts\FrontendContextReader;
 use Capell\LayoutBuilder\Contracts\PublicLayoutWidgetPayloadResolver;
 use Capell\LayoutBuilder\Data\PublicLayoutContainerData;
 use Capell\LayoutBuilder\Data\PublicLayoutGraphData;
 use Capell\LayoutBuilder\Data\PublicLayoutWidgetData;
+use Capell\LayoutBuilder\Enums\WidgetComponentEnum;
 use Capell\LayoutBuilder\Models\Widget;
 use Capell\LayoutBuilder\Support\CapellLayoutManager;
 use Capell\LayoutBuilder\Support\LayoutContainerVisibility;
 use Capell\LayoutBuilder\Support\LayoutWidgetData;
 use Capell\LayoutBuilder\Support\Loader\LayoutLoader;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Str;
 use Lorisleiva\Actions\Concerns\AsFake;
 use Lorisleiva\Actions\Concerns\AsObject;
 
 /**
- * @method static PublicLayoutGraphData run(Layout $layout, Page $page, Language $language, array<int, string> $containers = [], bool $includeHtml = false)
+ * @method static PublicLayoutGraphData run(Layout $layout, Page $page, Language $language, array<int, string> $containers = [], bool $includeHtml = false, bool $widgetsDrawTheirItems = false)
  */
 class BuildPublicLayoutGraphAction
 {
@@ -32,8 +36,9 @@ class BuildPublicLayoutGraphAction
 
     /**
      * @param  array<int, string>  $containers
+     * @param  bool  $widgetsDrawTheirItems  for a page that Blade draws: leaves out prepared section HTML where the widget's own view draws its sections
      */
-    public function handle(Layout $layout, Page $page, Language $language, array $containers = [], bool $includeHtml = false): PublicLayoutGraphData
+    public function handle(Layout $layout, Page $page, Language $language, array $containers = [], bool $includeHtml = false, bool $widgetsDrawTheirItems = false): PublicLayoutGraphData
     {
         // A hidden container is not part of the public graph at all, so neither
         // a full graph nor a single-container fragment request can reach it.
@@ -63,6 +68,7 @@ class BuildPublicLayoutGraphAction
                     container: is_array($container) ? $container : [],
                     includeHtml: $includeHtml,
                     selectedContainers: $selectedContainers,
+                    widgetsDrawTheirItems: $widgetsDrawTheirItems,
                 ))
                 ->values()
                 ->all(),
@@ -83,6 +89,7 @@ class BuildPublicLayoutGraphAction
         array $container,
         bool $includeHtml,
         ?array $selectedContainers,
+        bool $widgetsDrawTheirItems,
     ): PublicLayoutContainerData {
         $widgets = LayoutWidgetData::fromContainer($container);
 
@@ -100,6 +107,7 @@ class BuildPublicLayoutGraphAction
                     widgetData: $widgetData,
                     includeHtml: $includeHtml,
                     selectedContainers: $selectedContainers,
+                    widgetsDrawTheirItems: $widgetsDrawTheirItems,
                 ))
                 ->filter()
                 ->values()
@@ -121,6 +129,7 @@ class BuildPublicLayoutGraphAction
         array $widgetData,
         bool $includeHtml,
         ?array $selectedContainers,
+        bool $widgetsDrawTheirItems,
     ): ?PublicLayoutWidgetData {
         $widgetKey = LayoutWidgetData::key($widgetData);
         if ($widgetKey === null) {
@@ -137,14 +146,47 @@ class BuildPublicLayoutGraphAction
 
         $publicWidget = $this->widgetWithPublicOccurrenceMeta($widget, $widgetData);
         $blueprint = $widget->relationLoaded('blueprint') ? $widget->getRelation('blueprint') : null;
+        $data = $resolver->data($publicWidget, $page, $language, $containerKey, $occurrence);
+
+        if ($widgetsDrawTheirItems && $this->drawsItsItems($widget)) {
+            $data = $this->withoutSectionHtml($data);
+        }
 
         return new PublicLayoutWidgetData(
             key: $widgetKey,
             occurrence: $occurrence,
             type: $blueprint instanceof Blueprint ? $blueprint->key : null,
-            data: $resolver->data($publicWidget, $page, $language, $containerKey, $occurrence),
+            data: $data,
             html: $includeHtml ? $resolver->html($publicWidget, $page, $language, $containerKey, $occurrence) : null,
         );
+    }
+
+    /** Only where the theme brings the widget's view. Without one the prepared sections are all there is to show. */
+    private function drawsItsItems(Widget $widget): bool
+    {
+        if (WidgetComponentEnum::tryFrom((string) $widget->getMetaComponent())?->drawsItsItems() !== true) {
+            return false;
+        }
+
+        return array_key_exists((string) $widget->getComponent(), Blade::getClassComponentAliases());
+    }
+
+    /**
+     * Core shows prepared section HTML in place of the widget, so its title, picture and layout would be lost.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    private function withoutSectionHtml(array $data): array
+    {
+        if (is_array($data['sections'] ?? null)) {
+            $data['sections'] = array_map(
+                static fn (mixed $section): mixed => is_array($section) ? Arr::except($section, 'html') : $section,
+                $data['sections'],
+            );
+        }
+
+        return $data;
     }
 
     /**
@@ -243,10 +285,22 @@ class BuildPublicLayoutGraphAction
             return;
         }
 
-        $site = Site::query()->find($siteId);
+        $site = $this->siteBeingServed($siteId) ?? Site::query()->find($siteId);
         if ($site instanceof Site) {
             $page->setRelation('site', $site);
         }
+    }
+
+    /** The site the request has already read, when it is the page's own site. */
+    private function siteBeingServed(int|string $siteId): ?Site
+    {
+        if (! app()->bound(FrontendContextReader::class)) {
+            return null;
+        }
+
+        $site = resolve(FrontendContextReader::class)->site();
+
+        return $site instanceof Site && $site->id === (int) $siteId ? $site : null;
     }
 
     private function isSafeIdentifier(mixed $value): bool

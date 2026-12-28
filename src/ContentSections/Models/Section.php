@@ -11,8 +11,11 @@ use Capell\ContentSections\Database\Factories\SectionFactory;
 use Capell\ContentSections\Models\Concerns\ComposhipsJsonRelationshipsTrait;
 use Capell\ContentSections\Models\Concerns\SectionNestedSet;
 use Capell\ContentSections\Observers\SectionObserver;
+use Capell\ContentSections\Support\SectionReview;
+use Capell\ContentSections\Support\SectionUsageScope;
 use Capell\Core\Concerns\HasCapellMedia;
 use Capell\Core\Concerns\HasCapellTable;
+use Capell\Core\Contracts\Media\ShownThroughRecords;
 use Capell\Core\Contracts\Pageable;
 use Capell\Core\Enums\MediaCollectionEnum;
 use Capell\Core\Enums\PublishStatusEnum;
@@ -45,6 +48,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\MorphOne;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
+use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User;
 use Illuminate\Support\Collection;
@@ -110,7 +114,7 @@ use Staudenmeir\EloquentJsonRelations\Relations\BelongsToJson;
  * @mixin QueryBuilder<Section>
  */
 #[ObservedBy(SectionObserver::class)]
-class Section extends Model implements Blueprintable, HasMedia, Publishable, Userstampable
+class Section extends Model implements Blueprintable, HasMedia, Publishable, ShownThroughRecords, Userstampable
 {
     use Cloneable;
     use ComposhipsJsonRelationshipsTrait;
@@ -130,6 +134,12 @@ class Section extends Model implements Blueprintable, HasMedia, Publishable, Use
     use NodeTrait;
     use SectionNestedSet {
         SectionNestedSet::bootNodeTrait insteadof NodeTrait;
+        SectionNestedSet::setParentIdAttribute insteadof NodeTrait;
+        SectionNestedSet::newNestedSetQuery insteadof NodeTrait;
+        SectionNestedSet::assertNotDescendant insteadof NodeTrait;
+        SectionNestedSet::getLowerBound insteadof NodeTrait;
+        SectionNestedSet::deleteDescendants insteadof NodeTrait;
+        SectionNestedSet::restoreDescendants insteadof NodeTrait;
     }
     use SoftDeletes;
 
@@ -295,6 +305,33 @@ class Section extends Model implements Blueprintable, HasMedia, Publishable, Use
     public function linkedPage(): MorphTo
     {
         return $this->morphTo(type: 'meta->linked_pageable_type', id: 'meta->linked_pageable_id');
+    }
+
+    /**
+     * The pages and layouts the section is placed on, whatever site or workspace they are in. A section that is
+     * placed nowhere is not seen by visitors, and neither is what is changed in the page's draft: whoever publishes that is asked.
+     *
+     * @return list<Model>
+     */
+    #[Override]
+    public function recordsShowingIt(): array
+    {
+        if (SectionReview::waitsForPublish()) {
+            return [];
+        }
+
+        $attached = [];
+
+        foreach ($this->assetRelations()->withoutGlobalScopes()->get(['related_type', 'related_id']) as $attachment) {
+            $class = Relation::getMorphedModel($attachment->related_type) ?? $attachment->related_type;
+            $record = is_a($class, Model::class, true) ? (new $class)->newQueryWithoutScopes()->find($attachment->related_id) : null;
+
+            if ($record instanceof Model) {
+                $attached[] = $record;
+            }
+        }
+
+        return [...SectionUsageScope::everyPlacementOf($this), ...$attached];
     }
 
     /** @return BelongsToJson<self, $this> */

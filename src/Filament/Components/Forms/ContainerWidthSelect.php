@@ -14,8 +14,29 @@ class ContainerWidthSelect extends Select
         parent::setUp();
 
         $this->label(__('capell-layout-builder::form.container_width'))
-            ->helperText(__('capell-admin::generic.container_width_helper'))
-            ->options(ContainerWidthEnum::class);
+            ->placeholder(__('capell-layout-builder::form.theme_default'))
+            ->options(self::widths());
+    }
+
+    /**
+     * Each choice says what it does: full width, or as wide as the page's own text. The size names are screen sizes,
+     * below which the last kind fills the screen.
+     *
+     * @return array<string, string>
+     */
+    public static function widths(): array
+    {
+        $widths = [];
+
+        foreach (ContainerWidthEnum::cases() as $width) {
+            $widths[$width->value] = (string) match ($width) {
+                ContainerWidthEnum::Default => __('capell-layout-builder::form.width_page'),
+                ContainerWidthEnum::Full => __('capell-layout-builder::form.width_full'),
+                default => __('capell-layout-builder::form.width_page_from', ['size' => mb_strtoupper($width->value)]),
+            };
+        }
+
+        return $widths;
     }
 
     public static function getDefaultName(): ?string

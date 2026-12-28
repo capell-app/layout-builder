@@ -32,6 +32,8 @@
     $widgetReference = $renderContext->widgetReference;
     $resourcePublicIds = $renderContext->resourcePublicIds;
     $interactions = $renderContext->interactions;
+    // The theme in use has no styles for a section made for another theme, so Foundation draws it.
+    $guestClass = $renderContext->fromAnotherTheme ? ' layout-widget-guest' : '';
 @endphp
 
 @if ($renderContext->unavailable)
@@ -46,7 +48,7 @@
         @else
             <div
                 id="{{ $widgetDomId }}"
-                class="layout-widget"
+                class="layout-widget{{ $guestClass }}"
             >
                 {!! $preparedWidgetHtml !!}
                 <x-capell::interactions :triggers="$interactions" />
@@ -58,7 +60,7 @@
         id="{{ $widgetDomId }}"
         data-deferred-fragment
         data-deferred-fragment-url="{{ url('/_fragments/' . rawurlencode($widgetReference)) }}"
-        class="deferred-fragment"
+        class="deferred-fragment{{ $guestClass }}"
     ></div>
 @elseif ($type === 'blade')
     <x-capell-layout-builder::layout-widgets.runtime-wrapper
@@ -67,7 +69,7 @@
     >
         <div
             id="{{ $widgetDomId }}"
-            class="layout-widget"
+            class="layout-widget{{ $guestClass }}"
         >
             <x-dynamic-component
                 :component="$widgetComponent"
@@ -93,7 +95,7 @@
     >
         <div
             id="{{ $widgetDomId }}"
-            class="layout-widget"
+            class="layout-widget{{ $guestClass }}"
         >
             @livewire($widgetComponent, ['widgetReference' => $widgetReference], key($containerKey . '-' . $widget->key . '-' . $occurrence))
         </div>

@@ -256,19 +256,9 @@ it('captures original assets and deletes only removed persisted asset records', 
     $harness->setContainerWidgets(['main' => [$widget]]);
 
     $harness->exposeSaveOriginalAssets();
-
-    $harness->assets['main'][0] = [
-        [
-            'id' => $keptAsset->getKey(),
-            'asset_type' => $keptAsset->asset_type,
-            'asset_id' => $keptAsset->asset_id,
-            'order' => 1,
-            'occurrence' => 1,
-            'workspace_id' => 0,
-        ],
-    ];
-
-    $harness->exposeDeleteRemovedWidgetAssets();
+    $harness->selectedRecords = ['main' => [[$removedAsset->asset_key]]];
+    $harness->removeSelectedAssets('main', 0);
+    $harness->exposeSaveAssets();
 
     expect(WidgetAsset::query()->whereKey($keptAsset->getKey())->exists())->toBeTrue()
         ->and(WidgetAsset::query()->whereKey($removedAsset->getKey())->exists())->toBeFalse();

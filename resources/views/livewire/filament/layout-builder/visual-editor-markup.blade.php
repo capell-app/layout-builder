@@ -15,30 +15,23 @@
                 actionLabels:
                     {{
                         Js::from([
-                            'area' => __('capell-layout-builder::form.area'),
-                            'assets' => __('capell-layout-builder::heading.assets'),
                             'appearance' => __('capell-layout-builder::generic.appearance'),
                             'canvas' => __('capell-layout-builder::generic.canvas'),
                             'container' => __('capell-layout-builder::button.container'),
                             'content' => __('capell-layout-builder::generic.content'),
                             'widgetSettings' => __('capell-layout-builder::button.edit_layout_widget'),
-                            'controls' => __('capell-layout-builder::button.controls'),
-                            'duplicateContainer' => __('capell-layout-builder::button.duplicate_container'),
-                            'duplicate' => __('capell-layout-builder::button.duplicate_widget'),
                             'edit' => __('capell-layout-builder::button.edit_widget'),
                             'editContainer' => __('capell-layout-builder::button.edit_container'),
+                            'hideContainer' => __('capell-layout-builder::button.hide_container'),
+                            'hideWidget' => __('capell-layout-builder::button.hide_widget'),
                             'layout' => __('capell-layout-builder::generic.layout'),
                             'layoutMode' => __('capell-layout-builder::button.advanced_layout'),
                             'moved' => __('capell-layout-builder::message.canvas_moved'),
                             'moveEdge' => __('capell-layout-builder::message.canvas_move_edge'),
                             'moveRefused' => __('capell-layout-builder::message.canvas_move_refused'),
                             'page' => __('capell-layout-builder::generic.page'),
-                            'placement' => __('capell-layout-builder::generic.placement'),
                             'properties' => __('capell-layout-builder::generic.properties'),
                             'removeContainer' => __('capell-layout-builder::button.remove_container'),
-                            'hideContainer' => __('capell-layout-builder::button.hide_container'),
-                            'showContainer' => __('capell-layout-builder::button.show_container'),
-                            'visibility' => __('capell-layout-builder::generic.visibility'),
                             'remove' => __('capell-layout-builder::button.remove_widget'),
                             'requestFailures' => [
                                 'sessionExpired' => [
@@ -63,24 +56,27 @@
                                     'body' => __('capell-layout-builder::message.request_failed_rejected_body'),
                                 ],
                             ],
+                            'showContainer' => __('capell-layout-builder::button.show_container'),
+                            'showWidget' => __('capell-layout-builder::button.show_widget'),
                             'treeSearchResult' => __('capell-layout-builder::message.layout_tree_search_result'),
                             'treeSearchResults' => __('capell-layout-builder::message.layout_tree_search_results'),
-                            'type' => __('capell-layout-builder::generic.type'),
+                            'unsavedInspectorWarning' => __('capell-layout-builder::message.inspector_text_unsaved'),
                             'unsavedThemeWarning' => __('capell-layout-builder::message.theme_unsaved_close'),
                             'unsavedNavigationWarning' => __('capell-layout-builder::message.layout_unsaved_navigation_warning'),
                             'widget' => __('capell-layout-builder::button.widget'),
-                            'widgets' => __('capell-layout-builder::generic.widgets'),
-                            'width' => __('capell-layout-builder::generic.width'),
                         ])
                     }},
                 previewSignature: {{ Js::from($this->visualPreviewSignature) }},
                 canvasViewStorageKey: {{ Js::from('capell-layout-builder:canvas-view:' . (Filament::auth()->id() ?? 'guest')) }},
+                structureStorageKey: {{ Js::from('capell-layout-builder:structure:' . (Filament::auth()->id() ?? 'guest')) }},
             })"
 >
     <section
         x-on:keydown.escape.window.prevent="handleEscape()"
+        x-on:capell-widget-picked.window="confirmLosingInspectorText() || $event.preventDefault()"
         x-on:keydown.window="handleGlobalShortcut($event)"
         x-bind:data-tree-collapsed="treeCollapsed ? 'true' : 'false'"
+        x-effect="selectedPreviewAction() && $dispatch('capell-assistant-hide')"
         x-bind:data-inspector-open="selectedPreviewAction() ? 'true' : 'false'"
         data-theme-open="{{ $this->themeRailOpen ? 'true' : 'false' }}"
         data-layout-builder-surface="visual-editor"
@@ -117,6 +113,10 @@
             @include('capell-layout-builder::livewire.filament.layout-builder.visual-editor.canvas')
 
             @include('capell-layout-builder::livewire.filament.layout-builder.visual-editor.inspector')
+
+            @if ($this->showsAssistant())
+                @include('capell-layout-builder::livewire.filament.layout-builder.visual-editor.assistant')
+            @endif
         </div>
 
         <div
@@ -137,7 +137,7 @@
             x-bind:role="compactPanels ? 'dialog' : null"
             x-bind:aria-modal="compactPanels ? 'true' : null"
             x-bind:aria-label="compactPanels ? @js(__('capell-layout-builder::heading.layout_structure')) : null"
-            x-trap.noscroll="compactPanels && treeOpen"
+            x-trap.noscroll.noreturn="compactPanels && treeOpen"
         >
             @include('capell-layout-builder::livewire.filament.layout-builder.visual-tree', ['tree' => $tree, 'canBrowseStarterLayouts' => $canBrowseStarterLayouts ?? false])
         </aside>

@@ -4,34 +4,104 @@ declare(strict_types=1);
 
 namespace Capell\LayoutBuilder\Livewire\Filament\Concerns;
 
+use Capell\Core\Models\Page;
 use Capell\LayoutBuilder\Actions\MakeIndependentWidgetCopyAction;
 use Capell\LayoutBuilder\Actions\Mutations\ReorderLayoutWidgetAction;
+use Capell\LayoutBuilder\Actions\Mutations\ToggleLayoutWidgetVisibilityAction;
 use Capell\LayoutBuilder\Actions\ResolveAdminWidgetPreviewDataAction;
 use Capell\LayoutBuilder\Data\AdminWidgetPreviewData;
 use Capell\LayoutBuilder\Data\LayoutBuilderStateData;
 use Capell\LayoutBuilder\Models\Widget;
 use Capell\LayoutBuilder\Models\WidgetAsset;
+use Capell\LayoutBuilder\Support\FreeWidgetNumber;
 use Capell\LayoutBuilder\Support\LayoutWidgetData;
+use Capell\LayoutBuilder\Support\ParkedWidgetItems;
 use Exception;
 use Filament\Notifications\Notification;
 use Illuminate\Contracts\Database\Eloquent\Builder as BuilderContract;
 use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
+use Illuminate\Support\Str;
 
 trait ManagesWidgets
 {
+    /**
+     * Where a new widget goes: where the button says, otherwise below the chosen widget or at the end of the chosen
+     * section, otherwise at the end of the main section. Null when no section can take one.
+     *
+     * @param  array<array-key, mixed>  $arguments
+     * @return array{containerKey: string, position: int|null}|null
+     */
+    public function newWidgetPlace(array $arguments): ?array
+    {
+        $takesWidgets = fn (string $key): bool => array_key_exists($key, $this->containers ?? [])
+            && ! $this->containerIsLinkedToPreset($key);
+        $containerKey = $arguments['containerKey'] ?? null;
+
+        if (filled($containerKey)) {
+            $position = filter_var($arguments['position'] ?? null, FILTER_VALIDATE_INT);
+
+            return is_string($containerKey) && $takesWidgets($containerKey) ? ['containerKey' => $containerKey, 'position' => $position === false ? null : $position] : null;
+        }
+
+        $chosenKey = $this->selectedContainerKey;
+
+        if ($chosenKey !== null && $takesWidgets($chosenKey)) {
+            $chosen = $this->selectedWidgetIndex;
+
+            return [
+                'containerKey' => $chosenKey,
+                'position' => $chosen !== null && data_get($this->containers, [$chosenKey, 'widgets', $chosen]) !== null ? $chosen + 1 : null,
+            ];
+        }
+
+        $containerKey = array_find(['main', ...array_map(strval(...), array_keys($this->containers ?? []))], $takesWidgets);
+
+        return $containerKey !== null ? ['containerKey' => $containerKey, 'position' => null] : null;
+    }
+
+    /** @param  array<array-key, mixed>  $arguments */
+    public function newWidgetPlaceDescription(array $arguments): string
+    {
+        if (isset($arguments['replaceIndex'])) {
+            return __('capell-layout-builder::message.widget_picker_replaces');
+        }
+
+        $place = $this->newWidgetPlace($arguments);
+
+        if ($place === null) {
+            return '';
+        }
+
+        ['containerKey' => $containerKey, 'position' => $position] = $place;
+
+        if ($position === null) {
+            $name = data_get($this->containers, [$containerKey, 'meta', 'name']);
+
+            return __('capell-layout-builder::message.widget_picker_goes_last', [
+                'container' => is_string($name) && $name !== '' ? $name : Str::headline($containerKey),
+            ]);
+        }
+
+        $above = $position > 0 && data_get($this->containers, [$containerKey, 'widgets', $position - 1]) !== null && ! $this->isContainerWidgetMissing($containerKey, $position - 1)
+            ? $this->getContainerWidget($containerKey, $position - 1)
+            : null;
+
+        return $above instanceof Widget
+            ? __('capell-layout-builder::message.widget_picker_goes_below', ['widget' => $above->name])
+            : __('capell-layout-builder::message.widget_picker_goes_here');
+    }
+
     public function addWidgetToContainer(Widget $widget, string $containerKey): int
     {
         $this->assertCanUpdateLayout();
         $this->assertContainerIsDetached($containerKey);
 
-        $occurrence = $this->getLastContainerWidgetOccurrence($containerKey, $widget->key);
-
-        $this->containers[$containerKey]['widgets'][] = [
+        $this->containers[$containerKey]['widgets'][] = LayoutWidgetData::asNew([
             'widget_key' => $widget->key,
-            'occurrence' => $occurrence,
-        ];
+            'occurrence' => FreeWidgetNumber::forNew($this->containerWidgets($containerKey), $widget->key),
+        ]);
 
         $index = array_key_last($this->containers[$containerKey]['widgets']);
 
@@ -84,6 +154,12 @@ trait ManagesWidgets
         );
 
         $this->applyLayoutMutationResult($result);
+
+        foreach ($result->changes as $change) {
+            if ($change->type === 'widget_reordered' && $change->containerKey !== null && $change->widgetIndex !== null) {
+                $this->followMovedWidget($originalContainer, $originalIndex, $change->containerKey, $change->widgetIndex);
+            }
+        }
 
         if (isset($this->containers[$containerKey]['widgets'][$widgetIndex])) {
             $this->updatePageAssets($containerKey, $widgetIndex);
@@ -174,6 +250,27 @@ trait ManagesWidgets
         return $previewData->view;
     }
 
+    /**
+     * Hides one widget from visitors, or shows it again. It keeps its place in the layout and in this editor.
+     */
+    public function toggleWidgetHidden(string $containerKey, int $widgetIndex): void
+    {
+        $this->assertCanUpdateLayout();
+        $this->assertContainerIsDetached($containerKey);
+
+        $this->ensureLoaded();
+
+        if (! isset($this->containers[$containerKey]['widgets'][$widgetIndex])) {
+            return;
+        }
+
+        $this->applyLayoutMutationResult(ToggleLayoutWidgetVisibilityAction::run(
+            state: LayoutBuilderStateData::fromLivewire($this->containers, $this->assets, $this->originalAssets, $this->selectedRecords),
+            containerKey: $containerKey,
+            widgetIndex: $widgetIndex,
+        ));
+    }
+
     public function duplicateWidget(string $containerKey, int $originalIndex, bool $withAssets = true): void
     {
         throw_if($this->isContainerWidgetMissing($containerKey, $originalIndex), Exception::class, 'A missing widget cannot be duplicated; remove or replace it.');
@@ -185,7 +282,7 @@ trait ManagesWidgets
 
         $containerWidget = $this->containers[$containerKey]['widgets'][$originalIndex];
 
-        $containerWidget['occurrence'] = $this->getLastContainerWidgetOccurrence($containerKey, $containerWidget['widget_key']) + 1;
+        $containerWidget['occurrence'] = FreeWidgetNumber::after($this->containerWidgets($containerKey), LayoutWidgetData::key(LayoutWidgetData::normalize($containerWidget)) ?? '');
 
         $this->containers[$containerKey]['widgets'][] = $containerWidget;
 
@@ -208,23 +305,23 @@ trait ManagesWidgets
         $this->ensureLoaded();
 
         $source = $this->getContainerWidget($containerKey, $widgetIndex);
-        // An unsaved linked repeat still references the source placement's asset rows.
-        $firstOccurrence = data_get($this->assets, [$containerKey, $widgetIndex, 0, 'occurrence']);
-        $copy = MakeIndependentWidgetCopyAction::run(
-            $source,
-            $this->loadWidgetAssetsFor($source, $containerKey, $widgetIndex, is_numeric($firstOccurrence) ? (int) $firstOccurrence : null),
-        );
+        $placementNow = LayoutWidgetData::normalize($this->containerWidgets($containerKey)[$widgetIndex] ?? null);
+        $hidden = $this->pageOrSharedRows(LayoutWidgetData::hiddenAssetIds($placementNow))->where('widget_id', $source->getKey())->get()
+            ->each(fn (WidgetAsset $asset): ?string => $asset->container = $asset->container === null ? null : $containerKey);
+        $copy = MakeIndependentWidgetCopyAction::run($source, $this->loadWidgetAssetsFor($source, $containerKey, $widgetIndex)->concat($hidden));
 
         $containers = $this->containers ?? [];
         $container = $containers[$containerKey] ?? [];
         $placements = is_array($container['widgets'] ?? null) ? $container['widgets'] : [];
         $placement = is_array($placements[$widgetIndex] ?? null) ? $placements[$widgetIndex] : [];
+        $placement = LayoutWidgetData::withHiddenAssetIds($placement, []);
         $placement['widget_key'] = $copy->key;
         $placement['occurrence'] = 1;
         $placements[$widgetIndex] = $placement;
         $container['widgets'] = $placements;
         $containers[$containerKey] = $container;
         $this->containers = $containers;
+        $copy->setRelation('assets', $this->showOnlyVisibleAssets($copy->assets, $containerKey, $widgetIndex));
         $this->containerWidgets = $this->withContainerEntry($this->containerWidgets, $containerKey, $widgetIndex, $copy);
         $this->assets = $this->withContainerEntry($this->assets, $containerKey, $widgetIndex, $this->mapWidgetAssets($copy, $containerKey));
         // The new placement must never update or delete the original placement's assets.
@@ -266,6 +363,36 @@ trait ManagesWidgets
         $this->addWidgetsToContainer($containerKey, [$widgetId], position: $widgetIndex);
     }
 
+    /** How many pages, apart from the one being edited, show something now that goes when this widget is removed. */
+    public function pagesThatLoseWidgetCount(string $containerKey, int $widgetIndex): int
+    {
+        $this->ensureLoaded();
+
+        $origin = LayoutWidgetData::origin(LayoutWidgetData::normalize($this->containerWidgets($containerKey)[$widgetIndex] ?? null));
+        $claims = array_filter(LayoutWidgetData::origins($this->containers ?? []), static fn (string $claimed): bool => $claimed === $origin);
+
+        // One that is not stored yet shows nowhere, and the items of a repeated one go to its copy.
+        if ($origin === null || ParkedWidgetItems::isParked($origin) || count($claims) > 1) {
+            return 0;
+        }
+
+        $widget = $this->getContainerWidget($containerKey, $widgetIndex);
+
+        if ($widget->isMissingPlaceholder()) {
+            return 0;
+        }
+
+        [$storedArea, $number] = explode('|', $origin);
+        $items = WidgetAsset::query()->where('widget_id', $widget->getKey())->where('occurrence', $number);
+        $pages = $this->layout->pages()->when($this->page instanceof Page, fn (BuilderContract $query): BuilderContract => $query->whereKeyNot($this->page?->getKey()));
+
+        if ($this->ownAssetTypes($widget) !== [] && $items->clone()->whereNull(['pageable_id', 'pageable_type'])->doesntExist()) {
+            $pages->whereIn('id', $items->where('container', $storedArea)->where('pageable_type', (new Page)->getMorphClass())->select('pageable_id'));
+        }
+
+        return $pages->count();
+    }
+
     public function removeWidget(string $containerKey, int $widgetIndex): void
     {
         $this->assertCanUpdateLayout();
@@ -274,7 +401,9 @@ trait ManagesWidgets
         $this->ensureLoaded();
         $this->rememberLayoutMutation();
 
-        if (isset($this->containers[$containerKey]['widgets'][$widgetIndex])) {
+        $removes = isset($this->containers[$containerKey]['widgets'][$widgetIndex]);
+
+        if ($removes) {
             unset($this->containers[$containerKey]['widgets'][$widgetIndex]);
             $this->containers[$containerKey]['widgets'] = array_values($this->containers[$containerKey]['widgets']);
         }
@@ -285,6 +414,7 @@ trait ManagesWidgets
         }
 
         if (isset($this->assets[$containerKey][$widgetIndex])) {
+            $this->noteRemovedAssets($this->slotAssets($containerKey, $widgetIndex), itemItself: false);
             unset($this->assets[$containerKey][$widgetIndex]);
             $this->assets[$containerKey] = array_values($this->assets[$containerKey]);
         }
@@ -292,6 +422,10 @@ trait ManagesWidgets
         if (isset($this->selectedRecords[$containerKey][$widgetIndex])) {
             unset($this->selectedRecords[$containerKey][$widgetIndex]);
             $this->selectedRecords[$containerKey] = array_values($this->selectedRecords[$containerKey]);
+        }
+
+        if ($removes) {
+            $this->followRemovedWidget($containerKey, $widgetIndex);
         }
 
         $this->layoutUpdated();
@@ -368,61 +502,6 @@ trait ManagesWidgets
         $this->assets[$containerKey] = $assets;
     }
 
-    protected function moveContainerWidget(string $originalContainer, int $originalIndex, string $containerKey, int $widgetIndex): void
-    {
-        $widget = $this->getContainerWidget($originalContainer, $originalIndex);
-
-        $containerWidget = $this->containerWidgets($originalContainer)[$originalIndex] ?? [];
-
-        throw_unless(is_string($containerWidget['widget_key'] ?? null), Exception::class, 'Container widget widget key is missing.');
-
-        if ($originalContainer !== $containerKey) {
-            $containerWidget['occurrence'] = $this->getLastContainerWidgetOccurrence(
-                containerKey: $containerKey,
-                widgetKey: $containerWidget['widget_key'],
-                widgets: $this->containerWidgets($containerKey),
-            ) + 1;
-        }
-
-        $widgets = $this->containerWidgets($originalContainer);
-
-        unset($widgets[$originalIndex]);
-
-        $this->containers[$originalContainer]['widgets'] = array_values($widgets);
-
-        $widgets = $this->containers[$containerKey]['widgets'];
-        $widgets = array_merge(array_slice($widgets, 0, $widgetIndex), [$containerWidget], array_slice($widgets, $widgetIndex));
-        $this->containers[$containerKey]['widgets'] = $widgets;
-
-        if ($containerKey !== $originalContainer) {
-            unset($this->containerWidgets[$originalContainer][$originalIndex]);
-            $this->containerWidgets[$originalContainer] = array_values($this->containerWidgets[$originalContainer]);
-        }
-
-        $containerWidgets = $this->containerWidgets[$containerKey] ?? [];
-        $containerWidgets = array_merge(array_slice($containerWidgets, 0, $widgetIndex), [$widget], array_slice($containerWidgets, $widgetIndex));
-        $this->containerWidgets[$containerKey] = $containerWidgets;
-
-        $this->originalAssets ??= [];
-
-        $originalContainerWidgetAssets = $this->originalAssets[$originalContainer][$originalIndex] ?? [];
-
-        if ($containerKey !== $originalContainer && isset($this->originalAssets[$originalContainer][$originalIndex])) {
-            unset($this->originalAssets[$originalContainer][$originalIndex]);
-            $this->originalAssets[$originalContainer] = array_values($this->originalAssets[$originalContainer]);
-        }
-
-        $targetOriginalAssets = $this->originalAssets[$containerKey] ?? [];
-        $targetOriginalAssets = array_merge(
-            array_slice($targetOriginalAssets, 0, $widgetIndex),
-            [$originalContainerWidgetAssets],
-            array_slice($targetOriginalAssets, $widgetIndex),
-        );
-        $this->originalAssets[$containerKey] = $targetOriginalAssets;
-
-        $this->updatePageAssets($containerKey, $widgetIndex);
-    }
-
     protected function insertContainerWidgetAtPosition(string $containerKey, int $originalIndex, int $position): void
     {
         if (isset($this->containers[$containerKey]['widgets'][$originalIndex])) {
@@ -484,39 +563,6 @@ trait ManagesWidgets
         );
     }
 
-    protected function normalizeContainerWidgetOccurrences(string $containerKey): void
-    {
-        if (! isset($this->containers[$containerKey]['widgets'])) {
-            return;
-        }
-
-        $occurrences = [];
-
-        $containerWidgets = $this->containers[$containerKey]['widgets'];
-
-        if (! is_iterable($containerWidgets)) {
-            return;
-        }
-
-        foreach ($containerWidgets as $widgetIndex => $containerWidget) {
-            if (! is_array($containerWidget) || ! is_string($containerWidget['widget_key'] ?? null)) {
-                continue;
-            }
-
-            $widgetKey = $containerWidget['widget_key'];
-            $occurrences[$widgetKey] = ($occurrences[$widgetKey] ?? 0) + 1;
-            $occurrence = $occurrences[$widgetKey];
-
-            $this->containers[$containerKey]['widgets'][$widgetIndex]['occurrence'] = $occurrence;
-
-            foreach (['assets', 'originalAssets'] as $property) {
-                foreach (array_keys($this->{$property}[$containerKey][$widgetIndex] ?? []) as $assetIndex) {
-                    $this->{$property}[$containerKey][$widgetIndex][$assetIndex]['occurrence'] = $occurrence;
-                }
-            }
-        }
-    }
-
     /**
      * @return array<array-key, mixed>
      */
@@ -527,30 +573,6 @@ trait ManagesWidgets
             ->flatten()
             ->unique()
             ->toArray();
-    }
-
-    /**
-     * @param  array<array-key, mixed>  $widgets
-     */
-    protected function getLastContainerWidgetOccurrence(string $containerKey, string $widgetKey, ?int $compareIndex = null, ?array $widgets = null): int
-    {
-        if ($widgets === null || $widgets === []) {
-            $widgets = $this->containerWidgets($containerKey);
-        }
-
-        $occurrence = 1;
-
-        foreach ($widgets as $widgetIndex => $widget) {
-            if ($compareIndex !== null && $widgetIndex === $compareIndex) {
-                return $occurrence;
-            }
-
-            if (is_array($widget) && ($widget['widget_key'] ?? null) === $widgetKey) {
-                $occurrence++;
-            }
-        }
-
-        return $occurrence;
     }
 
     protected function loadWidget(string $containerKey, int $widgetIndex, bool $withAssets = true): Widget
@@ -566,7 +588,7 @@ trait ManagesWidgets
         $widget = $this->getWidget($widgetKey);
 
         if ($withAssets) {
-            $widget->setRelation('assets', $this->loadWidgetAssets($widget, $containerKey, $occurrence));
+            $widget->setRelation('assets', $this->showOnlyVisibleAssets($this->loadWidgetAssets($widget, $containerKey, $occurrence), $containerKey, $widgetIndex));
         }
 
         $this->containerWidgets[$containerKey][$widgetIndex] = $widget;
@@ -580,9 +602,9 @@ trait ManagesWidgets
      */
     protected function setupContainerWidgets(string $containerKey, array $allWidgets, ?array $allWidgetAssets = null): void
     {
-        $this->containers[$containerKey] ?? [];
-
-        $widgetOccurrences = [];
+        if (isset($this->containers[$containerKey])) {
+            $this->containers[$containerKey]['widgets'] = LayoutWidgetData::numbered($this->containerWidgets($containerKey));
+        }
 
         foreach ($this->containerWidgets($containerKey) as $widgetIndex => $containerWidget) {
             $containerWidget = LayoutWidgetData::normalize($containerWidget);
@@ -592,7 +614,8 @@ trait ManagesWidgets
                 continue;
             }
 
-            $oldContainerKey = $containerWidget['old_container'] ?? null;
+            // Only an unsaved rename still has its items under the old name.
+            $oldContainerKey = $allWidgetAssets === null ? null : ($containerWidget['old_container'] ?? null);
 
             // A deleted or removed widget stays in the layout as a missing block the editor can remove or replace.
             if (! isset($allWidgets[$widgetKey])) {
@@ -604,15 +627,7 @@ trait ManagesWidgets
             /** @var Widget $widget */
             $widget = clone $allWidgets[$widgetKey];
 
-            if (! isset($widgetOccurrences[$widgetKey])) {
-                $widgetOccurrences[$widgetKey] = 1;
-            } else {
-                $widgetOccurrences[$widgetKey]++;
-            }
-
-            $widgetOccurrence = $widgetOccurrences[$widgetKey];
-
-            $this->containers[$containerKey]['widgets'][$widgetIndex]['occurrence'] = $widgetOccurrence;
+            $widgetOccurrence = LayoutWidgetData::occurrence($containerWidget);
 
             if ($allWidgetAssets !== null) {
                 $assets = $allWidgetAssets[$containerKey][$widgetIndex] ?? new Collection;
@@ -626,10 +641,11 @@ trait ManagesWidgets
                 $assets = new Collection(is_iterable($assets) ? [...$assets] : []);
             }
 
-            $widget->setRelation(
-                'assets',
+            $widget->setRelation('assets', $this->showOnlyVisibleAssets(
                 $this->filterContainerWidgetAssets($assets, $oldContainerKey ?? $containerKey, $widgetOccurrence, $widget),
-            );
+                $containerKey,
+                (int) $widgetIndex,
+            ));
 
             $this->containerWidgets[$containerKey][$widgetIndex] = $widget;
 
@@ -675,14 +691,13 @@ trait ManagesWidgets
                     /** @phpstan-ignore-next-line Widget exposes this local scope through Eloquent. */
                     ->withLayoutsCount()
                     ->withCount([
-                        'widgetPageAssets as page_assets_count' => fn (EloquentBuilder $query): EloquentBuilder => $query->distinct(['pageable_id', 'pageable_type'])
-                            ->when(
-                                $this->inPageContext(),
-                                fn (EloquentBuilder $query) => $query->where([
-                                    'pageable_type' => $this->pageContext()->getMorphClass(),
-                                    'pageable_id' => $this->pageContext()->getKey(),
-                                ]),
-                            ),
+                        'widgetPageAssets as page_assets_count' => fn (EloquentBuilder $query): EloquentBuilder => $query->when(
+                            $this->inPageContext(),
+                            fn (EloquentBuilder $query) => $query->where([
+                                'pageable_type' => $this->pageContext()->getMorphClass(),
+                                'pageable_id' => $this->pageContext()->getKey(),
+                            ]),
+                        ),
                     ])
                     ->with([
                         'blueprint',
@@ -703,14 +718,13 @@ trait ManagesWidgets
             /** @phpstan-ignore-next-line Widget exposes this local scope through Eloquent. */
             ->withLayoutsCount()
             ->withCount([
-                'widgetPageAssets as page_assets_count' => fn (EloquentBuilder $query): EloquentBuilder => $query->distinct(['pageable_id', 'pageable_type'])
-                    ->when(
-                        $this->inPageContext(),
-                        fn (EloquentBuilder $query) => $query->where([
-                            'pageable_type' => $this->pageContext()->getMorphClass(),
-                            'pageable_id' => $this->pageContext()->getKey(),
-                        ]),
-                    ),
+                'widgetPageAssets as page_assets_count' => fn (EloquentBuilder $query): EloquentBuilder => $query->when(
+                    $this->inPageContext(),
+                    fn (EloquentBuilder $query) => $query->where([
+                        'pageable_type' => $this->pageContext()->getMorphClass(),
+                        'pageable_id' => $this->pageContext()->getKey(),
+                    ]),
+                ),
             ])
             ->with([
                 'assets' => fn (BuilderContract $query): BuilderContract => $query->when(
@@ -747,7 +761,8 @@ trait ManagesWidgets
             return [];
         }
 
-        $allWidgetAssets = $this->getWidgetQuery()
+        // Which of these a widget shows depends on its position, so filterContainerWidgetAssets chooses.
+        return $this->getWidgetQuery()
             ->whereIn('key', $widgetKeys)
             ->when(
                 $withAssets,
@@ -774,22 +789,6 @@ trait ManagesWidgets
             ->get()
             ->keyBy('key')
             ->all();
-
-        if ($withAssets) {
-            foreach ($allWidgetAssets as $widgetAssets) {
-                $hasPageAssets = $widgetAssets->assets
-                    ->filter(fn (WidgetAsset $asset): bool => $asset->pageable_type !== null && $asset->pageable_id !== null)
-                    ->isNotEmpty();
-
-                if ($hasPageAssets) {
-                    $widgetAssets->setRelation('assets', $widgetAssets->assets->filter(
-                        fn (WidgetAsset $asset): bool => $asset->pageable_type !== null && $asset->pageable_id !== null,
-                    ));
-                }
-            }
-        }
-
-        return $allWidgetAssets;
     }
 
     /**

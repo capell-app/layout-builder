@@ -29,6 +29,7 @@ use Capell\LayoutBuilder\Support\WidgetSnapshots\WidgetSnapshotLocatorCodec;
 use Capell\LayoutBuilder\Support\WidgetSnapshots\WidgetSnapshotResourceIds;
 use Capell\LayoutBuilder\Tests\Fixtures\WidgetExtensions\ExampleWidgetExtensionDefinition;
 use Capell\LayoutBuilder\Tests\Fixtures\WidgetExtensions\RecordingBatchPayloadResolver;
+use Capell\LayoutBuilder\Tests\Support\ClosedPageRule;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\QueryException;
 use Illuminate\Encryption\Encrypter;
@@ -92,6 +93,48 @@ it('stores an immutable encrypted snapshot and renders HTML and registry-owned V
         @rmdir($viewRoot);
     }
 });
+
+it('draws what a button opens in the language of its page, and leaves the application in its own', function (): void {
+    $viewRoot = sys_get_temp_dir() . '/capell-lazy-language-' . bin2hex(random_bytes(6));
+    mkdir($viewRoot, 0777, true);
+    file_put_contents($viewRoot . '/widget.blade.php', '<article>WORDS IN {{ app()->getLocale() }}</article>');
+    View::addNamespace('lazy-language-test', $viewRoot);
+
+    try {
+        resolve(WidgetExtensionRegistry::class)->register(ExampleWidgetExtensionDefinition::make(
+            fallbackView: 'lazy-language-test::widget',
+            batchPayloadResolver: RecordingBatchPayloadResolver::class,
+        ));
+        registerLazyWidgetResources();
+        $context = lazyWidgetContext('Language');
+        Language::query()->whereKey($context->language?->getKey())->update(['locale' => 'cy_GB']);
+        $locator = lazyWidgetLocator($context);
+        $before = app()->getLocale();
+
+        expect((string) lazyWidgetResponse($locator)->getContent())->toContain('WORDS IN cy_GB')
+            ->and(app()->getLocale())->toBe($before)->not->toBe('cy_GB');
+    } finally {
+        @unlink($viewRoot . '/widget.blade.php');
+        @rmdir($viewRoot);
+    }
+});
+
+it('opens nothing from a page whose dates have ended or not begun, though nobody saved it since', function (array $dates): void {
+    resolve(WidgetExtensionRegistry::class)->register(ExampleWidgetExtensionDefinition::make());
+    registerLazyWidgetResources();
+    $context = lazyWidgetContext('Past its dates');
+    $page = $context->page;
+    throw_unless($page instanceof Page, RuntimeException::class, 'Expected a page render context.');
+    $locator = lazyWidgetLocator($context);
+    expect(lazyWidgetResponse($locator)->getStatusCode())->toBe(200);
+
+    Page::query()->whereKey($page->getKey())->update($dates);
+
+    expect(lazyWidgetResponse($locator)->getStatusCode())->toBe(404);
+})->with([
+    'ended' => fn (): array => ['visible_until' => now()->subMinute()],
+    'not begun' => fn (): array => ['visible_from' => now()->addDay()],
+]);
 
 it('returns a private empty server error when lazy widget rendering crashes', function (): void {
     resolve(WidgetExtensionRegistry::class)->register(ExampleWidgetExtensionDefinition::make());
@@ -425,6 +468,24 @@ it('rejects an intact locator replayed on a different incoming host', function (
     app()->instance('request', Request::create('http://evil.test/_capell/layout-widgets/' . $locator));
 
     expect(lazyWidgetResponse($locator)->getStatusCode())->toBe(404);
+});
+
+it('serves a widget of a page that is closed to strangers only to a visitor who may read the page', function (): void {
+    resolve(WidgetExtensionRegistry::class)->register(ExampleWidgetExtensionDefinition::make());
+    registerLazyWidgetResources();
+    $context = lazyWidgetContext('Members widget');
+    $locator = lazyWidgetLocator($context);
+    $page = $context->page;
+    if (! $page instanceof Page) {
+        throw new RuntimeException('Expected a page render context.');
+    }
+    expect(lazyWidgetResponse($locator)->getStatusCode())->toBe(200);
+
+    ClosedPageRule::close($page);
+    expect(lazyWidgetResponse($locator)->getStatusCode())->toBe(404);
+
+    app()->bind('capell.access-gate.visitor-may-read-page', static fn (): Closure => static fn (Request $request, string $url, string $pageableType, int|string $pageableId): bool => $pageableId === $page->getKey());
+    expect(lazyWidgetResponse($locator)->getStatusCode())->toBe(200);
 });
 
 it('rejects an intact locator through a domain path bound to another language', function (): void {

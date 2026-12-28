@@ -1,82 +1,33 @@
 @php
     $layout = $this->layout();
-    $publicPageUrl = $this->publicPageUrl();
 @endphp
 
 <div
     class="layout-builder-fullscreen"
     data-layout-builder-surface="fullscreen-editor"
 >
-    <header class="layout-builder-fullscreen-bar">
-        <a
-            href="{{ $this->backUrl() }}"
-            class="layout-builder-fullscreen-back"
-            data-layout-builder-action="back-to-page"
+    @include('capell-layout-builder::filament.pages.visual-editor-bar', ['layout' => $layout])
+
+    {{-- What waits, when it goes live, and what can be done about it: bar/full-screen.blade.php. Empty, it takes no room. --}}
+    <div
+        wire:ignore
+        class="layout-builder-fullscreen-waiting"
+        data-layout-builder-surface="bar-waiting"
+    ></div>
+
+    {{-- Publish would put these live too, and nothing on this screen shows them. --}}
+    @if ($layout && ($pageFormChanges = $this->pageFormChangesLine()) !== null)
+        <p
+            class="layout-builder-fullscreen-note"
+            data-layout-builder-surface="page-form-changes"
         >
-            @svg('heroicon-o-arrow-left', 'h-4 w-4', ['aria-hidden' => 'true'])
-            <span>{{ __('capell-layout-builder::button.back_to_page') }}</span>
-        </a>
-
-        <div class="layout-builder-fullscreen-heading">
-            <h1 class="layout-builder-fullscreen-title">
-                {{ $this->pageLabel() }}
-            </h1>
-
-            @if ($layout)
-                <p
-                    class="layout-builder-fullscreen-meta"
-                    data-layout-builder-surface="fullscreen-layout-summary"
-                >
-                    {{-- The builder's own note says when the layout is shared, so the bar names the layout only. --}}
-                    {{ trans_choice('capell-layout-builder::message.page_layout_summary', 0, ['layout' => $layout->name, 'count' => 0]) }}
-                </p>
-            @endif
-        </div>
-
-        @if ($publicPageUrl !== null)
-            <x-filament::link
-                :href="$publicPageUrl"
-                target="_blank"
-                rel="noopener noreferrer"
-                size="sm"
-                icon="heroicon-m-arrow-top-right-on-square"
-                class="layout-builder-fullscreen-view-page"
-                data-layout-builder-action="view-page"
+            {{ $pageFormChanges }}
+            <a
+                href="{{ $this->backUrl() }}"
+                >{{ __('capell-layout-builder::button.check_page_details') }}</a
             >
-                {{ __('capell-admin::button.view_page') }}
-            </x-filament::link>
-        @endif
-
-        @if ($layout)
-            <div
-                class="layout-builder-fullscreen-publish"
-                data-layout-builder-surface="fullscreen-publish"
-            >
-                @if ($this->sendsChangesForReview())
-                    <x-filament::button
-                        tag="a"
-                        size="sm"
-                        :href="$this->backUrl()"
-                    >
-                        {{ __('capell-admin::button.send_for_review') }}
-                    </x-filament::button>
-                @else
-                    @if ($this->publishPageAction->isVisible())
-                        {{ $this->publishPageAction }}
-                    @endif
-
-                    <x-filament-actions::group
-                        :actions="[$this->schedulePageAction, $this->unpublishPageAction]"
-                        icon="heroicon-m-chevron-down"
-                        color="gray"
-                        size="sm"
-                        :label="__('capell-layout-builder::button.schedule_or_unpublish')"
-                        dropdown-placement="bottom-end"
-                    />
-                @endif
-            </div>
-        @endif
-    </header>
+        </p>
+    @endif
 
     <main class="layout-builder-fullscreen-body">
         @if ($layout)
@@ -95,7 +46,7 @@
                     :href="$this->backUrl()"
                     icon="heroicon-o-arrow-left"
                 >
-                    {{ __('capell-layout-builder::button.back_to_page') }}
+                    {{ __('capell-layout-builder::button.page_details') }}
                 </x-filament::button>
             </div>
         @endif

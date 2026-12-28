@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace Capell\LayoutBuilder\Support;
 
 use BackedEnum;
+use Capell\Core\Contracts\Media\KeepsMediaInTrash;
 use Capell\Core\Data\RenderableDefinitionData;
 use Capell\Core\Enums\LayoutEnum;
 use Capell\Core\Enums\RenderableTypeEnum;
+use Capell\Core\EventSourcing\Contracts\LimitsRestoredState;
 use Capell\Core\EventSourcing\Contracts\PageStateContributor;
 use Capell\Core\Facades\CapellCore;
 use Capell\Core\Models\Blueprint;
@@ -34,7 +36,9 @@ use Capell\LayoutBuilder\Support\Interceptors\Layouts\DefaultLayoutInterceptor;
 use Capell\LayoutBuilder\Support\Interceptors\Layouts\HomeLayoutInterceptor;
 use Capell\LayoutBuilder\Support\Interceptors\Layouts\ResultsLayoutInterceptor;
 use Capell\LayoutBuilder\Support\RenderHooks\RegisterMainContentLayoutHook;
+use Capell\LayoutBuilder\Support\Rollback\LayoutContentPageStateContributor;
 use Capell\LayoutBuilder\Support\Rollback\LayoutWidgetsPageStateContributor;
+use Capell\LayoutBuilder\Support\Rollback\WidgetPicturesInHistory;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Database\Eloquent\Relations\MorphToMany;
@@ -75,6 +79,8 @@ final class LayoutBuilderCoreRegistrar
 
     private function registerManagers(): void
     {
+        // The store is static, so it outlives an application: a new one starts without the widgets of the last page.
+        CapellLayoutManager::clearContainerWidgets();
         App::singleton(CapellLayoutManager::class, fn (): CapellLayoutManager => new CapellLayoutManager);
         App::bind(PublicLayoutWidgetPayloadResolver::class, DefaultPublicLayoutWidgetPayloadResolver::class);
         App::tag([], PublicLayoutWidgetPayloadContributor::TAG);
@@ -247,6 +253,12 @@ final class LayoutBuilderCoreRegistrar
     {
         if (! interface_exists(PageStateContributor::class)) {
             return;
+        }
+
+        // Before the items, which go where their widgets are once the layout is back.
+        if (interface_exists(LimitsRestoredState::class)) {
+            App::tag([LayoutContentPageStateContributor::class], PageStateContributor::TAG);
+            App::tag([WidgetPicturesInHistory::class], KeepsMediaInTrash::TAG);
         }
 
         App::tag([LayoutWidgetsPageStateContributor::class], PageStateContributor::TAG);

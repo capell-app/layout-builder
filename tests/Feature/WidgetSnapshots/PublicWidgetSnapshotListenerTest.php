@@ -15,6 +15,7 @@ use Capell\Core\Models\Layout;
 use Capell\Core\Models\Page;
 use Capell\Core\Models\PageWorkflowState;
 use Capell\Core\Models\Site;
+use Capell\Core\Support\Publishing\PublishSentinel;
 use Capell\Frontend\Data\FrontendRenderContextData;
 use Capell\LayoutBuilder\Actions\WidgetSnapshots\WithdrawPublicWidgetSnapshotsAction;
 use Capell\LayoutBuilder\Models\PublicWidgetSnapshot;
@@ -58,25 +59,36 @@ it('revokes snapshots when a saved page is outside its public visibility window'
     expect(PublicWidgetSnapshot::query()->whereNotNull('revoked_at')->count())->toBe(1);
 });
 
-it('treats an explicit unpublished workflow state as non-public even with null visibility dates', function (): void {
+it('keeps the buttons of a live page whatever the state of its review', function (PageWorkflowStatus $status): void {
+    // Bug caught: a live page usually has "draft" or "in review" there, and never got its button.
     resolve(WidgetExtensionRegistry::class)->register(ExampleWidgetExtensionDefinition::make());
-    $context = snapshotListenerContext('Workflow');
+    $context = snapshotListenerContext('Live', $status);
+    $layout = $context->layout;
+    throw_unless($layout instanceof Layout, RuntimeException::class, 'Expected a layout context.');
+
+    $layout->update(['containers' => ['main' => ['widgets' => [[
+        'type' => 'capell-app.slideshow',
+        'data' => ['title' => 'Behind a button', '__capell' => ['instance_id' => 'reveal-target', 'state_version' => 2]],
+    ]]]]]);
+
+    expect(PublicWidgetSnapshot::query()->where('target_instance_id', 'reveal-target')->whereNull('revoked_at')->count())->toBe(1);
+})->with(PageWorkflowStatus::cases());
+
+it('makes no button for a page that is not live, though its review says published', function (array $dates): void {
+    resolve(WidgetExtensionRegistry::class)->register(ExampleWidgetExtensionDefinition::make());
+    $context = snapshotListenerContext('Not live');
     $page = $context->page;
-    if (! $page instanceof Page) {
-        throw new RuntimeException('Expected a page render context.');
-    }
+    throw_unless($page instanceof Page, RuntimeException::class, 'Expected a page render context.');
+    $page->forceFill($dates)->saveQuietly();
+
     PageSavedAction::run($page);
-    PageWorkflowState::query()->where('page_uuid', $page->uuid)->update([
-        'status' => PageWorkflowStatus::Unpublished,
-        'aggregate_version' => 2,
-    ]);
 
-    PageSavedAction::run($context->page);
-
-    $snapshot = PublicWidgetSnapshot::query()->sole();
-    expect($snapshot->revoked_at)->not->toBeNull()
-        ->and($snapshot->current_key)->toBeNull();
-});
+    expect(PublicWidgetSnapshot::query()->whereNull('revoked_at')->count())->toBe(0);
+})->with([
+    'draft' => fn (): array => ['visible_from' => PublishSentinel::draftValue()],
+    'scheduled' => fn (): array => ['visible_from' => now()->addDay()],
+    'expired' => fn (): array => ['visible_until' => now()->subMinute()],
+]);
 
 it('revokes through the workflow subscriber for unpublish and archive stored events', function (string $eventName, string $eventClass): void {
     expect(CapellCore::subscriberManager()->hasSubscriber(WidgetSnapshotWorkflowSubscriber::class))->toBeTrue();
@@ -155,7 +167,7 @@ it('does not publish shared layout snapshots before commit or after rollback', f
     expect(PublicWidgetSnapshot::query()->where('target_instance_id', 'rollback-target')->exists())->toBeFalse();
 });
 
-function snapshotListenerContext(string $title): FrontendRenderContextData
+function snapshotListenerContext(string $title, PageWorkflowStatus $status = PageWorkflowStatus::Published): FrontendRenderContextData
 {
     $language = Language::factory()->createOne(['code' => 'en']);
     $site = Site::factory()->createOne(['language_id' => $language->id]);
@@ -173,7 +185,7 @@ function snapshotListenerContext(string $title): FrontendRenderContextData
     $page->setRelation('translation', $page->translations()->firstOrFail());
     PageWorkflowState::query()->updateOrCreate(
         ['page_uuid' => $page->uuid],
-        ['status' => PageWorkflowStatus::Published, 'aggregate_version' => 1],
+        ['status' => $status, 'aggregate_version' => 1],
     );
 
     return new FrontendRenderContextData($page, $site, $language, $page->layout, $site->theme);

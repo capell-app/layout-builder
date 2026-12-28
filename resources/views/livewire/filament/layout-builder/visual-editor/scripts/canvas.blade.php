@@ -91,9 +91,15 @@
 
                 const before = heading.textContent;
                 const draggable = node.getAttribute('draggable');
-                // A draggable card would turn selecting text in the heading into a drag.
-                node.removeAttribute('draggable');
                 let finished = false;
+                const open = () => {
+                    finished = false;
+                    // A draggable card would turn selecting text in the heading into a drag.
+                    node.removeAttribute('draggable');
+                    heading.setAttribute('contenteditable', 'plaintext-only');
+                    heading.addEventListener('keydown', onKeydown);
+                    heading.addEventListener('blur', onBlur);
+                };
                 const finish = async (keep) => {
                     if (finished) return;
 
@@ -111,18 +117,31 @@
                         return;
                     }
 
-                    const saved = await this.editorWire().saveCanvasWidgetHeading(
+                    const wire = this.editorWire();
+                    // In the full-screen editor it is typed like any other word, and the Save in the bar stores it.
+                    const saved = await wire[wire.savesInPageDraft ? 'typeCanvasWidgetHeading' : 'saveCanvasWidgetHeading'](
                         action.containerKey,
                         Number(action.widgetIndex),
                         Number(heading.dataset.clbPreviewHeading),
                         typed,
                     );
 
-                    if (!saved) heading.textContent = before;
+                    // Refused with a message: the words stay, to be copied or tried again. Escape brings the old ones back.
+                    if (!saved) open();
+
+                    return Boolean(saved);
                 };
                 const onBlur = () => finish(true);
                 const onKeydown = (event) => {
                     event.stopPropagation();
+
+                    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') {
+                        event.preventDefault();
+                        // Refused, the heading has said why, and nothing is saved without it.
+                        finish(true).then((isTaken) => isTaken !== false && this.saveFromKeyboard());
+
+                        return;
+                    }
 
                     if (event.key === 'Enter') {
                         event.preventDefault();
@@ -133,9 +152,7 @@
                     }
                 };
 
-                heading.setAttribute('contenteditable', 'plaintext-only');
-                heading.addEventListener('keydown', onKeydown);
-                heading.addEventListener('blur', onBlur);
+                open();
                 heading.focus();
                 window.getSelection()?.selectAllChildren(heading);
             },
@@ -215,6 +232,20 @@
                     return this.movePreviewNodeBy(handle, controlAction === 'move-up' ? -1 : 1, controlAction);
                 }
 
+                if (controlAction === 'add-below') {
+                    const widgetAction = this.previewWidgetActions[handle];
+
+                    if (!widgetAction?.canEditLayout) return null;
+
+                    return this.runPreviewAction('addWidget', { containerKey: widgetAction.containerKey, position: widgetAction.widgetIndex + 1 }, {}, control);
+                }
+
+                if (controlAction === 'more') {
+                    const element = this.canvasFrameNode(handle);
+
+                    return element ? this.showMoreFor(element) : null;
+                }
+
                 if (controlAction === 'add-widget') {
                     const containerAction = this.previewContainerActions[handle];
 
@@ -250,12 +281,16 @@
 
                 if (controlAction === 'toggle-hidden') {
                     const containerAction = this.previewContainerActions[handle];
+                    const hideable = containerAction ?? this.previewWidgetActions[handle];
 
-                    if (!containerAction?.canToggleHidden) return null;
+                    if (!hideable?.canToggleHidden) return null;
+
+                    // The button goes with the line it stands in. By keyboard the focus then goes to what is shown again.
+                    if (this.canvasKeyboard().active) this.canvasKeyboard().focus = { handle, control: 'toggle-hidden' };
 
                     return this.runPreviewAction(
-                        'toggleContainerHidden',
-                        { containerKey: containerAction.containerKey },
+                        containerAction ? 'toggleContainerHidden' : 'toggleWidgetHidden',
+                        { containerKey: hideable.containerKey, widgetIndex: hideable.widgetIndex },
                         {},
                         control,
                     );
@@ -310,7 +345,7 @@
                 menu.hidden = false;
                 trigger.setAttribute('aria-expanded', 'true');
                 trigger.closest('[data-clb-preview-node]')?.classList.add('is-menu-open');
-                menu.querySelector('[role="menuitem"]')?.focus();
+                menu.querySelector('[role="menuitem"]:not(:disabled)')?.focus();
             },
             closePreviewMenus() {
                 const root = this.$refs.previewHost?.shadowRoot;
@@ -342,7 +377,14 @@
                     node.classList.toggle('is-selected', node.dataset.clbPreviewNode === this.selectedNode);
                 });
             },
+            // False when the person kept what they had typed for the widget already selected, or their unsaved colours.
+            mayChooseNode(node) {
+                return (node === this.selectedNode || this.mayLeaveInspectorText()) && this.mayLeaveThemeRail();
+            },
             selectPreviewNode(node, trigger = null) {
+                if (!this.mayChooseNode(node)) return false;
+
+                this.closeInspectorMenus();
                 this.inspectorReturnFocus = trigger instanceof HTMLElement || trigger?.nodeType === 1 ? trigger : document.activeElement;
                 this.selectedNode = node;
                 this.markSelectedPreviewNode();
@@ -352,19 +394,25 @@
                 if (this.compactPanels) {
                     this.$nextTick(() => this.$refs.inspectorPanel?.focus());
                 }
+
+                return true;
             },
             clearSelectedPreviewNode() {
+                if (!this.mayLeaveInspectorText()) return;
+
                 this.selectedNode = null;
                 this.markSelectedPreviewNode();
                 this.markSelectedTreeNode();
                 this.$nextTick(() => {
                     const target = this.inspectorReturnFocus?.isConnected
                         ? this.inspectorReturnFocus
-                        : this.$refs.treeToggle;
+                        : this.toolbarButton(this.$refs.treeToggle);
                     target?.focus();
                 });
             },
             openWidgetEditor(node) {
+                if (!this.mayChooseNode(node)) return;
+
                 const action = this.previewWidgetActions[node];
 
                 if (action?.isMissing) return;
@@ -380,6 +428,8 @@
                 this.runPreviewAction('editWidget', action);
             },
             openContainerEditor(node) {
+                if (!this.mayChooseNode(node)) return;
+
                 const action = this.previewContainerActions[node];
 
                 if (!action) {
@@ -393,6 +443,8 @@
                 this.runPreviewAction('editContainer', action);
             },
             selectNode(node, callback) {
+                if (!this.mayChooseNode(node)) return;
+
                 this.selectedNode = node;
                 this.markSelectedPreviewNode();
                 this.markSelectedTreeNode();
@@ -441,6 +493,9 @@
                     args.types = extra.types;
                 }
 
+                // The window that opens can still be cancelled, so the text counts as typed until it is gone.
+                if (this.replacesInspectorWidget(actionName, args) && !this.confirmLosingInspectorText()) return null;
+
                 // Removing asks first, wherever the control lives (canvas or inspector).
                 if (actionName === 'removeWidget' || actionName === 'removeContainer') {
                     return this.editorWire().mountAction(actionName, args);
@@ -459,6 +514,10 @@
                     },
                     toggleContainerHidden: async () => {
                         await this.editorWire().$call('toggleContainerHidden', args.containerKey);
+                        await this.editorWire().$call('refreshVisualPreview');
+                    },
+                    toggleWidgetHidden: async () => {
+                        await this.editorWire().$call('toggleWidgetHidden', args.containerKey, args.widgetIndex);
                         await this.editorWire().$call('refreshVisualPreview');
                     },
                 };

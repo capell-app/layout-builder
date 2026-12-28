@@ -33,6 +33,7 @@ use Capell\Core\Models\AssetAttachment;
 use Capell\Core\Models\Blueprint;
 use Capell\Core\Models\Language;
 use Capell\Core\Models\Site;
+use Capell\Core\Support\Database\TextKey;
 use Capell\Core\Support\TableName;
 use Capell\LayoutBuilder\Models\WidgetAsset;
 use Filament\Actions\Action;
@@ -210,7 +211,7 @@ class SectionsTable implements TableConfigurator
             TextColumn::make('parent.name')
                 ->label(__('capell-admin::table.parent'))
                 ->searchable()
-                ->sortable()
+                ->sortable(query: self::applyParentSort(...))
                 ->limit(60)
                 ->toggleable(isToggledHiddenByDefault: true)
                 ->linkRecord(),
@@ -522,10 +523,10 @@ class SectionsTable implements TableConfigurator
     {
         return $query->where(
             fn (Builder $query): Builder => $query
-                ->where('name', 'like', '%' . $search . '%')
+                ->whereLike('name', '%' . $search . '%')
                 ->orWhereHas(
                     'translations',
-                    fn (BuilderContract $query): BuilderContract => $query->where('title', 'like', '%' . $search . '%'),
+                    fn (BuilderContract $query): BuilderContract => $query->whereLike('title', '%' . $search . '%'),
                 ),
         );
     }
@@ -575,10 +576,13 @@ class SectionsTable implements TableConfigurator
         $attachments = new AssetAttachment;
 
         return MediaScope::applyAssetAttachmentsForCurrentActor(
-            AssetAttachment::query()
-                ->selectRaw('COUNT(*)')
-                ->where($attachments->qualifyColumn('asset_type'), $query->getModel()->getMorphClass())
-                ->whereColumn($attachments->qualifyColumn('asset_id'), $query->qualifyColumn($query->getModel()->getKeyName())),
+            TextKey::whereMatches(
+                AssetAttachment::query()
+                    ->selectRaw('COUNT(*)')
+                    ->where($attachments->qualifyColumn('asset_type'), $query->getModel()->getMorphClass()),
+                $attachments->qualifyColumn('asset_id'),
+                $query->getModel()->qualifyColumn($query->getModel()->getKeyName()),
+            ),
         )->toBase();
     }
 
@@ -588,10 +592,13 @@ class SectionsTable implements TableConfigurator
         $widgetAssets = new WidgetAsset;
 
         return SectionUsageScope::applyPlacedForCurrentActor(
-            WidgetAsset::query()
-                ->selectRaw('COUNT(*)')
-                ->where($widgetAssets->qualifyColumn('asset_type'), $query->getModel()->getMorphClass())
-                ->whereColumn($widgetAssets->qualifyColumn('asset_id'), $query->qualifyColumn($query->getModel()->getKeyName())),
+            TextKey::whereMatches(
+                WidgetAsset::query()
+                    ->selectRaw('COUNT(*)')
+                    ->where($widgetAssets->qualifyColumn('asset_type'), $query->getModel()->getMorphClass()),
+                $widgetAssets->qualifyColumn('asset_id'),
+                $query->getModel()->qualifyColumn($query->getModel()->getKeyName()),
+            ),
         )->toBase();
     }
 
@@ -606,6 +613,25 @@ class SectionsTable implements TableConfigurator
             ))
             ->modalSubmitAction(false)
             ->modalCancelActionLabel(__('capell-layout-builder::sections.button.close'));
+    }
+
+    /**
+     * @param  Builder<Section>  $query
+     * @return Builder<Section>
+     */
+    protected static function applyParentSort(Builder $query, string $direction): Builder
+    {
+        $section = $query->getModel();
+
+        // A section's parent is a section as well, so the parent's row needs a name of its own here.
+        return $query->orderBy(
+            $section->newQueryWithoutScopes()
+                ->from($section->getTable(), 'parent_section')
+                ->select('parent_section.name')
+                ->whereColumn('parent_section.id', $section->qualifyColumn('parent_id'))
+                ->limit(1),
+            $direction === 'desc' ? 'desc' : 'asc',
+        );
     }
 
     /**

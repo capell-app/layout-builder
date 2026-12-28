@@ -17,54 +17,25 @@
             "surface": "admin",
             "scenario": "admin-form",
             "url": "/screenshot-fixtures/layout-builder-admin-editor",
-            "waitFor": ".layout-builder-visual-toolbar",
-            "beforeWait": [
-                {
-                    "type": "scrollIntoView",
-                    "selector": "[wire\\:name=\"capell-layout-builder::filament.layout-builder\"]"
-                },
-                {
-                    "type": "click",
-                    "selector": "button:has-text(\"Layout builder\")"
-                }
-            ],
+            "waitFor": "[data-publish-menu]",
             "targetType": "admin-surface",
             "target": "PageResource/EditPage",
             "required": true,
-            "notes": "Shows the populated visual canvas with explicit main and sidebar containers, their widgets, the layout tree, responsive preview controls, and selected-container context.",
+            "notes": "Shows the populated visual canvas with explicit main and sidebar containers, their widgets, the open layout tree, and selected-container context.",
             "useCase": "An editor composes a page by arranging reusable widgets into explicit main and sidebar layout areas.",
             "screenshotPath": "packages/layout-builder/docs/screenshots/layout-builder-editor-main-sidebar.png",
-            "frameSelector": ".layout-builder-visual-editor"
-        },
-        {
-            "id": "layout-builder-editor-content-first",
-            "title": "Layout Builder content-first editing mode.",
-            "package": "layout-builder",
-            "surface": "admin",
-            "scenario": "admin-form",
-            "url": "/screenshot-fixtures/layout-builder-admin-editor",
-            "waitFor": "[data-layout-builder-surface=\"content-editor\"] [data-layout-content-item-key]",
-            "beforeWait": [
+            "interactions": [
                 {
-                    "type": "scrollIntoView",
-                    "selector": "[wire\\:name=\"capell-layout-builder::filament.layout-builder\"]"
+                    "type": "press",
+                    "selector": "body",
+                    "value": "/"
                 },
                 {
-                    "type": "click",
-                    "selector": "button:has-text(\"Layout builder\")"
-                },
-                {
-                    "type": "click",
-                    "selector": "[data-layout-builder-action=\"show-content-editor\"]"
+                    "type": "waitFor",
+                    "selector": "[data-layout-builder-tree-item=\"main\"]:visible"
                 }
             ],
-            "targetType": "admin-surface",
-            "target": "PageResource/EditPage",
-            "required": false,
-            "notes": "Use the native content-first inventory with owned workshop and visitor widget copy. Require an actual content item and frame the inventory; an empty content editor does not satisfy this capture.",
-            "useCase": "An editor updates page content in existing widget slots before changing the underlying layout structure.",
-            "screenshotPath": "packages/layout-builder/docs/screenshots/layout-builder-editor-content-first.png",
-            "frameSelector": "[data-layout-builder-surface=\"content-editor\"]"
+            "frameSelector": ".layout-builder-visual-editor"
         },
         {
             "id": "layout-builder-add-widget-action",
@@ -73,35 +44,22 @@
             "surface": "admin",
             "scenario": "admin-form",
             "url": "/screenshot-fixtures/layout-builder-admin-editor",
-            "waitFor": ".layout-builder-visual-toolbar",
-            "beforeWait": [
-                {
-                    "type": "scrollIntoView",
-                    "selector": "[wire\\:name=\"capell-layout-builder::filament.layout-builder\"]"
-                },
-                {
-                    "type": "click",
-                    "selector": "button:has-text(\"Layout builder\")"
-                }
-            ],
+            "waitFor": "[data-publish-menu]",
             "targetType": "admin-surface",
             "target": "PageResource/EditPage",
             "required": false,
-            "notes": "Deferred: the current fixture evidence has been retired. Replace it with an authentic installed-App route capture before Marketplace promotion.",
+            "notes": "The real visual editor with the \"Add a widget\" window open, reached from \"Add widget\" under the main area.",
             "useCase": "An editor inserts a reusable widget into a selected layout container.",
             "screenshotPath": "packages/layout-builder/docs/screenshots/layout-builder-add-widget-action.png",
             "interactions": [
                 {
-                    "type": "click",
-                    "selector": "[data-layout-builder-tree-item=\"main\"]"
-                },
-                {
-                    "type": "waitFor",
-                    "selector": "[data-layout-builder-selected=\"true\"]"
+                    "type": "press",
+                    "selector": "body",
+                    "value": "/"
                 },
                 {
                     "type": "click",
-                    "selector": "[data-layout-builder-action=\"add-widget\"]:visible"
+                    "selector": "[data-layout-builder-action=\"tree-add-widget\"]:visible"
                 },
                 {
                     "type": "waitFor",
@@ -116,31 +74,26 @@
             "surface": "admin",
             "scenario": "admin-form",
             "url": "/screenshot-fixtures/layout-builder-admin-editor",
-            "waitFor": ".layout-builder-visual-toolbar",
-            "beforeWait": [
-                {
-                    "type": "scrollIntoView",
-                    "selector": "[wire\\:name=\"capell-layout-builder::filament.layout-builder\"]"
-                },
-                {
-                    "type": "click",
-                    "selector": "button:has-text(\"Layout builder\")"
-                }
-            ],
+            "waitFor": "[data-publish-menu]",
             "targetType": "admin-surface",
             "target": "PageResource/EditPage",
             "required": false,
-            "notes": "Deferred: the current fixture evidence has been retired. Replace it with an authentic installed-App route capture before Marketplace promotion.",
-            "useCase": "An editor adds a named container to split a page into structured layout regions.",
+            "notes": "The real visual editor with the plus menu of the layout structure open, where an area is added. Nothing is saved.",
+            "useCase": "An editor opens the plus menu to add an area, a widget or a starter layout.",
             "screenshotPath": "packages/layout-builder/docs/screenshots/layout-builder-add-container-action.png",
             "interactions": [
                 {
+                    "type": "press",
+                    "selector": "body",
+                    "value": "/"
+                },
+                {
                     "type": "click",
-                    "selector": "[data-layout-builder-action=\"add-container\"]:visible"
+                    "selector": ".layout-builder-layout-actions-dropdown button:visible"
                 },
                 {
                     "type": "waitFor",
-                    "selector": ".fi-modal-window:visible"
+                    "selector": "[data-layout-builder-action=\"add-container\"]:visible"
                 }
             ]
         },
@@ -151,39 +104,26 @@
             "surface": "admin",
             "scenario": "admin-form",
             "url": "/screenshot-fixtures/layout-builder-admin-editor",
-            "waitFor": ".layout-builder-visual-toolbar",
-            "beforeWait": [
-                {
-                    "type": "scrollIntoView",
-                    "selector": "[wire\\:name=\"capell-layout-builder::filament.layout-builder\"]"
-                },
-                {
-                    "type": "click",
-                    "selector": "button:has-text(\"Layout builder\")"
-                }
-            ],
+            "waitFor": "[data-publish-menu]",
             "targetType": "admin-surface",
             "target": "PageResource/EditPage",
             "required": false,
-            "notes": "Deferred: the current fixture evidence has been retired. Replace it with an authentic installed-App route capture before Marketplace promotion.",
+            "notes": "The real visual editor with a widget chosen in the layout structure and its words open in the panel on the right.",
             "useCase": "An editor adjusts an existing widget's content and display settings from the page layout.",
             "screenshotPath": "packages/layout-builder/docs/screenshots/layout-builder-edit-widget-action.png",
             "interactions": [
                 {
-                    "type": "click",
-                    "selector": "[data-layout-builder-tree-widget]"
-                },
-                {
-                    "type": "waitFor",
-                    "selector": "[data-layout-builder-action=\"edit-widget\"]:visible"
+                    "type": "press",
+                    "selector": "body",
+                    "value": "/"
                 },
                 {
                     "type": "click",
-                    "selector": "[data-layout-builder-action=\"edit-widget\"]:visible"
+                    "selector": "[data-layout-builder-tree-widget]:visible"
                 },
                 {
                     "type": "waitFor",
-                    "selector": ".fi-modal-window:visible"
+                    "selector": ".layout-builder-inspector-panel .tiptap:has-text(\"Explore practical workshops\")"
                 }
             ]
         },
@@ -194,29 +134,24 @@
             "surface": "admin",
             "scenario": "admin-form",
             "url": "/screenshot-fixtures/layout-builder-admin-editor",
-            "waitFor": ".layout-builder-visual-toolbar",
-            "beforeWait": [
-                {
-                    "type": "scrollIntoView",
-                    "selector": "[wire\\:name=\"capell-layout-builder::filament.layout-builder\"]"
-                },
-                {
-                    "type": "click",
-                    "selector": "button:has-text(\"Layout builder\")"
-                }
-            ],
+            "waitFor": "[data-publish-menu]",
             "targetType": "admin-surface",
             "target": "PageResource/EditPage",
             "required": false,
             "viewport": "desktop",
             "colorSchemes": ["light", "dark"],
-            "notes": "Deferred: the current fixture evidence has been retired. Replace it with an authentic installed-App route capture before Marketplace promotion.",
+            "notes": "The real visual editor with the settings of the main area open and the padding for each screen size switched on.",
             "useCase": "An editor sets portable spacing, border, and base, tablet, and desktop padding on a layout container.",
             "screenshotPath": "packages/layout-builder/docs/screenshots/layout-builder-edit-container-action.png",
             "interactions": [
                 {
+                    "type": "press",
+                    "selector": "body",
+                    "value": "/"
+                },
+                {
                     "type": "click",
-                    "selector": "[data-layout-builder-tree-item=\"main\"]"
+                    "selector": "[data-layout-builder-tree-item=\"main\"] .layout-builder-tree-row-container:visible"
                 },
                 {
                     "type": "waitFor",
@@ -236,6 +171,14 @@
                 },
                 {
                     "type": "click",
+                    "selector": "[data-layout-container-section=\"appearance\"] .fi-section-header"
+                },
+                {
+                    "type": "click",
+                    "selector": "[data-layout-container-section=\"more-spacing\"] button"
+                },
+                {
+                    "type": "click",
                     "selector": "[data-layout-container-control=\"responsive-padding\"][role=\"switch\"]"
                 },
                 {
@@ -251,17 +194,7 @@
             "surface": "admin",
             "scenario": "admin-form",
             "url": "/screenshot-fixtures/layout-builder-admin-editor",
-            "waitFor": ".layout-builder-visual-toolbar",
-            "beforeWait": [
-                {
-                    "type": "scrollIntoView",
-                    "selector": "[wire\\:name=\"capell-layout-builder::filament.layout-builder\"]"
-                },
-                {
-                    "type": "click",
-                    "selector": "button:has-text(\"Layout builder\")"
-                }
-            ],
+            "waitFor": "[data-publish-menu]",
             "targetType": "admin-surface",
             "target": "PageResource/EditPage",
             "required": true,
@@ -272,8 +205,13 @@
             "screenshotPath": "packages/layout-builder/docs/screenshots/layout-builder-edit-container-theme-settings.png",
             "interactions": [
                 {
+                    "type": "press",
+                    "selector": "body",
+                    "value": "/"
+                },
+                {
                     "type": "click",
-                    "selector": "[data-layout-builder-tree-item=\"main\"]"
+                    "selector": "[data-layout-builder-tree-item=\"main\"] .layout-builder-tree-row-container:visible"
                 },
                 {
                     "type": "waitFor",
@@ -308,17 +246,7 @@
             "surface": "admin",
             "scenario": "admin-form",
             "url": "/screenshot-fixtures/layout-builder-admin-editor",
-            "waitFor": ".layout-builder-visual-toolbar",
-            "beforeWait": [
-                {
-                    "type": "scrollIntoView",
-                    "selector": "[wire\\:name=\"capell-layout-builder::filament.layout-builder\"]"
-                },
-                {
-                    "type": "click",
-                    "selector": "button:has-text(\"Layout builder\")"
-                }
-            ],
+            "waitFor": "[data-publish-menu]",
             "targetType": "admin-surface",
             "target": "PageResource/EditPage",
             "required": true,
@@ -329,8 +257,9 @@
             "screenshotPath": "packages/layout-builder/docs/screenshots/layout-builder-edit-container-action-mobile.png",
             "interactions": [
                 {
-                    "type": "click",
-                    "selector": ".layout-builder-panel-toggle[title=\"Layout structure\"]"
+                    "type": "press",
+                    "selector": "body",
+                    "value": "/"
                 },
                 {
                     "type": "waitFor",
@@ -354,6 +283,22 @@
                 },
                 {
                     "type": "click",
+                    "selector": "[data-layout-container-section=\"appearance\"] .fi-section-header"
+                },
+                {
+                    "type": "waitForTimeout",
+                    "timeout": 800
+                },
+                {
+                    "type": "click",
+                    "selector": "[data-layout-container-section=\"more-spacing\"] button"
+                },
+                {
+                    "type": "waitFor",
+                    "selector": "[data-layout-container-control=\"responsive-padding\"][role=\"switch\"]:visible"
+                },
+                {
+                    "type": "click",
                     "selector": "[data-layout-container-control=\"responsive-padding\"][role=\"switch\"]"
                 },
                 {
@@ -370,17 +315,7 @@
             "surface": "admin",
             "scenario": "admin-form",
             "url": "/screenshot-fixtures/layout-builder-admin-editor",
-            "waitFor": ".layout-builder-visual-toolbar",
-            "beforeWait": [
-                {
-                    "type": "scrollIntoView",
-                    "selector": "[wire\\:name=\"capell-layout-builder::filament.layout-builder\"]"
-                },
-                {
-                    "type": "click",
-                    "selector": "button:has-text(\"Layout builder\")"
-                }
-            ],
+            "waitFor": "[data-publish-menu]",
             "targetType": "admin-surface",
             "target": "PageResource/EditPage",
             "required": true,
@@ -391,8 +326,9 @@
             "screenshotPath": "packages/layout-builder/docs/screenshots/layout-builder-edit-container-theme-settings-mobile.png",
             "interactions": [
                 {
-                    "type": "click",
-                    "selector": ".layout-builder-panel-toggle[title=\"Layout structure\"]"
+                    "type": "press",
+                    "selector": "body",
+                    "value": "/"
                 },
                 {
                     "type": "waitFor",
@@ -436,17 +372,7 @@
             "surface": "admin",
             "scenario": "admin-form",
             "url": "/screenshot-fixtures/layout-builder-admin-editor",
-            "waitFor": ".layout-builder-visual-toolbar",
-            "beforeWait": [
-                {
-                    "type": "scrollIntoView",
-                    "selector": "[wire\\:name=\"capell-layout-builder::filament.layout-builder\"]"
-                },
-                {
-                    "type": "click",
-                    "selector": "button:has-text(\"Layout builder\")"
-                }
-            ],
+            "waitFor": "[data-publish-menu]",
             "targetType": "admin-surface",
             "target": "PageResource/EditPage",
             "required": false,
@@ -456,7 +382,11 @@
             "interactions": [
                 {
                     "type": "click",
-                    "selector": "[data-layout-builder-action=\"preview-tablet\"]"
+                    "selector": "[data-publish-menu]"
+                },
+                {
+                    "type": "click",
+                    "selector": "[data-layout-builder-action=\"preview-tablet\"]:visible"
                 },
                 {
                     "type": "waitFor",
@@ -472,24 +402,23 @@
             "surface": "admin",
             "scenario": "admin-form",
             "url": "/screenshot-fixtures/layout-builder-admin-editor",
-            "waitFor": ".layout-builder-visual-toolbar",
-            "beforeWait": [
-                {
-                    "type": "scrollIntoView",
-                    "selector": "[wire\\:name=\"capell-layout-builder::filament.layout-builder\"]"
-                },
-                {
-                    "type": "click",
-                    "selector": "button:has-text(\"Layout builder\")"
-                }
-            ],
+            "waitFor": "[data-publish-menu]",
             "targetType": "admin-surface",
             "target": "PageResource/EditPage",
             "required": false,
             "notes": "Optional replacement target. Selects a nested widget through the native structure tree and shows the matching preview highlight and widget inspector; retain the hold until inspected shared-runner evidence is accepted.",
             "useCase": "An editor selects a nested layout item from the tree and sees the matching item highlighted in preview.",
             "screenshotPath": "packages/layout-builder/docs/screenshots/layout-builder-tree-selection.png",
+            "intentionalVariant": {
+                "of": "layout-builder-edit-widget-action",
+                "reason": "Choosing a widget in the layout structure opens its panel at once; one entry documents the structure, the other the panel."
+            },
             "interactions": [
+                {
+                    "type": "press",
+                    "selector": "body",
+                    "value": "/"
+                },
                 {
                     "type": "click",
                     "selector": "[data-layout-builder-tree-widget]:visible"
@@ -508,17 +437,7 @@
             "surface": "admin",
             "scenario": "admin-form",
             "url": "/screenshot-fixtures/layout-builder-admin-editor",
-            "waitFor": ".layout-builder-visual-toolbar",
-            "beforeWait": [
-                {
-                    "type": "scrollIntoView",
-                    "selector": "[wire\\:name=\"capell-layout-builder::filament.layout-builder\"]"
-                },
-                {
-                    "type": "click",
-                    "selector": "button:has-text(\"Layout builder\")"
-                }
-            ],
+            "waitFor": "[data-publish-menu]",
             "targetType": "admin-surface",
             "target": "PageResource/EditPage",
             "required": false,
@@ -526,6 +445,11 @@
             "useCase": "An editor narrows a large layout tree and keeps keyboard focus within the visible matching nodes.",
             "screenshotPath": "packages/layout-builder/docs/screenshots/layout-builder-tree-keyboard-search.png",
             "interactions": [
+                {
+                    "type": "press",
+                    "selector": "body",
+                    "value": "/"
+                },
                 {
                     "type": "fill",
                     "selector": ".layout-builder-tree-search input:visible",
@@ -764,14 +688,29 @@
             "package": "layout-builder",
             "surface": "admin",
             "scenario": "admin-form",
-            "url": "/admin/layout-builder/widgets/{first-record}/edit",
-            "waitFor": "form",
+            "url": "/admin/layout-builder/widgets",
+            "waitFor": "table",
             "targetType": "admin-surface",
             "target": "WidgetResource",
             "required": true,
             "notes": "Captures the component, display, settings, translations, and asset configuration tabs.",
             "useCase": "An editor configures a reusable widget, its display settings, translations, and widget assets.",
-            "screenshotPath": "packages/layout-builder/docs/screenshots/create-edit-widget-form.png"
+            "screenshotPath": "packages/layout-builder/docs/screenshots/create-edit-widget-form.png",
+            "interactions": [
+                {
+                    "type": "fill",
+                    "selector": ".fi-ta-search-field input",
+                    "value": "Workshop overview"
+                },
+                {
+                    "type": "click",
+                    "selector": "tr:has-text(\"Workshop overview\") .fi-ta-actions a[href$=\"/edit\"]"
+                },
+                {
+                    "type": "waitFor",
+                    "selector": ".tiptap:has-text(\"Explore practical workshops\")"
+                }
+            ]
         },
         {
             "id": "layout-builder-unused-disabled-widget",
@@ -793,11 +732,11 @@
                 {
                     "type": "fill",
                     "selector": ".fi-ta-search-field input",
-                    "value": "Screenshot unused and disabled widget"
+                    "value": "Summer opening notice"
                 },
                 {
                     "type": "waitFor",
-                    "selector": "tr:has-text(\"Screenshot unused and disabled widget\") .fi-badge"
+                    "selector": "tr:has-text(\"Summer opening notice\") .fi-badge"
                 },
                 {
                     "type": "click",
@@ -824,12 +763,8 @@
                     "selector": ".fi-ta-col-manager-actions-ctn button:has-text(\"Apply\")"
                 },
                 {
-                    "type": "click",
-                    "selector": "button[aria-label=\"Column manager\"]"
-                },
-                {
                     "type": "waitFor",
-                    "selector": "tr:has-text(\"Screenshot unused and disabled widget\") .fi-badge"
+                    "selector": "tr:has-text(\"Summer opening notice\") .fi-badge"
                 }
             ]
         },
@@ -853,11 +788,11 @@
                 {
                     "type": "fill",
                     "selector": ".fi-ta-search-field input",
-                    "value": "Screenshot widget asset target"
+                    "value": "Volunteer noticeboard"
                 },
                 {
                     "type": "click",
-                    "selector": "tr:has-text(\"Screenshot widget asset target\") .fi-ta-actions a[href$=\"/edit\"]"
+                    "selector": "tr:has-text(\"Volunteer noticeboard\") .fi-ta-actions a[href$=\"/edit\"]"
                 },
                 {
                     "type": "scrollIntoView",

@@ -43,6 +43,6 @@ it('distinguishes identically titled pages by site and ancestor in the asset pic
     $select = $repeater->getChildSchema($key)?->getComponent('asset_id');
     assert($select instanceof Select);
 
-    expect($select->getOptionLabelFromRecord($storeReturns))->toBe('Store &raquo; Orders &raquo; Returns')
-        ->and($select->getOptionLabelFromRecord($supportReturns))->toBe('Support &raquo; Account &raquo; Returns');
+    expect($select->getOptionLabelFromRecord($storeReturns))->toBe('Store » Orders » Returns')
+        ->and($select->getOptionLabelFromRecord($supportReturns))->toBe('Support » Account » Returns');
 });

@@ -28,6 +28,8 @@ use Capell\Frontend\Support\Renderables\RenderableDynamicDataRegistry;
 use Capell\LayoutBuilder\Models\Widget;
 use Capell\LayoutBuilder\Models\WidgetAsset;
 use Capell\LayoutBuilder\Support\Loader\LayoutLoader;
+use Capell\LayoutBuilder\Tests\Support\ClosedPageRule;
+use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
@@ -63,6 +65,16 @@ it('renders a non-marketing public section through its registered owner and inva
     resolve(FragmentCache::class)->invalidateBySurrogateKey('site-' . $fixture['reference']->siteId);
     expect(RenderPublicSectionFragmentAction::run($fixture['token']))->toBe('<section>Shared public section</section>');
     expect($fixture['state']->renders)->toBe(2);
+});
+
+it('draws a section in the language of its page, and leaves the application in its own', function (): void {
+    $fixture = sharedSectionFragmentFixture();
+    $fixture['state']->html = '<section>Words in {locale}</section>';
+    $before = app()->getLocale();
+    $locale = $fixture['language']->locale;
+
+    expect(RenderPublicSectionFragmentAction::run($fixture['token']))->toBe('<section>Words in ' . $locale . '</section>')
+        ->and(app()->getLocale())->toBe($before)->not->toBe($locale);
 });
 
 it('revokes cached sections when detached, unpublished, or changed', function (Closure $mutate): void {
@@ -153,6 +165,26 @@ it('renders a placement\'s per-page overrides in the fragment exactly as the inl
     expect(RenderPublicSectionFragmentAction::make()->result($token)->outcome)->toBe(PublicSectionFragmentOutcome::Unavailable);
 });
 
+it('serves a section of a page that is closed to strangers only to a visitor who may read the page', function (): void {
+    $fixture = sharedSectionFragmentFixture();
+    $fixture['state']->html = '<section>Members section</section>';
+    $url = route('capell-content-sections.fragments.show', ['reference' => $fixture['token']], false);
+
+    $this->get($url)->assertOk()->assertHeader('Cache-Control', 'no-cache, public')->assertHeader('ETag');
+
+    ClosedPageRule::close($fixture['page']);
+    $this->get($url)->assertNotFound()->assertContent('');
+
+    app()->bind('capell.access-gate.visitor-may-read-page', static fn (): Closure => static fn (Request $request, string $url, string $pageableType, int|string $pageableId): bool => $pageableId === $fixture['page']->getKey());
+    $this->get($url)->assertOk()
+        ->assertSee('Members section', false)
+        ->assertHeader('Cache-Control', 'no-store, private');
+
+    // A list in it holds what this visitor may open, so it is made again for the next one.
+    $fixture['state']->html = '<section>Another member</section>';
+    $this->get($url)->assertOk()->assertSee('Another member', false)->assertDontSee('Members section', false);
+});
+
 it('throttles the anonymous fragment endpoint per client', function (): void {
     config()->set('capell-content-sections.fragments.rate_limit_per_minute', 2);
     $url = route('capell-content-sections.fragments.show', ['reference' => 'invalid'], false);
@@ -182,7 +214,7 @@ function sharedSectionFragmentFixture(?Closure $prepare = null, string $kind = '
     app('view')->addNamespace('shared-section-fixture', __DIR__ . '/../../../Fixtures/ContentSections/views');
     app('view')->composer('shared-section-fixture::section', function ($view) use ($state): void {
         $state->renders++;
-        $view->with('html', $state->html);
+        $view->with('html', str_replace('{locale}', app()->getLocale(), $state->html));
     });
     $language = Language::factory()->create(['status' => true]);
     $site = Site::factory()->language($language)->withTranslations($language)->create(['status' => true]);

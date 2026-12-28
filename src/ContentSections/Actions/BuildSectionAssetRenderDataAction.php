@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace Capell\ContentSections\Actions;
 
 use Capell\ContentSections\Data\SectionAssetRenderData;
+use Capell\Core\Enums\RenderableTypeEnum;
 use Capell\Core\Models\Contracts\Blueprintable;
+use Capell\Core\Support\Renderables\RenderableRegistry;
 use Capell\Frontend\Contracts\FrontendComponentRegistryInterface;
+use Capell\LayoutBuilder\Support\FullPageAddress;
 use Illuminate\Database\Eloquent\Model;
 use Lorisleiva\Actions\Concerns\AsFake;
 use Lorisleiva\Actions\Concerns\AsObject;
@@ -47,15 +50,22 @@ final class BuildSectionAssetRenderDataAction
         );
     }
 
+    /** A widget stores the name of its item component, such as "capell.asset.card"; Blade needs the view behind it. */
     private function resolveComponentItem(string $componentItem): string
     {
-        if (! interface_exists(FrontendComponentRegistryInterface::class)
-            || ! app()->bound(FrontendComponentRegistryInterface::class)
-            || ! app()->resolved(FrontendComponentRegistryInterface::class)) {
-            return $componentItem;
+        if (interface_exists(FrontendComponentRegistryInterface::class)
+            && app()->bound(FrontendComponentRegistryInterface::class)
+            && app()->resolved(FrontendComponentRegistryInterface::class)) {
+            $registered = resolve(FrontendComponentRegistryInterface::class)->resolve($componentItem);
+
+            if ($registered !== $componentItem) {
+                return $registered;
+            }
         }
 
-        return resolve(FrontendComponentRegistryInterface::class)->resolve($componentItem);
+        $renderable = resolve(RenderableRegistry::class)->allForType(RenderableTypeEnum::Asset)[$componentItem] ?? null;
+
+        return $renderable->blade ?? $componentItem;
     }
 
     private function image(object $asset): mixed
@@ -77,11 +87,7 @@ final class BuildSectionAssetRenderDataAction
             return null;
         }
 
-        $pageUrl = $linkedPage->getRelation('pageUrl');
-
-        $url = is_object($pageUrl) ? data_get($pageUrl, 'full_url') : null;
-
-        return is_string($url) ? $url : null;
+        return FullPageAddress::of($linkedPage->getRelation('pageUrl'));
     }
 
     private function relation(object $model, string $relation): mixed

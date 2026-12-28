@@ -70,7 +70,7 @@ abstract class StandardDemoWidgetCreator extends BaseDemoCreator
         $this->createWidgetMedia($widget);
 
         foreach ($languages as $language) {
-            $widget->translations()->updateOrCreate(
+            $widget->translations()->firstOrCreate(
                 ['language_id' => $language->id],
                 [
                     'title' => 'Example Content',
@@ -126,7 +126,7 @@ abstract class StandardDemoWidgetCreator extends BaseDemoCreator
         $this->createWidgetMedia($widget);
 
         foreach ($languages as $language) {
-            $widget->translations()->updateOrCreate(
+            $widget->translations()->firstOrCreate(
                 ['language_id' => $language->id],
                 [
                     'title' => 'Example Content',
@@ -162,7 +162,7 @@ abstract class StandardDemoWidgetCreator extends BaseDemoCreator
         $widget->meta = $meta;
 
         foreach ($languages as $language) {
-            $widget->translations()->updateOrCreate(
+            $widget->translations()->firstOrCreate(
                 ['language_id' => $language->id],
                 [
                     'title' => 'Example Banner',
@@ -254,7 +254,7 @@ abstract class StandardDemoWidgetCreator extends BaseDemoCreator
         ]);
 
         foreach ($languages as $language) {
-            $widget->translations()->updateOrCreate(
+            $widget->translations()->firstOrCreate(
                 ['language_id' => $language->id],
                 [
                     'title' => __('capell-layout-builder::heading.faq'),
@@ -335,7 +335,7 @@ abstract class StandardDemoWidgetCreator extends BaseDemoCreator
                 $desc_content = $this->dummyContent($language->code);
                 $translatedQuestion = $questions[$language->code][$i] ?? $question;
 
-                $this->translationsFor($content)->updateOrCreate(
+                $this->translationsFor($content)->firstOrCreate(
                     ['language_id' => $language->id],
                     [
                         'title' => Str::title($translatedQuestion),
@@ -412,7 +412,7 @@ abstract class StandardDemoWidgetCreator extends BaseDemoCreator
             $model = LayoutBuilderNavigationBridge::navigationModel();
 
             if ($model !== null) {
-                $navigation = $model::query()->updateOrCreate([
+                $navigation = $model::query()->firstOrCreate([
                     'key' => $key,
                     'site_id' => $site->id,
                     'blueprint_id' => $navigationType->id,
@@ -434,7 +434,7 @@ abstract class StandardDemoWidgetCreator extends BaseDemoCreator
         ]);
 
         foreach ($languages as $language) {
-            $widget->translations()->updateOrCreate(
+            $widget->translations()->firstOrCreate(
                 ['language_id' => $language->id],
                 [
                     'title' => 'Example Navigation',
@@ -443,6 +443,32 @@ abstract class StandardDemoWidgetCreator extends BaseDemoCreator
         }
 
         return $widget;
+    }
+
+    /** Places a section made for this page: one that already exists may belong to another page. */
+    public function createSlide(Widget $widget, Page $page, string $container, string $title, string $content): WidgetAsset
+    {
+        $type = $this->typeModel::query()->where('type', 'section')->default()->first();
+        $site = $page->site;
+
+        throw_unless($type instanceof Blueprint && $site instanceof Site, RuntimeException::class, 'A slide needs a section content type and the site of its page.');
+
+        $section = $this->contentModel::query()->create([
+            'name' => $title,
+            'blueprint_id' => $type->getKey(),
+            'site_id' => $site->getKey(),
+            'meta' => ['actions' => [], 'color' => 'light'],
+        ]);
+
+        foreach ($site->languages as $language) {
+            $this->translationsFor($section)->create([
+                'language_id' => $language->id,
+                'title' => $title,
+                'content' => $content,
+            ]);
+        }
+
+        return $this->createPageWidgetAsset($widget, $page, $container, 1, $section);
     }
 
     public function createContentsWidget(Widget $widget, Pageable $page, string $container, int $occurrence = 1, ?Blueprint $type = null): void
@@ -538,7 +564,7 @@ abstract class StandardDemoWidgetCreator extends BaseDemoCreator
             ]);
 
             foreach ($site->languages as $language) {
-                $this->translationsFor($content)->updateOrCreate(
+                $this->translationsFor($content)->firstOrCreate(
                     ['language_id' => $language->id],
                     [
                         'title' => $feature['title'],
@@ -615,7 +641,7 @@ abstract class StandardDemoWidgetCreator extends BaseDemoCreator
         $content = '<p>We combine innovation, efficiency, and deep expertise to deliver exceptional results. Our adaptable, client-focused approach ensures measurable value and lasting impact.</p>';
 
         $site->languages->each(function (Language $language) use ($widget, $title, $content): void {
-            $widget->translations()->updateOrCreate([
+            $widget->translations()->firstOrCreate([
                 'language_id' => $language->id,
             ], [
                 'title' => $title,

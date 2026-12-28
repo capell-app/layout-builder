@@ -10,15 +10,20 @@ use Capell\Core\Models\Layout;
 use Capell\Core\Models\Page;
 use Capell\Core\Models\Site;
 use Capell\Core\Models\Theme;
+use Capell\Core\Support\Install\ThemePackageCandidates;
+use Capell\Core\ThemeStudio\Assets\ThemeTokenValidator;
 use Capell\Core\ThemeStudio\Data\ThemeDefinitionData;
 use Capell\Core\ThemeStudio\Data\ThemePresetData;
 use Capell\Core\ThemeStudio\Settings\ThemeStudioSettings;
 use Capell\Core\ThemeStudio\Theme\ThemeRegistry;
 use Capell\Frontend\Support\State\FrontendState;
 use Capell\Frontend\Support\Themes\ThemeTokenHeadCloseHook;
+use Capell\LayoutBuilder\Contracts\ThemePreviewCssContributor;
 use Capell\LayoutBuilder\Livewire\Filament\LayoutBuilder;
+use Capell\LayoutBuilder\Support\Themes\EditorThemeProfile;
 use Capell\Tests\Fixtures\Models\User;
 use Capell\Tests\Support\Concerns\CreatesAdminUser;
+use Filament\Notifications\Notification;
 use Illuminate\Auth\Access\AuthorizationException;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
@@ -30,13 +35,13 @@ uses(CreatesAdminUser::class);
  *
  * @return array{0: Layout, 1: Page, 2: Site}
  */
-function themedPageFixtures(): array
+function themedPageFixtures(string $key = 'rail-theme'): array
 {
     $registry = resolve(ThemeRegistry::class);
 
-    if (! $registry->has('rail-theme')) {
+    if (! $registry->has($key)) {
         $registry->register(new ThemeDefinitionData(
-            key: 'rail-theme',
+            key: $key,
             name: 'Rail theme',
             description: 'Theme for the rail test.',
             package: 'capell-app/rail-theme',
@@ -45,6 +50,7 @@ function themedPageFixtures(): array
             bestFit: [],
             presets: [new ThemePresetData('default', 'Default', 'Default.', '/rail.webp', values: [
                 'primaryColor' => '#1c1917',
+                'neutralColor' => '#6b7280',
                 'surfaceColor' => '#fafaf9',
                 'foregroundColor' => '#1c1917',
                 'radius' => 'md',
@@ -52,7 +58,7 @@ function themedPageFixtures(): array
         ));
     }
 
-    $theme = Theme::factory()->create(['key' => 'rail-theme']);
+    $theme = Theme::factory()->create(['key' => $key]);
     $site = Site::factory()->create(['theme_id' => $theme->getKey()]);
     $layout = Layout::factory()->create(['containers' => ['main' => ['widgets' => []]]]);
     $page = Page::factory()->create(['site_id' => $site->id, 'layout_id' => $layout->id]);
@@ -120,6 +126,72 @@ it('stores nothing for a colour put back to the preset', function (): void {
         ->and(resolve(ThemeStudioSettings::class)->themeOverrides)->toBe([]);
 });
 
+it('opens on the colours Foundation keeps on the theme record, and takes one off the record when it is reset', function (): void {
+    // Bug caught: the rail showed the preset's background, and a reset left the old one on the record, where visitors kept seeing it.
+    test()->actingAsAdmin();
+    [$layout, $page, $site] = themedPageFixtures(ThemePackageCandidates::FOUNDATION_KEY);
+    $theme = Theme::query()->findOrFail($site->theme_id);
+    $theme->meta = ['editor' => [
+        'brand' => ['accentColor' => '#aa3311', 'logo' => 'kept'],
+        'surface' => ['surfaceColor' => '#fdf6ec'],
+        'footer' => ['copy' => 'Kept'],
+    ]];
+    $theme->save();
+    $own = resolve(EditorThemeProfile::class)->values(resolve(EditorThemeProfile::class)->current((clone $theme)->forceFill(['meta' => []]), $site));
+
+    themeRail($layout, $page)
+        ->assertSet('themeData.surfaceColor', '#fdf6ec')
+        ->assertSet('themeData.accentColor', '#aa3311')
+        ->set('themeData.surfaceColor', $own['surfaceColor'])
+        ->call('saveTheme')
+        ->assertHasNoErrors()
+        ->assertNotified(__('capell-layout-builder::message.theme_saved'));
+
+    expect($theme->refresh()->getMeta('editor'))->toBe(['brand' => ['logo' => 'kept'], 'surface' => [], 'footer' => ['copy' => 'Kept']])
+        ->and(resolve(ThemeStudioSettings::class)->themeOverrides)->toBe([ThemePackageCandidates::FOUNDATION_KEY => ['accentColor' => '#aa3311']]);
+});
+
+it('keeps a colour of the theme record that equals the preset when something else is saved', function (): void {
+    // Bug caught: it was dropped as the preset's own, and the page turned to the colour in Foundation's settings.
+    test()->actingAsAdmin();
+    [$layout, $page, $site] = themedPageFixtures(ThemePackageCandidates::FOUNDATION_KEY);
+    $theme = Theme::query()->findOrFail($site->theme_id);
+    $themes = resolve(EditorThemeProfile::class);
+    $own = $themes->values($themes->current((clone $theme)->forceFill(['meta' => []]), $site))['foregroundColor'];
+    $theme->meta = ['editor' => ['surface' => ['foregroundColor' => $own]]];
+    $theme->save();
+
+    themeRail($layout, $page)
+        ->set('themeData.radius', 'xl')
+        ->call('saveTheme')
+        ->assertHasNoErrors();
+
+    expect(resolve(ThemeStudioSettings::class)->themeOverrides[ThemePackageCandidates::FOUNDATION_KEY])
+        ->toEqual(['foregroundColor' => $own, 'radius' => 'xl']);
+});
+
+it('keeps the accent that follows a primary colour on the theme record when the branding of the site has another', function (): void {
+    // Bug caught: only the primary colour moved, so the buttons and links of every site with this theme lost theirs.
+    test()->actingAsAdmin();
+    [$layout, $page, $site] = themedPageFixtures(ThemePackageCandidates::FOUNDATION_KEY);
+    $theme = Theme::query()->findOrFail($site->theme_id);
+    $theme->meta = ['editor' => ['brand' => ['primaryColor' => '#0b3d2e']]];
+    $theme->save();
+
+    $site->meta = ['branding' => ['theme_key' => ThemePackageCandidates::FOUNDATION_KEY, 'colors' => ['accent' => '#7c2d12']]];
+    $site->save();
+
+    themeRail($layout, $page)
+        ->assertSet('themeData.accentColor', '#7c2d12')
+        ->set('themeData.radius', 'xl')
+        ->call('saveTheme')
+        ->assertHasNoErrors();
+
+    expect(resolve(ThemeStudioSettings::class)->themeOverrides[ThemePackageCandidates::FOUNDATION_KEY])
+        ->toEqual(['primaryColor' => '#0b3d2e', 'accentColor' => '#0b3d2e', 'radius' => 'xl'])
+        ->and($theme->refresh()->getMeta('editor'))->toBe(['brand' => []]);
+});
+
 it('sends unsaved values to the canvas and takes them back when the rail closes', function (): void {
     // Bug caught: the canvas keeps the saved colours while the rail shows new ones, or keeps abandoned ones after closing.
     test()->actingAsAdmin();
@@ -179,6 +251,105 @@ it('refuses colours that cannot be read and keeps them in the rail', function ()
         ->assertSet('themeData.primaryColor', '#fafaf8');
 
     expect(publicPrimaryColour($site))->toBe('#1c1917');
+});
+
+it('saves a cream background, and makes the grey nobody touched strong enough to read on it', function (): void {
+    // Bug caught: a cream background was refused because of a grey the editor had never touched, in words about contrast ratios.
+    test()->actingAsAdmin();
+    [$layout, $page] = themedPageFixtures();
+
+    $component = themeRail($layout, $page)
+        ->set('themeData.surfaceColor', '#f5ecd7')
+        ->call('saveTheme')
+        ->assertNotified(Notification::make()
+            ->success()
+            ->title(__('capell-layout-builder::message.theme_saved'))
+            ->body(__('capell-layout-builder::message.theme_grey_made_readable', ['colour' => __('capell-admin::form.theme_studio_neutral_color')])));
+
+    $saved = resolve(ThemeStudioSettings::class)->themeOverrides['rail-theme'];
+
+    expect($saved)->toHaveKeys(['surfaceColor', 'neutralColor'])
+        ->and($saved['neutralColor'])->not->toBe('#6b7280')
+        ->and(new ThemeTokenValidator()->contrastIssues($saved['neutralColor'], '#f5ecd7'))->toBe([])
+        // The panel and the canvas show the grey that was saved.
+        ->and($component->get('themeData.neutralColor'))->toBe($saved['neutralColor'])
+        ->and(themeRailCss($component))->toContain('--theme-neutral: ' . $saved['neutralColor'] . ';');
+});
+
+it('saves something else on a site whose own colours are hard to read, and only warns about them', function (string $key, string $colour, string $label): void {
+    // Bug caught: colours stored before the panel checked them kept somebody from saving the corners, or were changed unasked.
+    test()->actingAsAdmin();
+    [$layout, $page, $site] = themedPageFixtures();
+    $settings = resolve(ThemeStudioSettings::class);
+    $settings->themeOverrides = ['rail-theme' => [$key => $colour]];
+    $settings->save();
+
+    $component = themeRail($layout, $page)
+        ->set('themeData.radius', 'xl')
+        ->call('saveTheme')
+        ->assertNotified(Notification::make()
+            ->title(__('capell-layout-builder::message.theme_saved'))
+            ->warning()
+            ->body(__('capell-layout-builder::message.theme_colour_unreadable', ['colour' => __('capell-admin::form.' . $label)])));
+
+    expect(resolve(ThemeStudioSettings::class)->themeOverrides['rail-theme'])->toEqualCanonicalizing([$key => $colour, 'radius' => 'xl']);
+
+    // A colour chosen now is still refused.
+    $component->set('themeData.accentColor', '#fafaf7')
+        ->call('saveTheme')
+        ->assertNotified(__('capell-layout-builder::message.theme_not_saved'));
+
+    expect(resolve(ThemeStudioSettings::class)->themeOverrides['rail-theme'])->not->toHaveKey('accentColor');
+})->with([
+    'the text' => ['foregroundColor', '#f0f0f0', 'theme_studio_foreground_color'],
+    'the grey' => ['neutralColor', '#eeeeee', 'theme_studio_neutral_color'],
+]);
+
+it('names the colour that is hard to read, also a grey somebody chose', function (string $key, string $colour): void {
+    // Bug caught: the refusal spoke of a contrast pair and a ratio, and did not say which of the five colours to change.
+    test()->actingAsAdmin();
+    [$layout, $page] = themedPageFixtures();
+
+    themeRail($layout, $page)
+        ->set('themeData.' . $key, '#e7e5e4')
+        ->call('saveTheme')
+        ->assertNotified(Notification::make()
+            ->danger()
+            ->title(__('capell-layout-builder::message.theme_not_saved'))
+            ->body(__('capell-layout-builder::message.theme_colour_unreadable', ['colour' => __('capell-admin::form.' . $colour)])));
+
+    expect(resolve(ThemeStudioSettings::class)->themeOverrides)->toBe([]);
+})->with([
+    'the main colour' => ['primaryColor', 'theme_studio_primary_color'],
+    'the grey' => ['neutralColor', 'theme_studio_neutral_color'],
+]);
+
+it('sends the canvas what the theme itself writes from unsaved colours', function (): void {
+    // Bug caught: Foundation draws from variables of its own, so its page did not change until the colours were saved.
+    test()->actingAsAdmin();
+    [$layout, $page] = themedPageFixtures();
+    app()->instance('tests.preview-css', new class implements ThemePreviewCssContributor
+    {
+        public function themePreviewCss(Theme $theme, ?Site $site, array $values): string
+        {
+            return '.own { content: "' . $theme->key . ' ' . json_encode($values, JSON_THROW_ON_ERROR) . '"; }';
+        }
+    });
+    app()->tag('tests.preview-css', ThemePreviewCssContributor::TAG);
+    $own = static function (Testable $component): string {
+        preg_match('/data-theme-own-preview-css="([^"]*)"/', $component->html(), $matches);
+
+        return html_entity_decode($matches[1] ?? 'missing', ENT_QUOTES);
+    };
+
+    $component = themeRail($layout, $page)->set('themeData.primaryColor', '#0b3d2e');
+
+    // Only what a save would store: the rest still follows the theme's preset.
+    expect($own($component))->toContain('.own { content: "rail-theme {"primaryColor":"#0b3d2e"}"; }');
+
+    $component->call('closeThemeRail');
+
+    expect($own($component))->toBe('');
 });
 
 it('does not offer a value that the site or the theme record decides', function (): void {
@@ -242,6 +413,31 @@ it('does not save the theme while someone else holds the page', function (): voi
     expect(publicPrimaryColour($site))->toBe('#1c1917');
 
     Livewire::test(LayoutBuilder::class, ['layout' => $layout, 'page' => $page])->assertActionDisabled('themeSettings');
+});
+
+it('does not undo colours that somebody else saved after the panel was opened', function (): void {
+    // Bug caught: the panel saves every colour it was filled with, so a newer one of somebody else went back to the old.
+    test()->actingAsAdmin();
+    [$layout, $page, $site] = themedPageFixtures();
+    $theme = Theme::query()->findOrFail($site->theme_id);
+    $component = themeRail($layout, $page)->set('themeData.primaryColor', '#0b3d2e');
+    $themes = resolve(EditorThemeProfile::class);
+    $themes->save($themes->current($theme, $site)->merge(['accentColor' => '#7c2d12']), $theme, $site);
+
+    $component->call('saveTheme')
+        ->assertNotified(__('capell-layout-builder::message.theme_not_saved'))
+        ->assertSet('themeData.primaryColor', '#0b3d2e');
+
+    expect(resolve(ThemeStudioSettings::class)->themeOverrides)->toBe(['rail-theme' => ['accentColor' => '#7c2d12']]);
+
+    // Opened again it has the newer colour, and saves beside it.
+    $component->call('closeThemeRail')
+        ->callAction('themeSettings')
+        ->assertSet('themeData.accentColor', '#7c2d12')
+        ->set('themeData.primaryColor', '#0b3d2e')
+        ->call('saveTheme');
+
+    expect(resolve(ThemeStudioSettings::class)->themeOverrides['rail-theme'])->toEqual(['primaryColor' => '#0b3d2e', 'accentColor' => '#7c2d12']);
 });
 
 it('does not offer or save the theme for someone who cannot open Settings', function (): void {

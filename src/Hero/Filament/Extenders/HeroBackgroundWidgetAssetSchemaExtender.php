@@ -24,9 +24,11 @@ final class HeroBackgroundWidgetAssetSchemaExtender implements WidgetAssetSchema
             return $components;
         }
 
+        $withUploads = ! $record instanceof WidgetAsset || HeroBackgroundSchema::showsUploads($record);
+
         return [
             ...$components,
-            ...HeroBackgroundSchema::asset(),
+            ...HeroBackgroundSchema::asset($withUploads),
         ];
     }
 

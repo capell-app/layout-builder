@@ -239,8 +239,6 @@ it('adds and edits content section widget assets through the repeater action wor
         ->and($editAction->isVisible())->toBeTrue()
         ->and($editAction->getTooltip())->toContain('page');
 
-    $component->rawState['asset-row']['asset_id'] = $assetPage;
-
     expect($editAction->getUrl())->toBeString();
 
     $numericComponent = ContentSectionsAssetsRepeaterHarness::make('assets');

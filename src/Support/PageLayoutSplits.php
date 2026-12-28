@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace Capell\LayoutBuilder\Support;
 
 use Capell\Admin\Filament\Components\Forms\Page\LayoutSelect;
+use Capell\Admin\Support\PageDrafts\PageFormDraftPart;
 use Capell\Core\Models\EditorScratchDraft;
 use Capell\Core\Models\Page;
+use Capell\Core\Models\PageDraft;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Illuminate\Database\Eloquent\Builder;
@@ -82,11 +84,19 @@ final class PageLayoutSplits
     }
 
     /**
-     * Saved page form autosaves, anyone's, that still name the shared layout follow the page to its copy, so restoring
-     * one shows the layout the page now uses.
+     * Page forms that are kept and not saved follow the page to its copy, so opening one shows the layout the page now
+     * uses: the page's one draft, and anyone's own autosave beside it.
      */
-    public static function moveAutosaves(Page $page, int $sharedLayoutId, int $copyId): void
+    public static function moveKeptForms(Page $page, int $sharedLayoutId, int $copyId): void
     {
+        $draft = PageDraft::of($page, lock: true);
+        $form = self::movedForm($page, $draft?->part(PageFormDraftPart::KEY) ?? [], $sharedLayoutId, $copyId);
+
+        if ($draft instanceof PageDraft && $form !== null) {
+            // The revision and the time stay: nobody typed anything, so an open editor may go on with this draft.
+            $draft->forceFill(['parts' => [...$draft->parts, PageFormDraftPart::KEY => $form]])->save();
+        }
+
         EditorScratchDraft::query()
             ->where('record_type', $page->getMorphClass())
             ->where('record_id', $page->getKey())
@@ -94,18 +104,29 @@ final class PageLayoutSplits
             ->lockForUpdate()
             ->get()
             ->each(static function (EditorScratchDraft $draft) use ($page, $sharedLayoutId, $copyId): void {
-                $payload = $draft->payload;
+                $payload = self::movedForm($page, $draft->payload, $sharedLayoutId, $copyId);
 
-                if (! is_numeric($payload['layout_id'] ?? null) || (int) $payload['layout_id'] !== $sharedLayoutId) {
+                if ($payload === null) {
                     return;
                 }
 
-                $payload['layout_id'] = $copyId;
-                $payload[self::SEEN] = count(self::of($page));
                 $draft->forceFill([
                     'payload' => $payload,
                     'content_hash' => hash('sha256', json_encode($payload, JSON_THROW_ON_ERROR)),
                 ])->save();
             });
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $form
+     * @return array<array-key, mixed>|null null when the form does not name the shared layout
+     */
+    private static function movedForm(Page $page, array $form, int $sharedLayoutId, int $copyId): ?array
+    {
+        $layout = $form['layout_id'] ?? null;
+
+        return is_numeric($layout) && (int) $layout === $sharedLayoutId
+            ? [...$form, 'layout_id' => $copyId, self::SEEN => count(self::of($page))]
+            : null;
     }
 }

@@ -152,6 +152,7 @@ it('moves a widget to another container and renumbers collisions', function (): 
 
     expect($result->changed)->toBeTrue()
         ->and(layoutBulkWidgetKeys($result->containers, 'main'))->toBe(['hero'])
+        ->and(layoutBulkWidgets($result->containers, 'sidebar')[0]['occurrence'] ?? null)->toBe(1)
         ->and(layoutBulkWidgets($result->containers, 'sidebar')[1]['occurrence'] ?? null)->toBe(2)
         ->and($result->assetMoves[0])->toMatchArray(['from_container' => 'main', 'from_occurrence' => 1, 'to_container' => 'sidebar', 'to_occurrence' => 2]);
 });

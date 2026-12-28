@@ -6,7 +6,11 @@ namespace Capell\LayoutBuilder\Models;
 
 use Capell\Core\Concerns\HasCapellMedia;
 use Capell\Core\Concerns\HasCapellTable;
+use Capell\Core\Contracts\Media\ShownThroughRecords;
+use Capell\Core\Data\Database\SqlFragment;
+use Capell\Core\Enums\Database\DatabaseFamily;
 use Capell\Core\Enums\MediaCollectionEnum;
+use Capell\Core\Facades\CapellDatabase;
 use Capell\Core\Models\Concerns\ComposhipsJsonRelationshipsTrait;
 use Capell\Core\Models\Concerns\HasAssets;
 use Capell\Core\Models\Concerns\HasMetaData;
@@ -14,21 +18,29 @@ use Capell\Core\Models\Concerns\HasUserstamps;
 use Capell\Core\Models\Contracts\Userstampable;
 use Capell\Core\Models\Language;
 use Capell\Core\Models\Translation;
+use Capell\Core\Support\Database\Relations\BelongsToByTextKey;
 use Capell\LayoutBuilder\Database\Factories\WidgetAssetFactory;
+use Capell\LayoutBuilder\Support\EditorDraft\EditorDraftWorld;
+use Capell\LayoutBuilder\Support\PageItemsLock;
+use Capell\LayoutBuilder\Support\ParkedWidgetItems;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
+use Illuminate\Database\Eloquent\Relations\Relation;
+use Illuminate\Database\Query\Expression;
 use Override;
 use Spatie\MediaLibrary\HasMedia;
 
 /**
  * @property int|null $widget_id
  */
-class WidgetAsset extends Model implements HasMedia, Userstampable
+class WidgetAsset extends Model implements HasMedia, ShownThroughRecords, Userstampable
 {
-    use ComposhipsJsonRelationshipsTrait;
+    use ComposhipsJsonRelationshipsTrait {
+        newBelongsTo as private newBelongsToByAnyKey;
+    }
     use HasAssets;
     use HasCapellMedia;
     use HasCapellTable;
@@ -59,6 +71,19 @@ class WidgetAsset extends Model implements HasMedia, Userstampable
 
     protected static string $factory = WidgetAssetFactory::class;
 
+    /** @param  array<string, mixed>  $options */
+    #[Override]
+    public function save(array $options = []): bool
+    {
+        return $this->exists && ! $this->isDirty() ? parent::save($options) : PageItemsLock::forItem($this, fn (): bool => parent::save($options));
+    }
+
+    #[Override]
+    public function delete(): ?bool
+    {
+        return PageItemsLock::forItem($this, fn (): ?bool => parent::delete(), isRemoved: true);
+    }
+
     #[Override]
     public function registerMediaCollections(): void
     {
@@ -88,6 +113,28 @@ class WidgetAsset extends Model implements HasMedia, Userstampable
     }
 
     /**
+     * The page or layout the item is placed on. An item without a page is part of the widget wherever that is used.
+     * What is changed in the page's draft shows nowhere yet: whoever publishes the draft is asked.
+     *
+     * @return list<Model>
+     */
+    #[Override]
+    public function recordsShowingIt(): array
+    {
+        if (resolve(EditorDraftWorld::class)->isOpen()) {
+            return [];
+        }
+
+        $type = $this->getAttribute('pageable_type');
+        $class = is_string($type) && $type !== '' ? (Relation::getMorphedModel($type) ?? $type) : null;
+        $shownOn = $class !== null && is_a($class, Model::class, true)
+            ? (new $class)->newQueryWithoutScopes()->find($this->getAttribute('pageable_id'))
+            : (new Widget)->newQueryWithoutScopes()->find($this->widget_id);
+
+        return $shownOn instanceof Model ? [$shownOn] : [];
+    }
+
+    /**
      * @return MorphTo<Model, $this>
      */
     public function asset(): MorphTo
@@ -101,6 +148,27 @@ class WidgetAsset extends Model implements HasMedia, Userstampable
     public function linkedPage(): MorphTo
     {
         return $this->morphTo('meta->linked_pageable_type', 'meta->linked_pageable_id');
+    }
+
+    /**
+     * Laravel asks whether the asset exists through a BelongsTo built here, and asset_id is text.
+     *
+     * @template TRelatedModel of Model
+     * @template TDeclaringModel of Model
+     *
+     * @param  Builder<TRelatedModel>  $query
+     * @param  TDeclaringModel  $child
+     * @param  array<array-key, string>|string  $foreignKey
+     * @param  array<array-key, string>|string|null  $ownerKey
+     * @param  string  $relation
+     * @return BelongsTo<TRelatedModel, TDeclaringModel>
+     */
+    #[Override]
+    protected function newBelongsTo(Builder $query, Model $child, $foreignKey, $ownerKey, $relation): BelongsTo
+    {
+        return $foreignKey === 'asset_id' && is_string($ownerKey)
+            ? new BelongsToByTextKey($query, $child, $foreignKey, $ownerKey, $relation)
+            : $this->newBelongsToByAnyKey($query, $child, $foreignKey, $ownerKey, $relation);
     }
 
     protected function getWidgetIdAttribute(): ?int
@@ -130,6 +198,16 @@ class WidgetAsset extends Model implements HasMedia, Userstampable
     }
 
     /**
+     * Leaves out the items kept aside after their widget was removed. No page shows them.
+     *
+     * @param  Builder<Model>  $query
+     */
+    protected function scopeInUse(Builder $query): void
+    {
+        $query->where($this->qualifyColumn('occurrence'), '<', ParkedWidgetItems::FIRST_POSITION);
+    }
+
+    /**
      * @param  Builder<Model>  $query
      * @param  'asc'|'desc'  $direction
      */
@@ -137,7 +215,7 @@ class WidgetAsset extends Model implements HasMedia, Userstampable
     {
         $query->orderBy(
             Translation::query()->select('title')
-                ->whereColumn('translatable_id', $this->qualifyColumn('asset_id'))
+                ->where('translatable_id', '=', $this->assetKeyAsNumber($query))
                 ->whereColumn('translatable_type', $this->qualifyColumn('asset_type'))
                 ->where('language_id', $language->id),
             $direction,
@@ -159,5 +237,21 @@ class WidgetAsset extends Model implements HasMedia, Userstampable
             'updated_at' => 'immutable_datetime',
             'deleted_at' => 'immutable_datetime',
         ];
+    }
+
+    /**
+     * The stored key for comparing with a numeric one. PostgreSQL compares no text with a number, and turning the
+     * number into text instead would leave its index unused: every public page sorts its items by title.
+     *
+     * @param  Builder<Model>  $query
+     * @return Expression<literal-string>
+     */
+    private function assetKeyAsNumber(Builder $query): Expression
+    {
+        $column = $query->getQuery()->getGrammar()->wrap($this->qualifyColumn('asset_id'));
+
+        return SqlFragment::raw(CapellDatabase::for($query->getModel())->family() === DatabaseFamily::PostgreSql
+            ? sprintf('CASE WHEN %1$s ~ \'^[0-9]{1,18}$\' THEN CAST(%1$s AS BIGINT) END', $column)
+            : $column)->expression();
     }
 }

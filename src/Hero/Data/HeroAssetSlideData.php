@@ -4,15 +4,19 @@ declare(strict_types=1);
 
 namespace Capell\Hero\Data;
 
+use Capell\Core\Actions\PublicRead\ResolvePublicPageTextAction;
+use Capell\Core\Contracts\Pageable;
 use Capell\Core\Enums\MediaCollectionEnum;
 use Capell\Core\Models\Blueprint;
 use Capell\Core\Models\Media;
 use Capell\Core\Models\Page;
 use Capell\Core\Models\Site;
+use Capell\Core\Models\Translation;
 use Capell\Frontend\Actions\RenderHtmlContentAction;
 use Capell\Frontend\Support\SafeHtml;
 use Capell\LayoutBuilder\Models\Widget;
 use Capell\LayoutBuilder\Models\WidgetAsset;
+use Capell\LayoutBuilder\Support\FullPageAddress;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
@@ -69,7 +73,8 @@ final readonly class HeroAssetSlideData
         $backgroundRepeat = self::modelMeta($asset, 'background_repeat', self::modelMeta($widget, 'background_repeat', 'no-repeat'));
         $backgroundSize = self::modelMeta($asset, 'background_size', self::modelMeta($widget, 'background_size', 'cover'));
         $linkText = self::modelMeta($asset, 'link_text');
-        $content = is_string(data_get($translation, 'content')) ? data_get($translation, 'content') : null;
+        $content = data_get(self::publicText($asset, $translation), 'content');
+        $content = is_string($content) ? $content : null;
 
         return new self(
             asset: $asset,
@@ -88,7 +93,7 @@ final readonly class HeroAssetSlideData
             linkText: is_string($linkText) && $linkText !== '' ? $linkText : null,
             title: is_string(data_get($translation, 'title')) ? data_get($translation, 'title') : null,
             linkedPage: $linkedPage instanceof Page ? $linkedPage : null,
-            url: $linkedPage instanceof Page ? data_get(self::loadedRelation($linkedPage, 'pageUrl'), 'full_url') : null,
+            url: $linkedPage instanceof Page ? FullPageAddress::of(self::loadedRelation($linkedPage, 'pageUrl')) : null,
             backgroundImage: $backgroundImage,
             image: self::loadedRelation($asset, 'image'),
             images: $images,
@@ -202,16 +207,23 @@ final readonly class HeroAssetSlideData
         $pageUrl = $linkedPageRelations['pageUrl'] ?? null;
         $featureTranslation = $featureRelations['translation'] ?? null;
         $linkText = self::modelMeta($feature, 'link_text');
-        $url = data_get($pageUrl, 'full_url');
         $title = data_get($featureTranslation, 'title');
-        $summary = data_get($featureTranslation, 'summary');
+        $summary = data_get(self::publicText($feature, $featureTranslation), 'summary');
 
         return [
-            'url' => is_string($url) && $url !== '' ? $url : null,
+            'url' => FullPageAddress::of($pageUrl),
             'title' => is_string($title) && $title !== '' ? $title : null,
             'summary' => is_string($summary) && $summary !== '' ? $summary : null,
             'linkText' => is_string($linkText) && $linkText !== '' ? $linkText : null,
         ];
+    }
+
+    /** A page's own text stays out of a slide while its layout hides it. */
+    private static function publicText(Model $asset, mixed $translation): mixed
+    {
+        return $asset instanceof Pageable && $translation instanceof Translation
+            ? ResolvePublicPageTextAction::run($asset, $translation)
+            : $translation;
     }
 
     private static function loadedRelation(Model $model, string $relation): mixed

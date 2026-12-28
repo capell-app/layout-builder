@@ -1,10 +1,28 @@
-<div
-    x-show="compactPanels && selectedPreviewAction()"
-    x-cloak
-    class="layout-builder-drawer-backdrop"
-    data-layout-builder-surface="inspector-backdrop"
-    x-on:click="clearSelectedPreviewNode()"
-></div>
+{{-- On a narrow screen this is a drawer with nothing behind it: the page stays in view, and clicking other words on it
+     moves to their field. --}}
+@php
+    use Illuminate\Support\Js;
+
+    // Everything that can be done to the selected area or widget, apart from its one main button. Each says what it does.
+    $moves = [
+        ['name' => 'panel-move-up', 'icon' => 'heroicon-m-arrow-up', 'label' => 'move_up', 'by' => -1],
+        ['name' => 'panel-move-down', 'icon' => 'heroicon-m-arrow-down', 'label' => 'move_down', 'by' => 1],
+    ];
+    $menu = [
+        ['name' => 'repeat-widget', 'icon' => 'heroicon-m-square-2-stack', 'label' => 'duplicate_widget', 'tip' => 'tip_duplicate_widget', 'run' => 'duplicateWidget', 'for' => 'widget'],
+        ['name' => 'separate-copy', 'icon' => 'heroicon-m-document-duplicate', 'label' => 'make_independent_widget_copy', 'tip' => 'tip_make_independent_widget_copy', 'run' => 'makeIndependentWidgetCopy', 'for' => 'widget'],
+        ['name' => 'edit-layout-widget', 'icon' => 'heroicon-m-cog-6-tooth', 'label' => 'edit_layout_widget', 'tip' => 'tip_edit_layout_widget', 'run' => 'editLayoutWidget', 'for' => 'widget', 'when' => 'hasLayoutSettings'],
+        ['name' => 'own-items', 'icon' => 'heroicon-m-arrows-right-left', 'label' => 'convert_page_assets', 'tip' => 'tip_convert_page_assets', 'run' => 'togglePageAssets', 'for' => 'widget', 'when' => 'canGivePageItsOwnItems'],
+        ['name' => 'shared-items', 'icon' => 'heroicon-m-arrows-right-left', 'label' => 'convert_widget_assets', 'tip' => 'tip_convert_widget_assets', 'run' => 'togglePageAssets', 'for' => 'widget', 'when' => 'canUseSharedItems'],
+        ['name' => 'duplicate-container', 'icon' => 'heroicon-m-square-2-stack', 'label' => 'duplicate_container', 'tip' => 'tip_duplicate_container', 'run' => 'duplicateContainer', 'for' => 'container'],
+        ['name' => 'hide-widget', 'icon' => 'heroicon-m-eye-slash', 'label' => 'hide_widget', 'tip' => 'tip_hide_widget', 'run' => 'toggleWidgetHidden', 'for' => 'widget', 'when' => 'isShown'],
+        ['name' => 'show-widget', 'icon' => 'heroicon-m-eye', 'label' => 'show_widget', 'tip' => 'tip_show_widget', 'run' => 'toggleWidgetHidden', 'for' => 'widget', 'when' => 'isHidden'],
+        ['name' => 'hide-container', 'icon' => 'heroicon-m-eye-slash', 'label' => 'hide_container', 'tip' => 'tip_hide_container', 'run' => 'toggleContainerHidden', 'for' => 'container', 'when' => 'isShown'],
+        ['name' => 'show-container', 'icon' => 'heroicon-m-eye', 'label' => 'show_container', 'tip' => 'tip_show_container', 'run' => 'toggleContainerHidden', 'for' => 'container', 'when' => 'isHidden'],
+        ['name' => 'remove-widget', 'icon' => 'heroicon-m-trash', 'label' => 'remove_from_layout', 'tip' => 'tip_remove_widget', 'run' => 'removeWidget', 'for' => 'widget', 'danger' => true],
+        ['name' => 'remove-container', 'icon' => 'heroicon-m-trash', 'label' => 'remove_from_layout', 'tip' => 'tip_remove_container', 'run' => 'removeContainer', 'for' => 'container', 'danger' => true],
+    ];
+@endphp
 
 <aside
     x-ref="inspectorPanel"
@@ -16,284 +34,288 @@
     data-layout-builder-surface="inspector"
     aria-live="polite"
     x-bind:role="compactPanels ? 'dialog' : null"
-    x-bind:aria-modal="compactPanels ? 'true' : null"
     x-bind:aria-labelledby="compactPanels ? 'layout-builder-inspector-title' : null"
-    x-trap.noscroll="compactPanels && Boolean(selectedPreviewAction())"
 >
-    {{-- Outside the templates below: Livewire owns the widget form and cannot update markup inside x-if. --}}
-    <div
-        class="layout-builder-inspector-stack"
-        x-show="selectedPreviewAction()"
-    >
-        <div class="layout-builder-inspector-header">
-            <div>
-                <h3
-                    id="layout-builder-inspector-title"
-                    x-text="selectedPreviewLabel()"
-                ></h3>
-            </div>
+    <div class="layout-builder-inspector-header">
+        <h3
+            id="layout-builder-inspector-title"
+            x-text="selectedPreviewLabel()"
+        ></h3>
 
-            <div class="layout-builder-inspector-header-actions">
-                <span x-text="selectedPreviewKind()"></span>
-                <button
-                    type="button"
+        <div class="layout-builder-inspector-header-actions">
+            {{-- On a phone hiding is one of the few things done, so it stands beside the name instead of in the menu. --}}
+            <button
+                type="button"
+                class="layout-builder-inspector-close layout-builder-phone-only"
+                data-layout-builder-action="phone-hide"
+                x-show="! selectedPreviewAction()?.isMissing && selectedPreviewAction()?.canToggleHidden"
+                x-on:click="toggleSelectedHidden()"
+                x-bind:title="selectedHideLabel()"
+                x-bind:aria-label="selectedHideLabel()"
+            >
+                <span x-show="! selectedPreviewAction()?.isHidden">
+                    @svg('heroicon-m-eye-slash', 'h-5 w-5')
+                </span>
+                <span x-show="selectedPreviewAction()?.isHidden">
+                    @svg('heroicon-m-eye', 'h-5 w-5')
+                </span>
+            </button>
+
+            {{-- Livewire must not close the menu when it draws the panel again. --}}
+            <details
+                class="layout-builder-inspector-menu"
+                data-layout-builder-surface="inspector-more"
+                wire:ignore.self
+                x-show="selectedPreviewAction()?.canEditLayout"
+                x-on:click.outside="$el.open = false"
+            >
+                <summary
                     class="layout-builder-inspector-close"
-                    x-on:click="clearSelectedPreviewNode()"
-                    title="{{ __('capell-layout-builder::button.close') }}"
-                    aria-label="{{ __('capell-layout-builder::button.close') }}"
+                    title="{{ __('capell-layout-builder::button.inspector_menu') }}"
+                    aria-label="{{ __('capell-layout-builder::button.inspector_menu') }}"
                 >
-                    @svg('heroicon-o-x-mark', 'h-4 w-4')
-                </button>
-            </div>
+                    @svg('heroicon-m-ellipsis-vertical', 'h-5 w-5')
+                </summary>
+
+                <div class="layout-builder-inspector-menu-list">
+                    {{-- The page itself has no buttons over it on a phone, so what they do is here. --}}
+                    @foreach (['add-widget-below' => 'add_widget_below', 'add-section-below' => 'add_section_below'] as $addition => $additionLabel)
+                        <button
+                            type="button"
+                            class="layout-builder-inspector-menu-item layout-builder-phone-only"
+                            data-layout-builder-action="{{ $addition }}"
+                            x-show="! selectedPreviewAction()?.isMissing"
+                            x-bind:disabled="! mayAddBelowSelected({{ Js::from($addition) }})"
+                            x-on:click="
+                                closeInspectorMenus()
+                                addBelowSelected({{ Js::from($addition) }})
+                            "
+                        >
+                            @svg('heroicon-m-plus')
+                            <span>
+                                {{ __('capell-layout-builder::button.' . $additionLabel) }}
+                            </span>
+                        </button>
+                    @endforeach
+
+                    @foreach ($moves as $move)
+                        <button
+                            type="button"
+                            class="layout-builder-inspector-menu-item"
+                            data-layout-builder-action="{{ $move['name'] }}"
+                            x-show="! selectedPreviewAction()?.isMissing"
+                            x-bind:disabled="previewReorderIsLocked() || previewMoveBy(selectedNode, {{ $move['by'] }}) === null"
+                            x-on:click="
+                                closeInspectorMenus()
+                                movePreviewNodeBy(selectedNode, {{ $move['by'] }}, 'move')
+                            "
+                        >
+                            @svg($move['icon'])
+                            <span>
+                                {{ __('capell-layout-builder::button.' . $move['label']) }}
+                            </span>
+                        </button>
+                    @endforeach
+
+                    @foreach ($menu as $item)
+                        <button
+                            type="button"
+                            @class([
+        'layout-builder-inspector-menu-item',
+        'layout-builder-inspector-menu-item-danger' => $item['danger'] ?? false,
+    ])
+                            data-layout-builder-action="{{ $item['name'] }}"
+                            x-show="inspectorMenuShows({{ Js::from($item['for']) }}, {{ Js::from($item['when'] ?? null) }}, {{ Js::from($item['danger'] ?? false) }})"
+                            x-bind:disabled="! inspectorMenuAllows({{ Js::from($item['run']) }})"
+                            x-on:click="
+                                closeInspectorMenus()
+                                runSelectedPreviewAction({{ Js::from($item['run']) }})
+                            "
+                        >
+                            @svg($item['icon'])
+                            <span>
+                                {{ __('capell-layout-builder::button.' . $item['label']) }}
+                                <small
+                                    >{{ __('capell-layout-builder::button.' . $item['tip']) }}</small
+                                >
+                            </span>
+                        </button>
+                    @endforeach
+
+                    <p
+                        class="layout-builder-inspector-note"
+                        x-show="selectedPreviewAction()?.isLinkedToPreset"
+                    >
+                        {{ __('capell-layout-builder::message.inspector_linked_preset') }}
+                    </p>
+                </div>
+            </details>
+
+            <button
+                type="button"
+                class="layout-builder-inspector-close"
+                x-on:click="clearSelectedPreviewNode()"
+                title="{{ __('capell-layout-builder::button.close') }}"
+                aria-label="{{ __('capell-layout-builder::button.close') }}"
+            >
+                @svg('heroicon-o-x-mark', 'h-4 w-4')
+            </button>
+        </div>
+    </div>
+
+    <div class="layout-builder-inspector-scroll">
+        <div class="layout-builder-inspector-intro">
+            <p
+                class="layout-builder-inspector-about"
+                data-layout-builder-surface="inspector-summary"
+                x-show="selectedPreviewAction()?.summary"
+                x-text="selectedPreviewAction()?.summary"
+            ></p>
+
+            {{-- The one main thing to do with what is selected. For most widgets that is changing its fields, below. --}}
+            <x-filament::button
+                tag="a"
+                size="sm"
+                icon="heroicon-m-pencil-square"
+                class="layout-builder-inspector-action"
+                data-layout-builder-action="edit-page-words"
+                x-show="selectedPreviewAction()?.wordsUrl"
+                x-bind:href="selectedPreviewAction()?.wordsUrl"
+            >
+                {{ __('capell-layout-builder::button.edit_page_words') }}
+            </x-filament::button>
+
+            <x-filament::button
+                size="sm"
+                icon="heroicon-m-plus"
+                class="layout-builder-inspector-action"
+                data-layout-builder-action="add-first-widget"
+                x-show="selectedPreviewAction()?.type === 'container' && selectedPreviewAction()?.widgetCount === 0 && selectedPreviewAction()?.canEditLayout && ! selectedPreviewAction()?.isLinkedToPreset"
+                x-on:click="
+                    runPreviewAction(
+                        'addWidget',
+                        { containerKey: selectedPreviewAction()?.containerKey },
+                        {},
+                        $event.currentTarget,
+                    )
+                "
+            >
+                {{ __('capell-layout-builder::button.add_first_widget') }}
+            </x-filament::button>
+
+            <x-filament::button
+                size="sm"
+                color="gray"
+                icon="heroicon-m-adjustments-horizontal"
+                class="layout-builder-inspector-action"
+                data-layout-builder-action="edit-container"
+                x-show="selectedPreviewAction()?.type === 'container' && selectedPreviewAction()?.canEditLayout && ! selectedPreviewAction()?.isLinkedToPreset"
+                x-on:click="openContainerEditor(selectedNode)"
+            >
+                {{ __('capell-layout-builder::button.edit_container') }}
+            </x-filament::button>
+
+            <x-filament::button
+                size="sm"
+                icon="heroicon-m-arrow-path"
+                class="layout-builder-inspector-action"
+                data-layout-builder-action="replace-widget"
+                x-show="selectedPreviewAction()?.isMissing && selectedPreviewAction()?.canEditLayout"
+                x-on:click="
+                    runPreviewAction(
+                        'addWidget',
+                        {
+                            containerKey: selectedPreviewAction()?.containerKey,
+                            position: selectedPreviewAction()?.widgetIndex,
+                            replaceIndex: selectedPreviewAction()?.widgetIndex,
+                        },
+                        {},
+                        $event.currentTarget,
+                    )
+                "
+            >
+                {{ __('capell-layout-builder::button.choose_another_widget') }}
+            </x-filament::button>
+
+            <details
+                class="layout-builder-inspector-menu layout-builder-inspector-add"
+                data-layout-builder-surface="inspector-add-content"
+                wire:ignore.self
+                x-show="selectedPreviewAction()?.takesContent && selectedPreviewAction()?.canEditLayout"
+                x-on:click.outside="$el.open = false"
+            >
+                <summary>
+                    @svg('heroicon-m-plus')
+                    {{ __('capell-layout-builder::button.add_content') }}
+                </summary>
+
+                <div class="layout-builder-inspector-menu-list">
+                    <template
+                        x-for="choice in inspectorContentChoices()"
+                        :key="choice.run + choice.type"
+                    >
+                        <button
+                            type="button"
+                            class="layout-builder-inspector-menu-item"
+                            x-bind:data-layout-builder-action="choice.run + '-' + choice.type"
+                            x-on:click="
+                                closeInspectorMenus()
+                                runSelectedPreviewAction(choice.run, null, choice.type)
+                            "
+                        >
+                            <span x-text="choice.label"></span>
+                        </button>
+                    </template>
+                </div>
+            </details>
+
+            <p
+                class="layout-builder-inspector-note layout-builder-phone-only"
+                data-layout-builder-surface="larger-screen-note"
+            >
+                {{ __('capell-layout-builder::message.larger_screen_is_easier') }}
+            </p>
         </div>
 
-        @if ($this->showsInspectorFields())
+        {{-- Outside a template: Livewire owns the widget form and cannot update markup inside x-if. --}}
+        @if ($this->showsInspectorFields() || $this->showsInspectorWords())
             <div
                 x-effect="syncInspectorFields()"
-                x-show="inspectorFieldsShown()"
+                x-on:focusin="rememberCanvasSource()"
+                x-on:input="writeTypedLetters($event.target)"
             >
-                @include('capell-layout-builder::livewire.filament.layout-builder.inspector-widget-fields')
+                {{-- On its own: a letter typed must not ask again which widget is open. --}}
+                <span
+                    hidden
+                    x-effect="followInspector()"
+                ></span>
+
+                <p
+                    class="layout-builder-inspector-note layout-builder-inspector-loading"
+                    x-show="inspectorEditable() && ! inspectorFieldsShown()"
+                    x-cloak
+                    role="status"
+                >
+                    {{ __('capell-layout-builder::message.inspector_loading') }}
+                </p>
+
+                <div
+                    class="layout-builder-inspector-stack"
+                    x-show="inspectorFieldsShown()"
+                >
+                    @include('capell-layout-builder::livewire.filament.layout-builder.inspector-widget-fields')
+                </div>
             </div>
         @endif
     </div>
 
-    <template x-if="selectedPreviewAction()">
-        <div class="layout-builder-inspector-stack">
-            <dl class="layout-builder-inspector-card">
-                <template
-                    x-for="row in selectedPreviewMetaRows()"
-                    :key="row.label"
-                >
-                    <div class="layout-builder-inspector-field">
-                        <dt x-text="row.label"></dt>
-                        <dd x-text="row.value"></dd>
-                    </div>
-                </template>
-            </dl>
-
-            <div class="layout-builder-inspector-card">
-                <div class="layout-builder-inspector-actions-grid">
-                    <x-filament::button
-                        size="sm"
-                        color="primary"
-                        icon="heroicon-o-pencil-square"
-                        class="layout-builder-inspector-action"
-                        x-show="! selectedPreviewAction()?.isMissing && ! inspectorFieldsShown()"
-                        x-bind:data-layout-builder-action="
-                                    selectedPreviewAction()?.type === 'container' ? 'edit-container' : 'edit-widget'
-                                "
-                        x-on:click="
-                                    selectedPreviewAction()?.type === 'container'
-                                        ? openContainerEditor(selectedNode)
-                                        : openWidgetEditor(selectedNode)
-                                "
-                    >
-                        <span>
-                            {{ __('capell-layout-builder::button.edit') }}
-                        </span>
-                    </x-filament::button>
-
-                    <x-filament::button
-                        size="sm"
-                        color="gray"
-                        class="layout-builder-inspector-action layout-builder-inspector-action-secondary"
-                        x-show="selectedPreviewAction()?.type === 'widget' && ! selectedPreviewAction()?.isMissing"
-                        x-bind:disabled="! selectedPreviewAction()?.canEditLayout"
-                        x-on:click="runSelectedPreviewAction('makeIndependentWidgetCopy', $event.currentTarget)"
-                    >
-                        {{ __('capell-layout-builder::button.make_independent_widget_copy') }}
-                    </x-filament::button>
-
-                    <x-filament::button
-                        size="sm"
-                        color="gray"
-                        icon="heroicon-o-arrow-path"
-                        class="layout-builder-inspector-action layout-builder-inspector-action-secondary"
-                        x-show="selectedPreviewAction()?.isMissing"
-                        x-bind:disabled="! selectedPreviewAction()?.canEditLayout"
-                        x-on:click="
-                                    runPreviewAction(
-                                        'addWidget',
-                                        {
-                                            containerKey: selectedPreviewAction()?.containerKey,
-                                            position: selectedPreviewAction()?.widgetIndex,
-                                            replaceIndex: selectedPreviewAction()?.widgetIndex,
-                                        },
-                                        {},
-                                        $event.currentTarget,
-                                    )
-                                "
-                    >
-                        <span>
-                            {{ __('capell-layout-builder::button.replace_widget') }}
-                        </span>
-                    </x-filament::button>
-
-                    <x-filament::button
-                        size="sm"
-                        color="gray"
-                        icon="heroicon-o-square-2-stack"
-                        class="layout-builder-inspector-action layout-builder-inspector-action-secondary"
-                        x-show="! selectedPreviewAction()?.isMissing"
-                        x-bind:disabled="! selectedPreviewAction()?.canEditLayout"
-                        x-on:click="
-                                    runSelectedPreviewAction(
-                                        selectedPreviewAction()?.type === 'container'
-                                            ? 'duplicateContainer'
-                                            : 'duplicateWidget',
-                                        $event.currentTarget,
-                                    )
-                                "
-                    >
-                        <span
-                            x-text="
-                                        selectedPreviewAction()?.type === 'container'
-                                            ? actionLabels.duplicateContainer
-                                            : actionLabels.duplicate
-                                    "
-                        ></span>
-                    </x-filament::button>
-
-                    <x-filament::button
-                        size="sm"
-                        color="gray"
-                        icon="heroicon-o-eye-slash"
-                        class="layout-builder-inspector-action layout-builder-inspector-action-secondary"
-                        data-layout-builder-action="toggle-container-hidden"
-                        x-show="selectedPreviewAction()?.type === 'container'"
-                        x-bind:disabled="! selectedPreviewAction()?.canToggleHidden"
-                        x-bind:aria-describedby="
-                                        selectedPreviewAction()?.isLinkedToPreset ? 'layout-builder-hide-container-linked' : null
-                                    "
-                        x-on:click="runSelectedPreviewAction('toggleContainerHidden', $event.currentTarget)"
-                    >
-                        <span
-                            x-text="
-                                        selectedPreviewAction()?.isHidden
-                                            ? actionLabels.showContainer
-                                            : actionLabels.hideContainer
-                                    "
-                        ></span>
-                    </x-filament::button>
-
-                    <x-filament::button
-                        size="sm"
-                        color="danger"
-                        outlined
-                        icon="heroicon-o-trash"
-                        class="layout-builder-inspector-action layout-builder-inspector-action-danger"
-                        x-bind:disabled="! selectedPreviewAction()?.canEditLayout"
-                        x-on:click="
-                                    runSelectedPreviewAction(
-                                        selectedPreviewAction()?.type === 'container'
-                                            ? 'removeContainer'
-                                            : 'removeWidget',
-                                        $event.currentTarget,
-                                    )
-                                "
-                    >
-                        <span>
-                            {{ __('capell-layout-builder::button.remove') }}
-                        </span>
-                    </x-filament::button>
-                </div>
-
-                <p
-                    id="layout-builder-hide-container-linked"
-                    class="layout-builder-inspector-note"
-                    x-show="selectedPreviewAction()?.type === 'container' && selectedPreviewAction()?.isLinkedToPreset"
-                    x-cloak
-                >
-                    {{ __('capell-layout-builder::message.hide_container_linked') }}
-                </p>
-            </div>
-
-            <div
-                class="layout-builder-inspector-card layout-builder-inspector-widget-controls"
-                x-show="selectedPreviewHasWidgetControls()"
-                x-cloak
-            >
-                <h4>{{ __('capell-layout-builder::button.controls') }}</h4>
-
-                <div class="layout-builder-inspector-stack-buttons">
-                    <x-filament::button
-                        size="sm"
-                        color="gray"
-                        icon="heroicon-o-cog-6-tooth"
-                        class="layout-builder-inspector-row-button"
-                        data-layout-builder-action="edit-layout-widget"
-                        x-show="selectedPreviewAction()?.hasLayoutSettings"
-                        x-on:click="runSelectedPreviewAction('editLayoutWidget', $event.currentTarget)"
-                    >
-                        <span>
-                            {{ __('capell-layout-builder::button.edit_layout_widget') }}
-                        </span>
-                    </x-filament::button>
-
-                    <x-filament::button
-                        size="sm"
-                        color="gray"
-                        icon="heroicon-o-arrows-right-left"
-                        class="layout-builder-inspector-row-button"
-                        x-show="selectedPreviewAction()?.canTogglePageAssets"
-                        x-on:click="runSelectedPreviewAction('togglePageAssets', $event.currentTarget)"
-                    >
-                        <span
-                            x-text="selectedPreviewAction()?.toggleAssetsLabel"
-                        ></span>
-                    </x-filament::button>
-
-                    <template
-                        x-for="assetType in selectedPreviewAssetTypeDescriptors()"
-                        :key="assetType.type"
-                    >
-                        <div class="layout-builder-inspector-asset-row">
-                            <p
-                                class="layout-builder-inspector-asset-row-label"
-                                x-show="selectedPreviewAssetTypeDescriptors().length > 1"
-                                x-text="assetType.label"
-                            ></p>
-
-                            <div
-                                class="layout-builder-inspector-asset-row-actions"
-                            >
-                                <x-filament::button
-                                    size="sm"
-                                    color="gray"
-                                    icon="heroicon-o-magnifying-glass"
-                                    class="layout-builder-inspector-row-button"
-                                    x-on:click="
-                                                runSelectedPreviewAction(
-                                                    'selectAsset',
-                                                    $event.currentTarget,
-                                                    assetType.type,
-                                                )
-                                            "
-                                >
-                                    <span x-text="assetType.selectLabel"></span>
-                                </x-filament::button>
-
-                                <x-filament::button
-                                    size="sm"
-                                    color="gray"
-                                    outlined
-                                    icon="heroicon-o-plus-circle"
-                                    class="layout-builder-inspector-row-button layout-builder-inspector-row-button-secondary"
-                                    x-on:click="
-                                                runSelectedPreviewAction(
-                                                    'addAsset',
-                                                    $event.currentTarget,
-                                                    assetType.type,
-                                                )
-                                            "
-                                >
-                                    <span x-text="assetType.createLabel"></span>
-                                </x-filament::button>
-                            </div>
-                        </div>
-                    </template>
-                </div>
-            </div>
+    @if ($this->inspectorWidgetId !== null && ($this->inspectorAssetIndex !== null || $this->inspectorWidgetData !== null))
+        <div
+            class="layout-builder-inspector-footer"
+            x-show="inspectorFieldsShown()"
+            x-cloak
+        >
+            @include('capell-layout-builder::livewire.filament.layout-builder.visual-editor.inspector-save')
         </div>
-    </template>
+    @endif
 </aside>

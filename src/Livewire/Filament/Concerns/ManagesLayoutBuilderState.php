@@ -21,7 +21,6 @@ use Capell\LayoutBuilder\Data\LayoutMutationResultData;
 use Capell\LayoutBuilder\Enums\LayoutDiagnosticSeverity;
 use Capell\LayoutBuilder\Models\Widget;
 use Capell\LayoutBuilder\Support\LayoutClipboard;
-use Capell\LayoutBuilder\Support\LayoutWidgetData;
 use Filament\Notifications\Notification;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Computed;
@@ -64,6 +63,9 @@ trait ManagesLayoutBuilderState
     {
         if (! isset($this->containerWidgets)) {
             $this->loadFromStore();
+
+            // A layout with nothing but empty sections has no widget to load.
+            $this->containerWidgets ??= [];
         }
     }
 
@@ -104,6 +106,9 @@ trait ManagesLayoutBuilderState
         foreach (array_keys($this->containers ?? []) as $containerKey) {
             $this->setupContainerWidgets($containerKey, $widgets, $containerWidgetAssets);
         }
+
+        // An item that can no longer be placed leaves the screen here, before any save, so say so here.
+        $this->notifyRefusedAssets();
     }
 
     /**
@@ -138,7 +143,8 @@ trait ManagesLayoutBuilderState
         if ($modified) {
             $this->dispatch('capell-layout-builder-authoring-dirty');
 
-            if (! $wasModified) {
+            // In the full-screen editor Save stands in sight, and a closed tab loses nothing.
+            if (! $wasModified && ! $this->fullScreen) {
                 Notification::make('layout-unsaved')
                     ->title(__('capell-layout-builder::message.layout_unsaved'))
                     ->warning()
@@ -183,42 +189,6 @@ trait ManagesLayoutBuilderState
         return $this->pageContext()->site;
     }
 
-    protected function persistWidgetAssets(): void
-    {
-        $processedWidgetKeys = [];
-
-        foreach (array_keys($this->containers ?? []) as $containerKey) {
-            foreach ($this->containerWidgets((string) $containerKey) as $widgetIndex => $widget) {
-                $widget = LayoutWidgetData::normalize($widget);
-                $widgetKey = LayoutWidgetData::key($widget);
-
-                if ($widgetKey === null) {
-                    continue;
-                }
-
-                $occurrence = LayoutWidgetData::occurrence($widget);
-
-                if ($this->inPageContext() && isset($widget['pageable_type'], $widget['pageable_id'])) {
-                    $key = $widgetKey . '_' . $widget['pageable_type'] . '_' . $widget['pageable_id'] . '_' . $widget['container'] . '_' . $occurrence;
-                } else {
-                    $key = $widgetKey . '_' . $occurrence;
-                }
-
-                if (in_array($key, $processedWidgetKeys, true)) {
-                    continue;
-                }
-
-                $processedWidgetKeys[] = $key;
-
-                $this->updateAssets($containerKey, $widgetIndex, $widget['old_container'] ?? null);
-            }
-        }
-
-        if ($this->inPageContext()) {
-            $this->deleteRemovedWidgetAssets();
-        }
-    }
-
     protected function clipboard(): LayoutClipboard
     {
         return $this->layoutClipboard ??= new LayoutClipboard;
@@ -252,7 +222,7 @@ trait ManagesLayoutBuilderState
 
         $this->layout->refresh();
 
-        $this->reset('containerWidgets', 'selectedRecords', 'assets', 'originalAssets', 'containers');
+        $this->reset('containerWidgets', 'selectedRecords', 'assets', 'originalAssets', 'containers', 'removedAssetRows');
 
         $this->loadNew();
     }
@@ -335,6 +305,10 @@ trait ManagesLayoutBuilderState
 
                 // A deleted widget keeps its slot as a missing block, as on first load.
                 $loadedWidget = $widgetsByKey->get($widgetKey) ?? Widget::missingPlaceholder($widgetKey);
+
+                if ($loadedWidget->relationLoaded('assets')) {
+                    $loadedWidget->setRelation('assets', $loadedWidget->assets->filter($this->canSeeAsset(...))->values());
+                }
 
                 $this->containerWidgets[$containerKey][$widgetIndex] = $loadedWidget;
             }

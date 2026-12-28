@@ -41,10 +41,13 @@ it("does not reveal how another site's preset is used when the container is poin
     [$ownSite, $layout, $otherPreset] = linkedUsageScenario();
     $otherLink = data_get(linkedUsageLayoutOf($otherPreset)->containers, 'main.meta.preset');
 
+    $containers = (array) $layout->containers;
+    data_set($containers, 'main.meta.preset', $otherLink);
+    $layout->update(['containers' => $containers]);
+
     linkedUsageActAsSiteEditor($ownSite);
 
-    $builder = Livewire::test(LayoutBuilder::class, ['layout' => $layout, 'site' => $ownSite])
-        ->set('containers.main.meta.preset', $otherLink);
+    $builder = Livewire::test(LayoutBuilder::class, ['layout' => $layout, 'site' => $ownSite]);
 
     expect(linkedUsageConfirmation($builder))->toBe('Update this linked container everywhere? No other linked containers will change.')
         ->and(linkedUsageCountCall($builder))->toBe(0);
@@ -54,10 +57,13 @@ it("does not hand another site's preset to the browser when the container is poi
     [$ownSite, $layout, $otherPreset] = linkedUsageScenario();
     $otherLink = data_get(linkedUsageLayoutOf($otherPreset)->containers, 'main.meta.preset');
 
+    $containers = (array) $layout->containers;
+    data_set($containers, 'main.meta.preset', $otherLink);
+    $layout->update(['containers' => $containers]);
+
     linkedUsageActAsSiteEditor($ownSite);
 
-    $builder = Livewire::test(LayoutBuilder::class, ['layout' => $layout, 'site' => $ownSite])
-        ->set('containers.main.meta.preset', $otherLink);
+    $builder = Livewire::test(LayoutBuilder::class, ['layout' => $layout, 'site' => $ownSite]);
 
     expect(fn (): Testable => $builder->call('linkedPresetForContainer', 'main'))
         ->toThrow(MethodNotFoundException::class);

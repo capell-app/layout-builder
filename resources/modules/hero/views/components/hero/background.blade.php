@@ -51,7 +51,11 @@
                 </radialGradient>
             </defs>
 
-            <rect width="1440" height="840" fill="var(--hero-background-color, #f4f7fb)" />
+            <rect
+                width="1440"
+                height="840"
+                fill="var(--hero-surface-color, var(--hero-background-color, #f4f7fb))"
+            />
             <path
                 class="hero-background__mesh"
                 d="M-60 160 C 230 40, 338 276, 620 134 S 1084 20, 1500 162 L 1500 -40 L -60 -40 Z"

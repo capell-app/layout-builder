@@ -23,9 +23,9 @@ final class SeedWidgetIntegrityScreenshotFixturesAction
     use AsFake;
     use AsObject;
 
-    public const string UNUSED_WIDGET_KEY = 'screenshot-unused-disabled-widget';
+    public const string UNUSED_WIDGET_KEY = 'summer-opening-notice';
 
-    public const string ASSET_TARGET_WIDGET_KEY = 'screenshot-widget-asset-target';
+    public const string ASSET_TARGET_WIDGET_KEY = 'volunteer-noticeboard';
 
     public const string BROKEN_ASSET_CONTAINER = 'screenshot-broken-widget-asset';
 
@@ -50,7 +50,7 @@ final class SeedWidgetIntegrityScreenshotFixturesAction
             $widgetType = resolve(TypeCreator::class)->defaultWidgetType();
 
             $this->upsertWidget(self::UNUSED_WIDGET_KEY, [
-                'name' => 'Screenshot unused and disabled widget',
+                'name' => 'Summer opening notice',
                 'blueprint_id' => $widgetType->getKey(),
                 'component' => WidgetComponentEnum::Default->value,
                 'is_livewire' => false,
@@ -61,7 +61,7 @@ final class SeedWidgetIntegrityScreenshotFixturesAction
             ]);
 
             $assetTarget = $this->upsertWidget(self::ASSET_TARGET_WIDGET_KEY, [
-                'name' => 'Screenshot widget asset target',
+                'name' => 'Volunteer noticeboard',
                 'blueprint_id' => $widgetType->getKey(),
                 'component' => WidgetComponentEnum::Default->value,
                 'is_livewire' => false,

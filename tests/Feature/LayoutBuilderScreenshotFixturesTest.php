@@ -372,10 +372,9 @@ final class LayoutBuilderScreenshotFixturesTest extends LayoutBuilderTestCase
             ->get('/screenshot-fixtures/layout-builder-admin-editor')
             ->assertRedirect('/admin/pages/' . $key . '/visual-editor');
 
-        // The page form sums up the layout and lists its containers; the builder opens in the visual editor.
+        // The page form lists the layout's containers and their widgets; the builder opens in the visual editor.
         $this->get('/admin/pages/' . $key . '/edit')
             ->assertOk()
-            ->assertSee('Uses layout ' . $page->layout?->name, false)
             ->assertSee('data-layout-builder-surface="page-outline"', false)
             ->assertDontSee('data-layout-builder-surface="visual-editor"', false);
 
@@ -385,7 +384,10 @@ final class LayoutBuilderScreenshotFixturesTest extends LayoutBuilderTestCase
 
         Livewire::test(VisualEditorPage::class, ['record' => $key])
             ->assertSeeHtml('data-layout-builder-surface="visual-editor"')
-            ->assertSeeHtml('class="layout-builder-visual-toolbar"')
+            ->assertSeeHtml('data-publish-menu')
+            ->assertSeeHtml('data-layout-builder-action="preview-tablet"')
+            ->assertSeeHtml('data-layout-builder-action="toggle-structure"')
+            ->assertDontSeeHtml('class="layout-builder-visual-toolbar"')
             ->assertSeeHtml('data-layout-builder-tree-item="main"')
             ->assertSeeHtml('data-layout-builder-tree-item="sidebar"');
 
@@ -528,7 +530,7 @@ final class LayoutBuilderScreenshotFixturesTest extends LayoutBuilderTestCase
         $this->actingAs($admin)->get($usagePath)
             ->assertOk()
             ->assertSee('data-layout-builder-integrity-table="widgets"', false)
-            ->assertSee('Screenshot unused and disabled widget', false)
+            ->assertSee('Summer opening notice', false)
             ->assertSee('Unused', false)
             ->assertDontSee('Edit', false);
 
@@ -573,14 +575,18 @@ final class LayoutBuilderScreenshotFixturesTest extends LayoutBuilderTestCase
         $this->get('/screenshot-fixtures/widgets/countdown/editor')->assertRedirect('/admin/login');
         $this->get('/screenshot-fixtures/widgets/countdown/public')->assertNotFound();
 
+        // The pages are live, so they are there before somebody without the publish right signs in.
+        $pages = [];
+        foreach ([...array_keys($this->widgetScreenshotFixtureDefinitions()), 'showcase'] as $widget) {
+            $pages[$widget] = Page::factory()->create([
+                'uuid' => WidgetScreenshotFixtures::uuid('page-' . $widget),
+            ]);
+        }
+
         $admin = User::factory()->create();
         $this->actingAs($admin);
 
-        foreach ([...array_keys($this->widgetScreenshotFixtureDefinitions()), 'showcase'] as $widget) {
-            $page = Page::factory()->create([
-                'uuid' => WidgetScreenshotFixtures::uuid('page-' . $widget),
-            ]);
-
+        foreach ($pages as $widget => $page) {
             $this->get(sprintf('/screenshot-fixtures/widgets/%s/editor', $widget))
                 ->assertRedirect('/admin/pages/' . $page->getRouteKey() . '/edit')
                 ->assertDontSee('fixture-editor', false);

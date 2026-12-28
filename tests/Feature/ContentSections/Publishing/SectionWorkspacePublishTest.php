@@ -2,7 +2,6 @@
 
 declare(strict_types=1);
 
-use Capell\ContentSections\Actions\FinalizeSectionPublishAction;
 use Capell\ContentSections\Bridges\PublishingStudio\CloneSectionIntoWorkspaceAction;
 use Capell\ContentSections\Models\Section;
 use Capell\Core\Enums\MediaCollectionEnum;
@@ -51,30 +50,6 @@ it('clones sections into workspaces through the package action', function (): vo
         ->and($draft->media()->where('collection_name', MediaCollectionEnum::Image->value)->count())->toBe(1)
         ->and(Storage::disk('public')->exists($draft->getFirstMedia(MediaCollectionEnum::Image->value)?->getPathRelativeToRoot() ?? 'missing'))->toBeTrue()
         ->and($draft->getFirstMedia(MediaCollectionEnum::Image->value)?->uuid)->not->toBe($live->getFirstMedia(MediaCollectionEnum::Image->value)?->uuid);
-});
-
-it('repoints layout builder section usages to the published section draft row', function (): void {
-    $uuid = (string) Str::uuid();
-    $live = Section::factory()->create([
-        'uuid' => $uuid,
-        'workspace_id' => 0,
-        'name' => 'Live reusable section',
-    ]);
-    $draft = Section::factory()->create([
-        'uuid' => $uuid,
-        'workspace_id' => 123,
-        'name' => 'Draft reusable section',
-    ]);
-    $widget = Widget::factory()->create();
-
-    $usage = WidgetAsset::factory()
-        ->widget($widget)
-        ->asset($live)
-        ->create();
-
-    FinalizeSectionPublishAction::run($draft);
-
-    expect((int) $usage->fresh()->asset_id)->toBe($draft->getKey());
 });
 
 it('publishes section drafts through publisher with revisions media and site wide builder usages preserved', function (): void {

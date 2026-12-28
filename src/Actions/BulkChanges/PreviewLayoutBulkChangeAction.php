@@ -15,6 +15,7 @@ use Capell\LayoutBuilder\Models\LayoutBulkChangeResult;
 use Capell\LayoutBuilder\Models\LayoutBulkChangeRun;
 use Capell\LayoutBuilder\Models\Widget;
 use Capell\LayoutBuilder\Models\WidgetAsset;
+use Capell\LayoutBuilder\Support\StoredJson;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Lorisleiva\Actions\Concerns\AsFake;
@@ -28,10 +29,14 @@ final class PreviewLayoutBulkChangeAction
     use AsFake;
     use AsObject;
 
-    /** @param array<string, mixed> $containers */
+    /**
+     * The order of the areas counts, the order of the settings inside one does not: MySQL changes that when it stores them.
+     *
+     * @param  array<string, mixed>  $containers
+     */
     public static function hashContainers(array $containers): string
     {
-        return hash('sha256', json_encode($containers, JSON_THROW_ON_ERROR));
+        return hash('sha256', json_encode(array_map(StoredJson::sorted(...), $containers), JSON_THROW_ON_ERROR));
     }
 
     public function handle(LayoutBulkChangeCriteriaData $criteria, LayoutBulkWidgetOperationData $operation, ?int $actorId = null): LayoutBulkChangeRun

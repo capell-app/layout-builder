@@ -5,7 +5,8 @@ declare(strict_types=1);
 namespace Capell\LayoutBuilder\Support;
 
 use BackedEnum;
-use Capell\Admin\Contracts\Extenders\PageHeaderActionExtender;
+use Capell\Admin\Contracts\Activity\NamesChangedFields;
+use Capell\Admin\Contracts\Activity\ReadsPackageChanges;
 use Capell\Admin\Contracts\Extenders\PageResourcePageExtender;
 use Capell\Admin\Contracts\Pages\PageEditorProvider;
 use Capell\Admin\Data\AdminSurfaceContributionData;
@@ -20,7 +21,6 @@ use Capell\Hero\Filament\Extenders\HeroPageSchemaExtender;
 use Capell\LayoutBuilder\Contracts\LayoutContentGroupContributor;
 use Capell\LayoutBuilder\Enums\ConfiguratorTypeEnum;
 use Capell\LayoutBuilder\Filament\Configurators\Types\WidgetTypeConfigurator;
-use Capell\LayoutBuilder\Filament\Extenders\VisualEditorPageHeaderActionExtender;
 use Capell\LayoutBuilder\Filament\Extenders\VisualEditorPageResourcePageExtender;
 use Capell\LayoutBuilder\Filament\Resources\LayoutBuilderResource;
 use Capell\LayoutBuilder\Filament\Resources\LayoutPresets\LayoutPresetResource;
@@ -30,6 +30,8 @@ use Capell\LayoutBuilder\Filament\Resources\Widgets\WidgetResource;
 use Capell\LayoutBuilder\Livewire\Filament\LayoutBuilder;
 use Capell\LayoutBuilder\Support\Admin\VisualEditorPageEditorProvider;
 use Capell\LayoutBuilder\Support\Assets\FileVersionedCss;
+use Capell\LayoutBuilder\Support\Rollback\LayoutContentChanges;
+use Capell\LayoutBuilder\Support\Rollback\PageHeadlineName;
 use Filament\Support\Assets\AlpineComponent;
 use Filament\Support\Facades\FilamentAsset;
 use Illuminate\Contracts\Foundation\Application;
@@ -74,6 +76,11 @@ final class LayoutBuilderAdminRegistrar implements ExtensionContribution, Regist
         $this->markRegistered();
 
         $this->app->tag([], LayoutContentGroupContributor::TAG);
+
+        if (interface_exists(ReadsPackageChanges::class)) {
+            $this->app->tag([LayoutContentChanges::class], ReadsPackageChanges::TAG);
+            $this->app->tag([PageHeadlineName::class], NamesChangedFields::TAG);
+        }
 
         $this->registerViewAndTranslationNamespaces();
         $this->registerResources();
@@ -184,9 +191,8 @@ final class LayoutBuilderAdminRegistrar implements ExtensionContribution, Regist
         // Registered here, not in the Hero provider, so a fresh boot and a late install keep the same order.
         $this->registerSchemaExtender(SchemaExtenderEnum::Page->value, HeroPageSchemaExtender::class);
         $this->registerSchemaExtender(SchemaExtenderEnum::Layout->value, LayoutSchemaExtender::class);
-        // The full-screen visual editor: its route on the page resource and the page editor's button.
+        // The full-screen visual editor: its route on the page resource, and the place a page can open in.
         $this->registerSchemaExtender(PageResourcePageExtender::TAG, VisualEditorPageResourcePageExtender::class);
-        $this->registerSchemaExtender(PageHeaderActionExtender::TAG, VisualEditorPageHeaderActionExtender::class);
         $this->registerSchemaExtender(PageEditorProvider::TAG, VisualEditorPageEditorProvider::class);
     }
 

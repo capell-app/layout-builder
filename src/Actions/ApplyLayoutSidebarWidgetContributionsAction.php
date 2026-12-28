@@ -10,6 +10,7 @@ use Capell\LayoutBuilder\Contracts\LayoutSidebarWidgetContributor;
 use Capell\LayoutBuilder\Data\LayoutSidebarWidgetData;
 use Capell\LayoutBuilder\Models\Widget;
 use Capell\LayoutBuilder\Support\Creator\WidgetCreator;
+use Capell\LayoutBuilder\Support\StoredJson;
 use Lorisleiva\Actions\Concerns\AsFake;
 use Lorisleiva\Actions\Concerns\AsObject;
 
@@ -25,6 +26,31 @@ class ApplyLayoutSidebarWidgetContributionsAction
     {
         $layout->getConnection()->transaction(function () use ($layout): void {
             $this->applyContributions($layout);
+        });
+    }
+
+    /** For a layout that has a contributed widget in its sidebar already. Adds nothing to the sidebar. */
+    public function makeRoomForSidebar(Layout $layout): bool
+    {
+        return $layout->getConnection()->transaction(function () use ($layout): bool {
+            /** @var array<string, mixed>|null $containers */
+            $containers = $layout->getAttribute('containers');
+
+            $sidebarWidgets = data_get($containers, 'sidebar.widgets');
+
+            if (! is_array($containers) || ! isset($containers['main']) || ! is_array($sidebarWidgets)) {
+                return false;
+            }
+
+            $contributed = array_map(static fn (LayoutSidebarWidgetData $widget): string => $widget->widgetKey, $this->contributedWidgets($layout));
+
+            if (array_intersect($this->widgetKeys(array_values($sidebarWidgets)), $contributed) === []) {
+                return false;
+            }
+
+            $repaired = $this->withStandardMainSlot($layout, $containers);
+
+            return ! StoredJson::same($repaired, $containers) && $layout->update(['containers' => $repaired]);
         });
     }
 
@@ -97,7 +123,7 @@ class ApplyLayoutSidebarWidgetContributionsAction
         if ($main !== null) {
             $starterWidgets = $widgets === [] ? [['widget_key' => 'page-slot', 'occurrence' => 1]] : $widgets;
             // Only the framework's unconfigured starter is ours to resize.
-            if ($main !== ['widgets' => $starterWidgets, 'meta' => ['colspan' => 12]]) {
+            if (! StoredJson::same($main, ['widgets' => $starterWidgets, 'meta' => ['colspan' => 12]])) {
                 return $containers;
             }
 

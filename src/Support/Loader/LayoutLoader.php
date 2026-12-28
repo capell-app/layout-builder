@@ -6,18 +6,22 @@ namespace Capell\LayoutBuilder\Support\Loader;
 
 use Capell\Core\Actions\GetComponentClassAction;
 use Capell\Core\Contracts\Pageable;
-use Capell\Core\Enums\MediaCollectionEnum;
 use Capell\Core\Facades\CapellCore;
 use Capell\Core\Models\Language;
 use Capell\Core\Models\Layout;
+use Capell\Core\Models\Media;
 use Capell\Core\Models\Page;
 use Capell\Core\Support\Database\RuntimeSchemaState;
+use Capell\Core\Support\PublicRead\PublicPageTextRegistry;
 use Capell\Core\Support\TableName;
 use Capell\LayoutBuilder\Models\Widget;
 use Capell\LayoutBuilder\Models\WidgetAsset;
+use Capell\LayoutBuilder\Support\Canvas\LayoutCanvasRenderScope;
 use Capell\LayoutBuilder\Support\LayoutContainerVisibility;
 use Capell\LayoutBuilder\Support\LayoutWidgetData;
+use Closure;
 use Illuminate\Contracts\Database\Eloquent\Builder as BuilderContract;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Database\Eloquent\Relations\Relation;
@@ -35,6 +39,30 @@ class LayoutLoader
      * @var array<string, array<string, array<string, array<int, Widget>>>>
      */
     private array $preloaded = [];
+
+    /**
+     * What a theme needs with each type of item to draw it, such as its words in this language.
+     *
+     * @return array<string, array<array-key, array<array-key, mixed>|Closure|string>>
+     */
+    public static function assetRelations(Language $language): array
+    {
+        $with = [];
+
+        foreach ([Page::class, ...CapellCore::getAssets()->pluck('model')->all()] as $model) {
+            if (! is_string($model) || isset($with[$model]) || ! method_exists($model, 'getMorphRelations')) {
+                continue;
+            }
+
+            $relations = $model::getMorphRelations($language);
+            $with[$model] = array_filter(
+                is_array($relations) ? $relations : [],
+                static fn (mixed $relation): bool => is_string($relation) || is_array($relation) || $relation instanceof Closure,
+            );
+        }
+
+        return $with;
+    }
 
     public function getLayout(int $id): ?Layout
     {
@@ -96,12 +124,14 @@ class LayoutLoader
             ->publishedDate()
             ->get());
 
-        $this->layoutWidgets($layout)->each(function (Widget $widget): void {
+        // What an editor is typing, while their canvas is drawn; nothing for a visitor.
+        $unsaved = resolve(LayoutCanvasRenderScope::class)->unsaved();
+
+        $this->layoutWidgets($layout)->each(function (Widget $widget) use ($unsaved): void {
             $this->trackRetrievedModel($widget);
+            $unsaved?->putOnWidget($widget);
 
-            $widget->setRelation('image', $widget->media->firstWhere('type', MediaCollectionEnum::Image->value));
-
-            $widget->setRelation('backgroundImage', $widget->media->firstWhere('type', MediaCollectionEnum::BackgroundImage->value));
+            $widget->setPicturesFromLoadedMedia();
         });
 
         $layoutWidgets = $this->layoutWidgets($layout)->whereIn('key', $selectedWidgetKeys)->values();
@@ -122,19 +152,7 @@ class LayoutLoader
         }
 
         // Compute morph eager loads, including component-specific additions across all widgets
-        $with = [
-            Page::class => Page::getMorphRelations($language),
-        ];
-
-        CapellCore::getAssets()->each(function (mixed $asset) use (&$with, $language): void {
-            $model = $asset->model;
-
-            if ($model === Page::class || ! method_exists($model, 'getMorphRelations')) {
-                return;
-            }
-
-            $with[$model] = $model::getMorphRelations($language);
-        });
+        $with = self::assetRelations($language);
 
         foreach ($layoutWidgets as $widget) {
             $component = $widget->getComponent();
@@ -160,7 +178,6 @@ class LayoutLoader
         $widgetIds = array_keys($widgetsById);
         $assetQuery = WidgetAsset::query()
             ->whereIn('widget_id', $widgetIds)
-            ->whereHas('asset')
             ->with([
                 'media',
                 'asset' => function (Relation $morphTo) use ($with): void {
@@ -195,14 +212,18 @@ class LayoutLoader
             $assetQuery->whereNull(['pageable_type', 'pageable_id']);
         }
 
-        $assets = $assetQuery->get();
+        // Items whose page, section or picture is gone. They are loaded already, so asking the database costs more.
+        $assets = $assetQuery->get()->filter(static fn (WidgetAsset $item): bool => $item->asset instanceof Model)->values();
+        $this->askWhetherPageTextIsHidden($assets);
+        $this->loadWordsOfPictures($layoutWidgets, $assets);
 
         // Group assets for fast lookups
         $defaultAssetsByWidgetIdOccurrence = [];
         $pageAssetsByWidgetIdContainerOcc = [];
 
-        $assets->each(function (WidgetAsset $asset) use (&$defaultAssetsByWidgetIdOccurrence, &$pageAssetsByWidgetIdContainerOcc): void {
+        $assets->each(function (WidgetAsset $asset) use (&$defaultAssetsByWidgetIdOccurrence, &$pageAssetsByWidgetIdContainerOcc, $unsaved): void {
             $this->trackRetrievedModel($asset);
+            $unsaved?->putOnItem($asset->asset);
 
             $widgetId = (int) $asset->widget_id;
             $occurrence = $asset->occurrence ?? 1;
@@ -272,6 +293,35 @@ class LayoutLoader
     }
 
     /**
+     * A picture without a title beside it is described by its own words, and a public view may not look those up.
+     *
+     * @param  Collection<int, Widget>  $widgets
+     * @param  Collection<int, WidgetAsset>  $assets
+     */
+    private function loadWordsOfPictures(Collection $widgets, Collection $assets): void
+    {
+        $pictures = [];
+
+        foreach ([...$widgets, ...$assets, ...$assets->map(static fn (WidgetAsset $asset): mixed => $asset->getRelations()['asset'] ?? null)] as $model) {
+            if (! $model instanceof Model) {
+                continue;
+            }
+
+            foreach (['media', 'image', 'backgroundImage'] as $relation) {
+                $loaded = $model->getRelations()[$relation] ?? null;
+
+                foreach ($loaded instanceof Collection ? $loaded : [$loaded] as $picture) {
+                    if ($picture instanceof Media) {
+                        $pictures[] = $picture;
+                    }
+                }
+            }
+        }
+
+        new EloquentCollection($pictures)->loadMissing('translations');
+    }
+
+    /**
      * @param  Collection<int, Widget>  $widgets
      */
     private function hydrateLayoutWidgets(Collection $widgets): void
@@ -305,6 +355,35 @@ class LayoutLoader
 
                 $componentClass::hydrateWidgets($componentWidgets);
             });
+    }
+
+    /**
+     * Asked while the layout loads: a widget needs the answer once the page renders, when no query may run.
+     *
+     * @param  Collection<int, WidgetAsset>  $assets
+     */
+    private function askWhetherPageTextIsHidden(Collection $assets): void
+    {
+        /** @var list<Model&Pageable<Model>> $pages */
+        $pages = [];
+
+        foreach ($assets as $widgetAsset) {
+            $asset = $widgetAsset->asset;
+            $related = $asset?->relationLoaded('related') === true ? $asset->getRelation('related') : null;
+
+            foreach ([$asset, ...($related instanceof Collection ? $related->all() : [])] as $page) {
+                if ($page instanceof Model && $page instanceof Pageable) {
+                    $pages[] = $page;
+                }
+            }
+        }
+
+        // Each class loads its own layouts: one collection may not mix page types.
+        foreach (collect($pages)->groupBy(static fn (Model $page): string => $page::class) as $group) {
+            new EloquentCollection($group->all())->loadMissing('layout');
+        }
+
+        resolve(PublicPageTextRegistry::class)->areHidden($pages);
     }
 
     /**

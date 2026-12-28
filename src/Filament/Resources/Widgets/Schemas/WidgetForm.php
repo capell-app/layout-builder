@@ -6,10 +6,12 @@ namespace Capell\LayoutBuilder\Filament\Resources\Widgets\Schemas;
 
 use Capell\Admin\Data\Configurators\ConfiguratorContextData;
 use Capell\Admin\Filament\Contracts\FormConfigurator;
+use Capell\Admin\Support\AdminSurfaceLookup;
 use Capell\Admin\Support\Configurators\ConfiguratorResolver;
 use Capell\Core\Models\Blueprint;
 use Capell\LayoutBuilder\Enums\ConfiguratorTypeEnum;
 use Capell\LayoutBuilder\Filament\Configurators\Widgets\DefaultWidgetConfigurator;
+use Capell\LayoutBuilder\Models\Widget;
 use Filament\Actions\Exceptions\ActionNotResolvableException;
 use Filament\Schemas\Schema;
 use Illuminate\Contracts\Support\Arrayable;
@@ -17,10 +19,29 @@ use Illuminate\Database\Eloquent\Model;
 
 class WidgetForm implements FormConfigurator
 {
+    /** False when the form of a widget's kind came from a package that is not installed any more. */
+    public static function isKnownFor(Widget $widget): bool
+    {
+        if (self::ownConfigurator($widget) !== null) {
+            return true;
+        }
+
+        $blueprint = $widget->loadMissing('blueprint')->getRelation('blueprint');
+        $key = $blueprint instanceof Blueprint ? $blueprint->admin['configurator'] ?? null : null;
+
+        return ! is_string($key) || AdminSurfaceLookup::hasConfigurator(ConfiguratorTypeEnum::Widget, $key);
+    }
+
     public static function configure(Schema $configurator, ?ConfiguratorContextData $context = null): Schema
     {
         $resolver = resolve(ConfiguratorResolver::class);
         $record = $configurator->getRecord();
+        $own = $record instanceof Widget ? self::ownConfigurator($record) : null;
+
+        if ($own !== null) {
+            return AdminSurfaceLookup::configurator(ConfiguratorTypeEnum::Widget, $own)::configure($configurator)->columns();
+        }
+
         $type = null;
 
         if ($record instanceof Model && $record->relationLoaded('blueprint')) {
@@ -44,6 +65,14 @@ class WidgetForm implements FormConfigurator
             : DefaultWidgetConfigurator::class;
 
         return $adminType::configure($configurator)->columns();
+    }
+
+    /** The widget's own "Configurator" choice. Null when it has none, or when the package that gave it is gone. */
+    private static function ownConfigurator(Widget $widget): ?string
+    {
+        $key = is_array($widget->admin) ? $widget->admin['configurator'] ?? null : null;
+
+        return is_string($key) && $key !== '' && AdminSurfaceLookup::hasConfigurator(ConfiguratorTypeEnum::Widget, $key) ? $key : null;
     }
 
     /**

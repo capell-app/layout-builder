@@ -8,6 +8,7 @@ use Capell\Admin\Filament\Components\Forms\Editor\RichEditor;
 use Capell\Core\Contracts\Pageable;
 use Capell\Core\Models\Translation;
 use Capell\LayoutBuilder\Models\WidgetAsset;
+use Filament\Actions\Action;
 use Filament\Schemas\Components\Group;
 use Filament\Schemas\Components\Utilities\Get;
 use Illuminate\Database\Eloquent\Builder;
@@ -27,27 +28,17 @@ class HeroEditor extends Group
 
         $this->statePath('meta')
             ->columnSpanFull()
-            ->visible(function (null|Translation|Pageable $record, Get $get): bool {
-                if ($record === null) {
-                    return false;
-                }
+            // This group sits in a translation row: two levels up is the page form.
+            ->visible(static fn (null|Translation|Pageable $record, Get $get): bool => (bool) $get('../../meta.show_hero') && self::showsTextFor($record))
+            ->schema([self::textField()]);
+    }
 
-                $page = $record instanceof Pageable ? $record : $record->translatable;
+    /** Whether a page with a hero takes its text here, and not from a hero widget placed on it. */
+    public static function showsTextFor(null|Translation|Pageable $record): bool
+    {
+        $page = $record instanceof Translation ? $record->translatable : $record;
 
-                if (! $page instanceof Pageable) {
-                    return false;
-                }
-
-                // This group sits in a translation row: two levels up is the page form.
-                return (bool) $get('../../meta.show_hero') && ! $this->hasPageWidgetHeroAssets($page);
-            })
-            ->schema([
-                // A compact editor: the hero holds a line or two of text. Developers choose
-                // the buttons with the capell-hero.text_toolbar config option.
-                RichEditor::make('hero')
-                    ->label(__('capell-layout-builder::hero.form.page_hero.text'))
-                    ->toolbarButtons(self::toolbarButtons()),
-            ]);
+        return $page instanceof Pageable && ! self::hasPageWidgetHeroAssets($page);
     }
 
     /**
@@ -67,7 +58,24 @@ class HeroEditor extends Group
         ));
     }
 
-    protected function hasPageWidgetHeroAssets(Pageable $page): bool
+    /** Puts the action on the label line of the hero text. */
+    public function labelAction(Action $action): static
+    {
+        return $this->schema([self::textField()->hintAction($action)]);
+    }
+
+    /**
+     * A compact editor: the hero holds a line or two of text. Developers choose the
+     * buttons with the capell-hero.text_toolbar config option.
+     */
+    private static function textField(): RichEditor
+    {
+        return RichEditor::make('hero')
+            ->label(__('capell-layout-builder::hero.form.page_hero.text'))
+            ->toolbarButtons(self::toolbarButtons());
+    }
+
+    private static function hasPageWidgetHeroAssets(Pageable $page): bool
     {
         $cache = cache();
 
@@ -77,7 +85,7 @@ class HeroEditor extends Group
 
         return $cache->rememberForever(
             sprintf('page-%d-has-hero-widget-assets', $page->id),
-            function () use ($page): bool {
+            static function () use ($page): bool {
                 /** @var class-string<WidgetAsset> $model */
                 $model = WidgetAsset::class;
 

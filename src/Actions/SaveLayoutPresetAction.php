@@ -108,7 +108,8 @@ final class SaveLayoutPresetAction
             }
 
             try {
-                return LayoutPreset::query()->create([...$identity, ...$values]);
+                // Its own savepoint: PostgreSQL refuses every later query of a transaction in which one failed.
+                return DB::transaction(static fn (): LayoutPreset => LayoutPreset::query()->create([...$identity, ...$values]));
             } catch (QueryException $queryException) {
                 $conflictingPreset = LayoutPreset::query()
                     ->where($identity)
@@ -118,7 +119,7 @@ final class SaveLayoutPresetAction
                 throw_unless($conflictingPreset instanceof LayoutPreset, $queryException);
 
                 if (! $replaceExisting) {
-                    throw new LogicException('A layout preset with this key already exists for the site.', $queryException->getCode(), previous: $queryException);
+                    throw new LogicException('A layout preset with this key already exists for the site.', 0, $queryException);
                 }
 
                 $conflictingPreset->fill($values);
@@ -227,6 +228,12 @@ final class SaveLayoutPresetAction
     private function safeWidgetMeta(array $meta, bool $includeStarterContent): array
     {
         $safeMeta = array_intersect_key($meta, array_flip(['widget_key', 'widget_variant']));
+
+        // A preset without this would show a hidden widget to visitors wherever it is inserted or synced.
+        if (LayoutContainerVisibility::isHidden(['meta' => $meta])) {
+            $safeMeta[LayoutContainerVisibility::META_KEY] = true;
+        }
+
         $settings = is_array($meta['widget_settings'] ?? null) ? $meta['widget_settings'] : [];
         $safeSettings = array_intersect_key($settings, array_flip([
             'spacing',

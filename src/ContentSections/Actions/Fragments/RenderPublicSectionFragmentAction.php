@@ -30,8 +30,11 @@ use Capell\Frontend\Facades\Frontend;
 use Capell\Frontend\Support\Cache\FragmentCache;
 use Capell\Frontend\Support\Renderables\RenderableDynamicDataRegistry;
 use Capell\Frontend\Support\State\FrontendState;
+use Capell\LayoutBuilder\Actions\Fragments\ResolvePageReaderAction;
 use Capell\LayoutBuilder\Contracts\PublicLayoutAssetMembership;
+use Capell\LayoutBuilder\Enums\PageReader;
 use Capell\LayoutBuilder\Models\WidgetAsset;
+use Capell\LayoutBuilder\Support\PageLanguage;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\Eloquent\Relations\Relation;
@@ -84,6 +87,10 @@ final class RenderPublicSectionFragmentAction
         if (! $page instanceof Page) {
             return new PublicSectionFragmentResultData(PublicSectionFragmentOutcome::Unavailable);
         }
+        $reader = ResolvePageReaderAction::run($page, $reference->languageId);
+        if ($reader === PageReader::Nobody) {
+            return new PublicSectionFragmentResultData(PublicSectionFragmentOutcome::Unavailable);
+        }
         $layout = $page->getRelationValue('layout');
         $modelClass = is_string($reference->ownerContext['assetType'] ?? null) ? Relation::getMorphedModel($reference->ownerContext['assetType']) : null;
         $assetId = $reference->ownerContext['assetId'] ?? null;
@@ -117,14 +124,16 @@ final class RenderPublicSectionFragmentAction
             }
             $configuredTtl = config('capell-content-sections.fragments.cache_seconds', 1800);
             $ttl = is_int($configuredTtl) || (is_string($configuredTtl) && is_numeric($configuredTtl)) ? max(1, (int) $configuredTtl) : 1800;
-            $html = resolve(FragmentCache::class)->remember(
-                ResolvePublicFragmentCacheIdentityAction::run($reference),
-                function () use ($section, $translation, $meta, $kind, $dynamic): string {
-                    $html = RenderRenderableAction::run(type: 'section', key: $kind, asset: $section, translation: $translation, meta: $meta, dynamicData: $dynamic->data('section', $kind, $section, $translation, $meta));
-                    AssertPublicHtmlContainsNoAuthoringSurfaceAction::run(new Response($html, headers: ['Content-Type' => 'text/html; charset=UTF-8']));
+            $render = static function () use ($context, $section, $translation, $meta, $kind, $dynamic): string {
+                $html = PageLanguage::draw($context->language, static fn (): string => RenderRenderableAction::run(type: 'section', key: $kind, asset: $section, translation: $translation, meta: $meta, dynamicData: $dynamic->data('section', $kind, $section, $translation, $meta)));
+                AssertPublicHtmlContainsNoAuthoringSurfaceAction::run(new Response($html, headers: ['Content-Type' => 'text/html; charset=UTF-8']));
 
-                    return $html;
-                },
+                return $html;
+            };
+            // On a closed page a list in the section holds what this visitor may open, so it is never kept for another.
+            $html = $reader === PageReader::ThisVisitor ? $render() : resolve(FragmentCache::class)->remember(
+                ResolvePublicFragmentCacheIdentityAction::run($reference),
+                $render,
                 ttlSeconds: $ttl,
                 surrogateKeys: ['site-' . $this->modelKey($context->site), 'page-' . $this->modelKey($page), SectionFragmentSurrogateKey::for($section), 'translation-' . $this->modelKey($translation), 'layout-' . $this->modelKey($layout)],
             );
@@ -133,7 +142,7 @@ final class RenderPublicSectionFragmentAction
             }
             AssertPublicHtmlContainsNoAuthoringSurfaceAction::run(new Response($html, headers: ['Content-Type' => 'text/html; charset=UTF-8']));
 
-            return new PublicSectionFragmentResultData(PublicSectionFragmentOutcome::Rendered, $html);
+            return new PublicSectionFragmentResultData(PublicSectionFragmentOutcome::Rendered, $html, $reader === PageReader::ThisVisitor);
         } finally {
             Frontend::clearResolvedInstance(FrontendContextReader::class);
             if ($previous instanceof FrontendContextReader) {

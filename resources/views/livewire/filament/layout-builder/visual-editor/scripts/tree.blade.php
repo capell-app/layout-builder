@@ -77,6 +77,8 @@
             },
             handleTreeKeydown(event, item) {
                 if (! event || ! item) return;
+                // A widget's row stands inside its area's, and has answered this key already.
+                if (event.defaultPrevented) return;
 
                 const visibleNodes = (scope, selector = '[role="treeitem"]') => [...scope.querySelectorAll(selector)]
                     .filter((node) => node.offsetParent !== null);
@@ -156,15 +158,35 @@
                 this.$nextTick(() => {
                     const target = this.treeReturnFocus?.isConnected
                         ? this.treeReturnFocus
-                        : this.$refs.treeToggle;
+                        : this.toolbarButton(this.$refs.treeToggle);
                     target?.focus();
                 });
             },
+            // Closed until somebody opens it. Their choice stays in this browser, and on the root element where storage is
+            // unavailable, because a request that draws the editor again starts this component again.
+            readStructureOpen() {
+                try {
+                    const stored = window.localStorage?.getItem(this.structureStorageKey);
+
+                    if (stored) return stored === 'open';
+                } catch (error) {
+                    // Fall through to what this visit remembers.
+                }
+
+                return this.editorRoot?.clbStructureOpen === true;
+            },
             toggleTreeCollapsed() {
                 this.treeCollapsed = !this.treeCollapsed;
+                if (this.editorRoot) this.editorRoot.clbStructureOpen = !this.treeCollapsed;
+
+                try {
+                    window.localStorage?.setItem(this.structureStorageKey, this.treeCollapsed ? 'closed' : 'open');
+                } catch (error) {
+                    // Storage can be unavailable in private windows; the choice then lasts for this visit only.
+                }
             },
             selectFromTree(node, callback) {
-                this.inspectorReturnFocus = this.$refs.treeToggle;
+                this.inspectorReturnFocus = this.toolbarButton(this.$refs.treeToggle);
                 this.selectNode(node, callback);
 
                 if (this.compactPanels) this.closeTree(false);

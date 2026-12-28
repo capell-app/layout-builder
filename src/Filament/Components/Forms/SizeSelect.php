@@ -13,7 +13,10 @@ class SizeSelect extends Select
     #[Override]
     protected function setUp(): void
     {
+        parent::setUp();
+
         $this->label(__('capell-layout-builder::form.size'))
+            ->placeholder(__('capell-layout-builder::form.theme_default'))
             ->options(WidgetSizeValue::class);
     }
 }

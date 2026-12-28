@@ -58,7 +58,7 @@ it('renders each widget as a compact row with edit, clone and delete actions', f
         ->and($document->count($widget . '//*[@role="menu"]/button[@data-clb-preview-action="edit"][normalize-space()="' . __('capell-layout-builder::button.edit') . '"]'))->toBe(1)
         ->and($document->count($widget . '//*[@role="menu"]/button[@data-clb-preview-action="clone"][normalize-space()="' . __('capell-layout-builder::button.clone') . '"]'))->toBe(1)
         ->and($document->count($widget . '//*[@role="menu"]/button[@data-clb-preview-action="delete"][normalize-space()="' . __('capell-layout-builder::button.delete') . '"]'))->toBe(1)
-        ->and($document->count('//*[' . canvasLookClass('clb-preview-container-header') . ']/button[@data-clb-preview-action="add-widget"]'))->toBe(1)
+        ->and($document->count('//*[' . canvasLookClass('clb-preview-container-header') . ']/div/button[last()][@data-clb-preview-action="add-widget"][@title]'))->toBe(1)
         ->and($document->count('//*[' . canvasLookClass('clb-preview-container-header') . ']/h3[normalize-space()="Main content"]'))->toBe(1)
         ->and($document->count('//*[' . canvasLookClass('clb-preview-region-heading') . ']'))->toBe(2)
         ->and($document->count('//*[' . canvasLookClass('clb-preview-region-label') . ' or ' . canvasLookClass('clb-preview-container-label') . ']'))->toBe(0)
@@ -82,7 +82,7 @@ it('shows a filament style empty state with an add widget button in an empty con
         ->and($document->count('//*[@data-layout-builder-tree-container]//*[' . canvasLookClass('layout-builder-tree-empty') . ' and normalize-space()="No widgets yet"]'))->toBeGreaterThan(0);
 });
 
-it('renders one toolbar row with a preview toggle, history, a labelled structure button and save', function (): void {
+it('renders one toolbar row with the switch to rows, history, a labelled structure button and save', function (): void {
     $component = Livewire::test(LayoutBuilder::class, ['layout' => canvasLookLayout()])
         ->call('layoutUpdated')
         ->assertDontSee('Preview breakpoint');
@@ -92,15 +92,15 @@ it('renders one toolbar row with a preview toggle, history, a labelled structure
     $actions = $toolbar . '/*[' . canvasLookClass('layout-builder-visual-actions') . ']';
 
     expect($document->count($toolbar . '/*[@data-layout-builder-surface="breakpoint-controls"]/following-sibling::*[1][' . canvasLookClass('layout-builder-visual-actions') . ']'))->toBe(1)
-        ->and($document->count($actions . '/button[@data-layout-builder-action="toggle-canvas-preview"][normalize-space()="' . __('capell-layout-builder::button.preview') . '"]'))->toBe(1)
-        ->and($document->count($actions . '/button[@data-layout-builder-action="toggle-canvas-preview"]/following-sibling::*[1][@data-layout-builder-surface="history-actions"]'))->toBe(1)
+        ->and($document->count($actions . '/button[@data-layout-builder-action="show-as-rows"][normalize-space()="' . __('capell-layout-builder::button.show_as_rows') . '"]'))->toBe(1)
+        ->and($document->count($actions . '/button[@data-layout-builder-action="show-as-rows"]/following-sibling::*[1][@data-layout-builder-surface="history-actions"]'))->toBe(1)
         ->and($document->count($actions . '/button[' . canvasLookClass('layout-builder-panel-toggle') . '][@x-ref="treeToggle"][@title="Layout structure"][normalize-space()="' . __('capell-layout-builder::button.structure') . '"]'))->toBe(1)
         ->and($document->count($actions . '/*[' . canvasLookClass('layout-builder-editor-status-unsaved') . '][normalize-space()="' . __('capell-layout-builder::message.layout_unsaved_badge') . '"]/following-sibling::*[' . canvasLookClass('layout-builder-command-save') . ']'))->toBe(1)
         ->and($document->count('//*[' . canvasLookClass('layout-builder-preview-context') . ']'))->toBe(0)
         ->and($document->count('//*[@data-layout-builder-surface="editor-mode"]'))->toBe(0);
 });
 
-it('summarises a shared layout in one line with view pages and page-only links', function (): void {
+it('says in the full-screen bar that a shared layout changes other pages, with its answers behind the arrow', function (): void {
     $site = Site::factory()->createOne();
     $layout = Layout::factory()->site($site)->create(['containers' => ['main' => ['widgets' => []]]]);
     $page = Page::factory()->for($site)->createOne(['layout_id' => $layout->getKey()]);
@@ -113,17 +113,34 @@ it('summarises a shared layout in one line with view pages and page-only links',
         'pageClass' => Page::class,
         'fullScreen' => true,
     ])
-        ->assertSee('Shared with 2 other pages')
+        ->assertDontSee('Shared with 2 other pages')
         ->assertDontSee('Changes here will affect every other page using this layout.')
         ->assertDontSee('This layout is shared with 2 other pages.');
 
     $document = new RenderedHtml($component->html());
-    $notice = '//aside[@data-layout-builder-surface="layout-usage"][' . canvasLookClass('layout-builder-impact-note-warning') . ']';
+    $place = static fn (string $name): string => '//template[contains(@x-teleport, "' . $name . '")]';
 
-    expect($document->count($notice))->toBe(1)
-        ->and($document->count($notice . '//p'))->toBe(0)
-        ->and($document->count($notice . '/a[normalize-space()="' . __('capell-layout-builder::button.view_pages') . '"]'))->toBe(1)
-        ->and($document->count($notice . '//*[@*[name()="wire:click" and contains(., "useLayoutOnThisPageOnly")]][normalize-space()="' . __('capell-layout-builder::button.use_layout_on_this_page_only') . '"]'))->toBe(1);
+    expect($document->count('//aside[@data-layout-builder-surface="layout-usage"]'))->toBe(0)
+        ->and($document->count($place('bar-now') . '//span[normalize-space()="Also changes 2 other pages"]'))->toBe(1)
+        ->and($document->count($place('bar-save') . '//*[@role="menu"]//a[normalize-space()="' . __('capell-layout-builder::button.view_pages_using_layout') . '"]'))->toBe(1)
+        ->and($document->count($place('bar-save') . '//*[@role="menu"]//*[@*[name()="wire:click" and contains(., "useLayoutOnThisPageOnly")]][normalize-space()="' . __('capell-layout-builder::button.use_layout_on_this_page_only') . '"]'))->toBe(1);
+});
+
+it('says nothing about other pages in the full-screen bar while the layout is used by this page alone', function (): void {
+    $site = Site::factory()->createOne();
+    $layout = Layout::factory()->site($site)->create(['containers' => ['main' => ['widgets' => []]]]);
+    $page = Page::factory()->for($site)->createOne(['layout_id' => $layout->getKey()]);
+
+    $document = new RenderedHtml(Livewire::test(LayoutBuilder::class, [
+        'siteId' => $site->getKey(),
+        'layoutId' => $layout->getKey(),
+        'pageId' => $page->getKey(),
+        'pageClass' => Page::class,
+        'fullScreen' => true,
+    ])->html());
+
+    expect($document->count('//template[contains(@x-teleport, "bar-now")]'))->toBe(1)
+        ->and($document->count('//template[contains(@x-teleport, "bar-now")]//span'))->toBe(0);
 });
 
 it('leaves layout changes out of the canvas for people who can only edit content', function (): void {
@@ -251,7 +268,8 @@ function canvasLookEditorOutcomes(mixed $effects, string $scenario): array
         $source .= implode("\n", $matches[1]);
     }
 
-    $process = new Process([$node, '-e', 'global.window = {requestAnimationFrame: callback => callback(), setTimeout: callback => callback()}; global.document = {activeElement: null}; global.HTMLElement = class {}; ' . $source . "\n" . $scenario], dirname(__DIR__, 5));
+    // Through the input: one argument may hold 128 KB on Linux, and the editor's script is longer than that.
+    $process = new Process([$node, '-'], dirname(__DIR__, 5), input: 'global.window = {requestAnimationFrame: callback => callback(), setTimeout: callback => callback()}; global.document = {activeElement: null}; global.HTMLElement = class {}; ' . $source . "\n" . $scenario);
     $process->setTimeout(10)->run();
     expect($process->getExitCode())->toBe(0, $process->getErrorOutput());
 

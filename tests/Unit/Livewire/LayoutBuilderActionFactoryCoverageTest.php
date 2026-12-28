@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Capell\Core\Models\Layout;
 use Capell\Core\Models\Page;
 use Capell\Core\Models\Site;
+use Capell\Core\Support\Publishing\PublishSentinel;
 use Capell\LayoutBuilder\Livewire\Filament\LayoutBuilder;
 use Capell\LayoutBuilder\Livewire\Filament\Support\LayoutBuilderActionFactory;
 use Capell\LayoutBuilder\Livewire\Filament\WidgetPicker;
@@ -34,7 +35,6 @@ it('shows the layout copy action only when the page context and layout permissio
     bool $canEditLayout,
     bool $duplicateVisible,
 ): void {
-    test()->actingAs(User::factory()->create());
 
     $policy = new class($canEditPageLayout, $canEditLayout)
     {
@@ -70,6 +70,7 @@ it('shows the layout copy action only when the page context and layout permissio
         Page::factory()->create(['layout_id' => $layout->getKey()]);
     }
 
+    test()->actingAs(User::factory()->create());
     $factory = new LayoutBuilderActionFactory($layoutBuilder);
 
     expect($layoutBuilder->canEditContent())->toBeTrue()
@@ -180,7 +181,6 @@ it('runs layout builder action closures through the expected editor workflow met
     invokeLayoutBuilderAction(
         $factory->addContainerAction(),
         $layoutBuilder,
-        data: ['key' => 'hero', 'meta' => ['area' => 'main']],
         arguments: ['position' => 0],
     );
     invokeLayoutBuilderAction(
@@ -203,8 +203,7 @@ it('runs layout builder action closures through the expected editor workflow met
     invokeLayoutBuilderAction(
         $factory->addWidgetAction(),
         $layoutBuilder,
-        data: ['container' => 'aside'],
-        arguments: ['position' => 1, 'widget' => $pickedWidget->getKey()],
+        arguments: ['containerKey' => 'aside', 'position' => 1, 'widget' => $pickedWidget->getKey()],
     );
     invokeLayoutBuilderAction($factory->duplicateWidgetAction(), $layoutBuilder, arguments: ['containerKey' => 'main', 'widgetIndex' => 0]);
     invokeLayoutBuilderAction($factory->moveWidgetUpAction(), $layoutBuilder, arguments: ['containerKey' => 'main', 'widgetIndex' => 1]);
@@ -236,6 +235,7 @@ it('runs layout builder action closures through the expected editor workflow met
 
     expect($calls)->toContain(
         'saveLayout',
+        'insertContainerAtPosition',
         'saveContainer',
         'removeContainer',
         'moveContainerUp',
@@ -258,12 +258,8 @@ it('runs layout builder action closures through the expected editor workflow met
     );
 
     expect($layoutBuilder->recordedCalls[1])->toMatchArray([
-        'method' => 'saveContainer',
-        'arguments' => [
-            ['key' => 'hero', 'meta' => ['area' => 'main']],
-            null,
-            0,
-        ],
+        'method' => 'insertContainerAtPosition',
+        'arguments' => [0],
     ]);
 
     $addWidgetCall = collect($layoutBuilder->recordedCalls)
@@ -378,6 +374,7 @@ it('evaluates layout builder action presentation and modal workflows from editor
 
     expect(collect($layoutBuilder->recordedCalls)->pluck('method')->all())->toContain(
         'assertCanUpdateLayout',
+        'assertCanGiveThePageAnotherLayout',
         'layoutUpdated',
         'getContainerSchema',
         'getContainerWidgetConfigurator',
@@ -418,7 +415,8 @@ it('builds change layout options from site-aware layout state', function (): voi
 it('adds and edits widget assets through layout builder action callbacks', function (): void {
     $layoutBuilder = new LayoutBuilderActionFlowHarness;
     $layoutBuilder->layout = Layout::factory()->create(['name' => 'Asset workflow layout']);
-    $layoutBuilder->page = Page::factory()->create();
+    // Nobody is signed in, and changes to a live page need somebody who may publish it.
+    $layoutBuilder->page = Page::factory()->create(['visible_from' => PublishSentinel::draftValue()]);
     $layoutBuilder->containers = [
         'main' => [
             'widgets' => [
@@ -599,7 +597,6 @@ it('mutates real layout builder container and widget state through editor operat
     $layoutBuilder->duplicateContainer('primary');
     $addedWidgetIndex = $layoutBuilder->addWidgetToContainer($featureWidget, 'primary');
     $layoutBuilder->insertContainerWidgetAtPositionForTest('primary', $addedWidgetIndex, 0);
-    $layoutBuilder->normalizeContainerWidgetOccurrencesForTest('primary');
     $layoutBuilder->editLayoutWidget('primary', 0, ['html_class' => 'featured']);
     $layoutBuilder->duplicateWidget('primary', 0, withAssets: false);
     $layoutBuilder->removeWidget('primary', 1);

@@ -7,7 +7,7 @@ return [
         'page_hero' => [
             'options' => 'Hero options',
             'show' => 'Show hero',
-            'add' => 'Add hero',
+            'add' => 'Add a hero',
             'text' => 'Hero text',
             'style' => 'Hero style',
             'asset_source' => 'Hero images from',

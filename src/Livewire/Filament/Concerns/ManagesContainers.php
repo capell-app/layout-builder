@@ -12,9 +12,11 @@ use Capell\LayoutBuilder\Data\LayoutBuilderStateData;
 use Capell\LayoutBuilder\Data\LayoutContainerSchemaContextData;
 use Capell\LayoutBuilder\Enums\ConfiguratorTypeEnum;
 use Capell\LayoutBuilder\Enums\LayoutBreakpoint;
+use Capell\LayoutBuilder\Filament\Components\Forms\Inspector\AdvancedAreaSection;
 use Capell\LayoutBuilder\Filament\Configurators\Layouts\DefaultLayoutContainerConfigurator;
 use Capell\LayoutBuilder\Support\LayoutAreas\LayoutAreaRegistry;
 use Capell\LayoutBuilder\Support\LayoutContainerVisibility;
+use Capell\LayoutBuilder\Support\LayoutWidgetData;
 use Closure;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
@@ -96,7 +98,10 @@ trait ManagesContainers
         $this->moveContainer($containerKey, 1);
     }
 
-    public function insertContainerAtPosition(int $position): void
+    /**
+     * Adds an empty section at once, under a key made for it, and chooses it. Without a position it comes last.
+     */
+    public function insertContainerAtPosition(?int $position = null): void
     {
         $this->assertCanUpdateLayout();
 
@@ -104,7 +109,10 @@ trait ManagesContainers
 
         $containerKey = $this->uniqueContainerKey();
 
+        $this->rememberLayoutMutation();
         $this->addContainer($containerKey, $position);
+        $this->containers[$containerKey]['meta'] = ['area' => LayoutAreaRegistry::MAIN];
+        $this->selectContainer($containerKey);
 
         $this->layoutUpdated();
     }
@@ -288,6 +296,7 @@ trait ManagesContainers
         $this->assertCanUpdateLayout();
         $this->assertContainerIsDetached($containerKey);
 
+        $this->noteRemovedContainer($containerKey);
         unset($this->containers[$containerKey], $this->containerWidgets[$containerKey], $this->assets[$containerKey]);
 
         $this->forgetKnownContainerKey($containerKey);
@@ -327,36 +336,37 @@ trait ManagesContainers
             ? $containerConfigurator->make($configurator, $context)
             : $containerConfigurator->make($configurator);
 
-        return [
-            TextInput::make('key')
-                ->label(__('capell-admin::form.key'))
-                ->placeholder(__('capell-admin::generic.key_placeholder'))
-                ->helperText(__('capell-layout-builder::message.container_key_helper'))
-                ->alphaDash()
-                ->required()
-                ->maxLength(128)
-                ->afterStateHydrated(
-                    fn (TextInput $component, ?string $state): TextInput => $component->state(
-                        str($state)->slug()->lower()->toString(),
-                    ),
-                )
-                ->dehydrateStateUsing(fn (?string $state): string => str($state)->slug()->lower()->toString())
-                ->rules([
-                    fn (self $livewire): Closure => function (string $attribute, string $value, Closure $fail) use ($livewire, $containerKey): void {
-                        if (! isset($livewire->containers[$value]) || ($containerKey && $containerKey === $value)) {
-                            return;
-                        }
+        $keyField = TextInput::make('key')
+            ->label(__('capell-admin::form.key'))
+            ->placeholder(__('capell-admin::generic.key_placeholder'))
+            ->helperText(__('capell-layout-builder::message.container_key_helper'))
+            ->alphaDash()
+            ->required()
+            ->maxLength(128)
+            ->afterStateHydrated(
+                fn (TextInput $component, ?string $state): TextInput => $component->state(
+                    str($state)->slug()->lower()->toString(),
+                ),
+            )
+            ->dehydrateStateUsing(fn (?string $state): string => str($state)->slug()->lower()->toString())
+            ->rules([
+                fn (self $livewire): Closure => function (string $attribute, string $value, Closure $fail) use ($livewire, $containerKey): void {
+                    if (! isset($livewire->containers[$value]) || ($containerKey && $containerKey === $value)) {
+                        return;
+                    }
 
-                        $fail(__('capell-layout-builder::message.layout_container_key_not_unique', ['key' => $value]));
-                    },
-                ]),
+                    $fail(__('capell-layout-builder::message.layout_container_key_not_unique', ['key' => $value]));
+                },
+            ]);
+
+        return [
             Select::make('meta.area')
                 ->label(__('capell-layout-builder::form.area'))
                 ->options(fn (): array => $this->layoutAreaOptions())
                 ->default(LayoutAreaRegistry::MAIN)
                 ->required()
                 ->native(false),
-            ...$typeSchema,
+            ...AdvancedAreaSection::with(array_values($typeSchema), $keyField),
         ];
     }
 
@@ -372,23 +382,14 @@ trait ManagesContainers
 
     protected function updateContainerKey(string $oldKey, string $newKey): string
     {
-        if (isset($this->containers[$oldKey])) {
-            $this->containers[$newKey] = $this->containers[$oldKey];
-
-            unset($this->containers[$oldKey]);
-        }
-
-        if (isset($this->containerWidgets[$oldKey])) {
-            $this->containerWidgets[$newKey] = $this->containerWidgets[$oldKey];
-
-            unset($this->containerWidgets[$oldKey]);
-        }
-
-        if (isset($this->assets[$oldKey])) {
-            $this->assets[$newKey] = $this->assets[$oldKey];
-
-            unset($this->assets[$oldKey]);
-        }
+        // The order of the areas is their order on the page, so the new name takes the place of the old one.
+        $renamed = static fn (array $areas): array => array_combine(
+            array_map(static fn (int|string $key): int|string => $key === $oldKey ? $newKey : $key, array_keys($areas)),
+            $areas,
+        );
+        $this->containers = $renamed($this->containers ?? []);
+        $this->containerWidgets = $renamed($this->containerWidgets);
+        $this->assets = $renamed($this->assets);
 
         foreach ($this->containerWidgets($newKey) as $widgetIndex => $widget) {
             $widget['old_container'] ??= $oldKey;
@@ -418,6 +419,7 @@ trait ManagesContainers
 
         $this->forgetKnownContainerKey($oldKey);
         $this->trackKnownContainerKey($newKey);
+        $this->followRenamedContainer($oldKey, $newKey);
 
         return $newKey;
     }
@@ -427,7 +429,7 @@ trait ManagesContainers
         $index = count($this->containers ?? []) + 1;
 
         do {
-            $key = 'container-' . $index;
+            $key = 'section-' . $index;
             $index++;
         } while (isset($this->containers[$key]));
 
@@ -448,7 +450,7 @@ trait ManagesContainers
             return;
         }
 
-        foreach ($containers as $key => $container) {
+        foreach (LayoutWidgetData::withOrigins($containers) as $key => $container) {
             $container = is_array($container) ? $container : [];
             $widgets = is_array($container['widgets'] ?? null) ? $container['widgets'] : [];
             $meta = is_array($container['meta'] ?? null) ? $container['meta'] : [];

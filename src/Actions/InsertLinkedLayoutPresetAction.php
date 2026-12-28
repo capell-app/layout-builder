@@ -10,6 +10,7 @@ use Capell\LayoutBuilder\Data\LayoutMutationResultData;
 use Capell\LayoutBuilder\Data\LayoutPresetLinkData;
 use Capell\LayoutBuilder\Enums\LayoutPresetMode;
 use Capell\LayoutBuilder\Models\LayoutPreset;
+use Capell\LayoutBuilder\Support\LayoutWidgetData;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
 use Lorisleiva\Actions\Concerns\AsFake;
@@ -37,7 +38,7 @@ final class InsertLinkedLayoutPresetAction
 
         foreach ($items as $item) {
             $containerKey = $this->availableContainerKey($containers, $item['source_key']);
-            $container = $this->withUniqueAnchors($item['container'], $usedAnchors);
+            $container = $this->withUniqueAnchors(LayoutWidgetData::containerAsNew($item['container']), $usedAnchors);
 
             if ($linked) {
                 $presetKey = $preset->getKey();
@@ -87,6 +88,7 @@ final class InsertLinkedLayoutPresetAction
                 || ! is_array($item['container'] ?? null)) {
                 continue;
             }
+
             /** @var array<string, mixed> $container */
             $container = $item['container'];
             $validItems[] = ['id' => $item['id'], 'source_key' => $item['source_key'], 'container' => $container];

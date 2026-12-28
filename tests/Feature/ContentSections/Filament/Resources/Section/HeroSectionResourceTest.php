@@ -9,6 +9,7 @@ use Capell\ContentSections\Enums\ActionLinkEnum;
 use Capell\ContentSections\Enums\SectionConfiguratorEnum;
 use Capell\ContentSections\Filament\Resources\Sections\Pages\EditSection;
 use Capell\ContentSections\Models\Section;
+use Capell\Core\Models\Page;
 use Capell\Tests\Support\Concerns\CreatesAdminUser;
 
 use function Pest\Livewire\livewire;
@@ -127,4 +128,26 @@ it('saves hero action types labels and urls', function (): void {
                 'url' => '/examples',
             ],
         ]);
+});
+
+it('adds an item of the chosen type from the add menu', function (): void {
+    // Bug caught: the menu sent no type with the click, and the screen answered with a server error.
+    $section = Section::factory()->blueprint(CreateHeroContentBlueprintAction::run())->create();
+    $screen = livewire(EditSection::class, ['record' => $section->getRouteKey()]);
+
+    // Send what the rendered menu sends.
+    preg_match_all('/mountAction\(\'add_asset\', JSON\.parse\(\'(.+?)\'\), JSON\.parse\(\'(.+?)\'\)\)/', html_entity_decode($screen->html(), ENT_QUOTES), $clicks);
+    $plain = static fn (array $sent): array => str_replace('\u0022', '"', $sent);
+    $choices = array_combine($plain($clicks[1]), $plain($clicks[2]));
+    $context = (array) json_decode($choices['{"asset_type":"section"}'] ?? '', true);
+    expect($choices)->toHaveKeys(['{"asset_type":"section"}', '{"asset_type":"page"}']);
+
+    $screen->call('mountAction', 'add_asset', ['asset_type' => 'section'], $context)->assertHasNoErrors();
+    $screen->call('mountAction', 'add_asset', ['asset_type' => 'page'], $context)->assertHasNoErrors();
+    $items = (array) $screen->get('data.meta.assets');
+    expect(array_column($items, 'asset_type'))->toBe(['section', 'page']);
+
+    // Choosing the page draws the link to it.
+    $page = Page::factory()->create(['name' => 'Chosen page']);
+    $screen->set('data.meta.assets.' . array_key_last($items) . '.asset_id', $page->getKey())->assertHasNoErrors()->assertSee('Chosen page');
 });

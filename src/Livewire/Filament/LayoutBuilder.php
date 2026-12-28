@@ -7,6 +7,7 @@ namespace Capell\LayoutBuilder\Livewire\Filament;
 use Capell\Admin\Actions\Pages\ResolveContentLockHolderNameAction;
 use Capell\Admin\Actions\Pages\ResolvePageEditorLockAction;
 use Capell\Admin\Data\Pages\PageEditorLockRequestData;
+use Capell\Admin\Data\Pages\PageSavingData;
 use Capell\Admin\Enums\PageEditorLockOperation;
 use Capell\Admin\Enums\ResourceEnum;
 use Capell\Admin\Filament\Contracts\HasPageResource;
@@ -47,25 +48,41 @@ use Capell\LayoutBuilder\Data\LayoutPresetLinkData;
 use Capell\LayoutBuilder\Enums\LayoutBreakpoint;
 use Capell\LayoutBuilder\Enums\LayoutBuilderEditorMode;
 use Capell\LayoutBuilder\Enums\LayoutPresetMode;
+use Capell\LayoutBuilder\Livewire\Filament\Concerns\ArrangesTheBar;
+use Capell\LayoutBuilder\Livewire\Filament\Concerns\AsksTheAssistant;
 use Capell\LayoutBuilder\Livewire\Filament\Concerns\AuthorizesLayoutBuilderAccess;
+use Capell\LayoutBuilder\Livewire\Filament\Concerns\ChoosesTheSitesTheme;
+use Capell\LayoutBuilder\Livewire\Filament\Concerns\DescribesInspectorSelection;
+use Capell\LayoutBuilder\Livewire\Filament\Concerns\DrawsUnsavedInspectorValues;
+use Capell\LayoutBuilder\Livewire\Filament\Concerns\EditsPageWordsInInspector;
 use Capell\LayoutBuilder\Livewire\Filament\Concerns\EditsThemeInEditor;
 use Capell\LayoutBuilder\Livewire\Filament\Concerns\EditsWidgetInInspector;
 use Capell\LayoutBuilder\Livewire\Filament\Concerns\GivesThePageItsOwnLayout;
 use Capell\LayoutBuilder\Livewire\Filament\Concerns\HasLayoutActions;
+use Capell\LayoutBuilder\Livewire\Filament\Concerns\KeepsEditsInHistory;
+use Capell\LayoutBuilder\Livewire\Filament\Concerns\KeepsThePanelOnItsWidget;
 use Capell\LayoutBuilder\Livewire\Filament\Concerns\KeepsUnsavedLayoutDraft;
 use Capell\LayoutBuilder\Livewire\Filament\Concerns\ManagesAssets;
 use Capell\LayoutBuilder\Livewire\Filament\Concerns\ManagesContainers;
 use Capell\LayoutBuilder\Livewire\Filament\Concerns\ManagesLayoutBuilderState;
 use Capell\LayoutBuilder\Livewire\Filament\Concerns\ManagesWidgets;
+use Capell\LayoutBuilder\Livewire\Filament\Concerns\OffersWaysToSaveThePage;
+use Capell\LayoutBuilder\Livewire\Filament\Concerns\SavesInThePageDraft;
+use Capell\LayoutBuilder\Livewire\Filament\Concerns\SavesTheWholePage;
+use Capell\LayoutBuilder\Livewire\Filament\Concerns\SavesWidgetAssets;
+use Capell\LayoutBuilder\Livewire\Filament\Concerns\SaysSiteHasNoAddress;
 use Capell\LayoutBuilder\Livewire\Filament\Concerns\SwitchesEditorPage;
 use Capell\LayoutBuilder\Models\LayoutPreset;
 use Capell\LayoutBuilder\Models\LayoutPresetUsage;
 use Capell\LayoutBuilder\Models\Widget;
 use Capell\LayoutBuilder\Support\Canvas\LayoutCanvasDraftStore;
+use Capell\LayoutBuilder\Support\EditorDraft\EditorDraftWorld;
 use Capell\LayoutBuilder\Support\LayoutAreas\LayoutAreaRegistry;
 use Capell\LayoutBuilder\Support\LayoutBuilderAdminRegistrar;
 use Capell\LayoutBuilder\Support\LayoutClipboard;
+use Capell\LayoutBuilder\Support\LayoutReviewGuard;
 use Carbon\CarbonImmutable;
+use Filament\Actions\Action;
 use Filament\Actions\Concerns\InteractsWithActions;
 use Filament\Actions\Contracts\HasActions;
 use Filament\Facades\Filament;
@@ -95,31 +112,68 @@ use Throwable;
  * @property-read ?Pageable $page
  * @property-read bool $pageIsHeldBySomeoneElse
  * @property-read bool $layoutIsSharedWithOtherPages
+ * @property-read bool $layoutNeedsPublishRight
  * @property-read array<string, mixed>|null $pageLockConfiguration
+ * @property-read PageSavingData|null $pageSaving
+ * @property-read Action $savePageAction
+ * @property-read Action $publishPageAction
+ * @property-read Action $savePageDraftAction
+ * @property-read Action $savePageAsDraftAction
+ * @property-read Action $sendPageForReviewAction
+ * @property-read Action $schedulePageAction
+ * @property-read Action $unpublishPageAction
+ * @property-read Action $discardPageDraftAction
+ * @property-read Action $saveLayoutAction
+ * @property-read Action $toggleStructureAction
+ * @property-read Action $showAsRowsAction
+ * @property-read Action $themeSettingsAction
+ * @property-read Action $switchPageAction
+ * @property-read Action $viewPageAction
+ * @property-read Action $openPagesInFormAction
+ * @property-read Action $viewPagesUsingLayoutAction
  * @property-read mixed $changeLayoutAction
- * @property-read mixed $useLayoutOnThisPageOnlyAction
+ * @property-read Action $useLayoutOnThisPageOnlyAction
  * @property-read mixed $duplicateLayoutAction
  * @property-read mixed $addWidgetAction
  * @property-read mixed $editWidgetAssetAction
  * @property-read Schema $inspectorWidgetForm
+ * @property-read Schema $inspectorWordsForm
  * @property-read Schema $themeForm
  * @property-read string $themePreviewCss
+ * @property-read string $themeOwnPreviewCss
+ * @property-read array<string, string> $themesToChooseFrom
+ * @property-read mixed $changeSiteThemeAction
  * @property-read bool $themeModified
  */
 class LayoutBuilder extends Component implements HasActions, HasForms, HasPageResource, LayoutEditorState
 {
+    use ArrangesTheBar;
+    use AsksTheAssistant;
     use AuthorizesLayoutBuilderAccess;
+    use ChoosesTheSitesTheme;
+    use DescribesInspectorSelection;
+    use DrawsUnsavedInspectorValues;
+    use EditsPageWordsInInspector;
     use EditsThemeInEditor;
     use EditsWidgetInInspector;
     use GivesThePageItsOwnLayout;
     use HasLayoutActions;
-    use InteractsWithActions;
+    use InteractsWithActions {
+        callMountedAction as private callMountedFilamentAction;
+    }
     use InteractsWithForms;
+    use KeepsEditsInHistory;
+    use KeepsThePanelOnItsWidget;
     use KeepsUnsavedLayoutDraft;
     use ManagesAssets;
     use ManagesContainers;
     use ManagesLayoutBuilderState;
     use ManagesWidgets;
+    use OffersWaysToSaveThePage;
+    use SavesInThePageDraft;
+    use SavesTheWholePage;
+    use SavesWidgetAssets;
+    use SaysSiteHasNoAddress;
     use SwitchesEditorPage;
 
     private const int SERVER_SIDE_STATE_THRESHOLD_BYTES = 131072;
@@ -136,6 +190,14 @@ class LayoutBuilder extends Component implements HasActions, HasForms, HasPageRe
     #[Locked]
     public ?string $expectedLayoutUpdatedAt = null;
 
+    /** The workspace the page was in when it was opened, 0 for the live page. */
+    #[Locked]
+    public ?int $pageOpenedInWorkspaceId = null;
+
+    /** @var array{drafts: bool, version: string}|null What the open item form was opened on. */
+    #[Locked]
+    public ?array $itemFormOpening = null;
+
     /**
      * @var array<array-key, mixed>
      */
@@ -151,11 +213,13 @@ class LayoutBuilder extends Component implements HasActions, HasForms, HasPageRe
     /**
      * @var array<string, array<string, mixed>>|null
      */
+    #[Locked]
     public ?array $containers = null;
 
     /**
      * @var array<array-key, mixed>
      */
+    #[Locked]
     public array $assets = [];
 
     /**
@@ -188,16 +252,19 @@ class LayoutBuilder extends Component implements HasActions, HasForms, HasPageRe
     /**
      * @var array<array-key, mixed>
      */
+    #[Locked]
     public ?array $savedBaselineSnapshot = null;
 
     /**
      * @var array<int, array<string, mixed>>
      */
+    #[Locked]
     public array $layoutUndoSnapshots = [];
 
     /**
      * @var array<int, array<string, mixed>>
      */
+    #[Locked]
     public array $layoutRedoSnapshots = [];
 
     public ?LayoutBreakpoint $activeBreakpoint = null;
@@ -223,6 +290,7 @@ class LayoutBuilder extends Component implements HasActions, HasForms, HasPageRe
     #[Locked]
     public int $canvasRevision = 0;
 
+    #[Locked]
     public bool $layoutStateStoredServerSide = false;
 
     /**
@@ -261,6 +329,9 @@ class LayoutBuilder extends Component implements HasActions, HasForms, HasPageRe
         $this->fullScreen = $fullScreen;
         $this->resolveMountModels($layoutId, $siteId, $pageId, $pageClass);
         $this->assertLayoutMatchesPageSite();
+        $workspaceId = $this->page instanceof Model ? ($this->page->getAttributes()['workspace_id'] ?? null) : null;
+        $this->pageOpenedInWorkspaceId = is_numeric($workspaceId) ? (int) $workspaceId : null;
+        $this->openPageDraft();
 
         $this->editorMode = $this->resolveInitialEditorMode();
 
@@ -290,23 +361,19 @@ class LayoutBuilder extends Component implements HasActions, HasForms, HasPageRe
 
     public function hydrate(): void
     {
-        if (! $this->layoutStateStoredServerSide) {
-            return;
+        if ($this->layoutStateStoredServerSide) {
+            $this->takeBackServerSideLayoutState();
         }
 
-        $state = SessionFacade::get($this->serverSideLayoutStateKey());
-
-        // End the whole request before Livewire applies any stale edits.
-        abort_unless(is_array($state), response(__('capell-layout-builder::message.layout_draft_expired'), 409, [
-            'Content-Type' => 'text/plain; charset=UTF-8',
-        ]));
-
-        /** @var array<string, mixed> $state */
-        $this->restoreServerSideLayoutState($state);
+        $this->countPanelOfOlderTabAsTyped();
+        $this->showPageDraft();
     }
 
     public function dehydrate(): void
     {
+        $this->rememberFilledPanel();
+        $this->leavePageDraft();
+
         if (! $this->shouldStoreLayoutStateServerSide()) {
             $this->layoutStateStoredServerSide = false;
 
@@ -378,6 +445,11 @@ class LayoutBuilder extends Component implements HasActions, HasForms, HasPageRe
     {
         $this->assertCanUseLayoutBuilder();
 
+        // The form around the builder has one Save, so it takes what is typed in the panel along.
+        if (! $this->saveTypedInPanel()) {
+            return false;
+        }
+
         // Record saves also dispatch this event when the shared layout is untouched.
         if (! $this->layoutModified) {
             $this->dispatch('capell-layout-builder-authoring-saved', status: 'published', redirectUrl: null);
@@ -414,68 +486,18 @@ class LayoutBuilder extends Component implements HasActions, HasForms, HasPageRe
 
     public function saveLayout(bool $withNotifications = false, ?LayoutPreset $linkedPreset = null, ?LayoutPresetLinkData $linkedPresetLink = null, ?string $linkedContainerKey = null): bool
     {
-        $this->assertCanUpdateLayout();
+        return $this->keepInHistory(fn (): bool => $this->storeLayout($withNotifications, $linkedPreset, $linkedPresetLink, $linkedContainerKey));
+    }
 
-        if (! $this->layoutModified) {
-            $this->dispatch('capell-layout-builder-authoring-saved', status: 'published', redirectUrl: null);
+    /** @param  array<string, mixed>  $arguments */
+    public function callMountedAction(array $arguments = []): mixed
+    {
+        $this->refuseSaveOverAnotherDraft();
 
-            return true;
-        }
-
-        $this->ensureLoaded();
-
-        if ($this->pageIsHeldBySomeoneElse) {
-            return $this->failSave('layoutConflict', __('capell-layout-builder::message.layout_page_locked'));
-        }
-
-        $this->takePageLock();
-
-        $this->assertKnownContainerStructure();
-        $this->refreshLayoutDiagnostics();
-
-        if ($this->hasBlockingLayoutDiagnostics()) {
-            return $this->failSave('layoutDiagnostics', __('capell-layout-builder::message.layout_has_blocking_diagnostics'));
-        }
-
-        try {
-            $this->layout = PersistLayoutBuilderStateAction::run(
-                layout: $this->layout,
-                page: $this->page instanceof Model ? $this->page : null,
-                containers: $this->containers ?? [],
-                persistWidgetAssets: function (): void {
-                    $this->persistWidgetAssets();
-                },
-                expectedUpdatedAt: $this->expectedLayoutUpdatedAt === null ? null : CarbonImmutable::parse($this->expectedLayoutUpdatedAt),
-                linkedPreset: $linkedPreset,
-                linkedPresetLink: $linkedPresetLink,
-                linkedContainerKey: $linkedContainerKey,
-            );
-        } catch (LogicException $logicException) {
-            return $this->failSave('layoutConflict', $logicException->getMessage());
-        }
-
-        $this->rememberLayoutVersion();
-
-        $this->dispatch('layout-builder-reset');
-
-        $this->layoutUndoSnapshots = [];
-        $this->layoutRedoSnapshots = [];
-        $this->captureSavedBaselineState();
-        $this->refreshLayoutChanges();
-        $this->refreshLayoutDiagnostics();
-
-        $this->layoutUpdated(false);
-
-        if ($withNotifications) {
-            Notification::make('layout-saved')
-                ->body(__('capell-layout-builder::message.layout_saved'))
-                ->success()
-                ->send();
-        }
-
-        $this->dispatch('capell-layout-builder-authoring-saved', status: 'published', redirectUrl: null);
-
-        return true;
+        // Filament saves the pictures and words of this form while it reads it, before the action itself runs.
+        return $this->getMountedAction()?->getName() === 'editWidget'
+            ? $this->keepInHistory(fn (): mixed => $this->callMountedFilamentAction($arguments))
+            : $this->callMountedFilamentAction($arguments);
     }
 
     /**
@@ -511,12 +533,15 @@ class LayoutBuilder extends Component implements HasActions, HasForms, HasPageRe
                 $targetPosition++;
             }
 
-            $widget = $this->loadWidget($containerKey, $widgetIndex);
+            $widget = $this->loadNewWidget($containerKey, $widgetIndex);
 
             $this->assets[$containerKey][$widgetIndex] = $this->mapWidgetAssets($widget, $containerKey);
 
             $this->updatePageAssets($containerKey, $widgetIndex);
         }
+
+        // The panel opens on what was just added.
+        $this->selectWidget($containerKey, $widgetIndex);
 
         session(['layout-builder.container' => $containerKey]);
 
@@ -544,7 +569,18 @@ class LayoutBuilder extends Component implements HasActions, HasForms, HasPageRe
         $widgetIndex = $arguments['widgetIndex'];
         $hasPageAssets = $arguments['hasPageAssets'] ?? false;
 
-        $this->addAssets($containerKey, $widgetIndex, $hasPageAssets, $type, $assets);
+        $added = $this->addAssets($containerKey, $widgetIndex, $hasPageAssets, $type, $assets);
+
+        if ($added < count(array_unique($assets))) {
+            Notification::make('assets-not-added')
+                ->title(trans_choice('capell-layout-builder::message.assets_not_added', count(array_unique($assets)) - $added))
+                ->warning()
+                ->send();
+        }
+
+        if ($added === 0) {
+            return;
+        }
 
         $this->layoutUpdated();
     }
@@ -598,6 +634,7 @@ class LayoutBuilder extends Component implements HasActions, HasForms, HasPageRe
 
     public function render(): View
     {
+        $this->keepPageDraft();
         $this->ensureLoaded();
         $this->prepareVisualPreview();
 
@@ -696,7 +733,7 @@ class LayoutBuilder extends Component implements HasActions, HasForms, HasPageRe
     }
 
     /**
-     * Where the canvas loads this page in its real theme, or null when there is no page to render.
+     * Where the canvas loads this page in its real theme, or null when there is no page to render or its site has no address.
      */
     public function canvasFrameUrl(): ?string
     {
@@ -708,7 +745,7 @@ class LayoutBuilder extends Component implements HasActions, HasForms, HasPageRe
 
         $userId = auth()->id();
 
-        if ($userId === null) {
+        if ($userId === null || $this->siteHasNoAddress()) {
             return null;
         }
 
@@ -721,11 +758,11 @@ class LayoutBuilder extends Component implements HasActions, HasForms, HasPageRe
         }
 
         $containers = $this->containers ?? [];
-        $drafts->put($this->canvasDraftToken, $userId, $this->integerKey($page), $this->integerKey($this->layout), $containers, $this->assets);
+        $drafts->put($this->canvasDraftToken, $userId, $this->integerKey($page), $this->integerKey($this->layout), $containers, $this->assets, $this->savesInPageDraft);
 
         return route('capell-layout-builder.canvas', [
             'token' => $this->canvasDraftToken,
-            'v' => substr(hash('xxh128', (string) json_encode([$containers, $this->assets, $this->canvasRevision])), 0, 16),
+            'v' => substr(hash('xxh128', (string) json_encode([$containers, $this->assets, $this->canvasRevision, $this->pageDraftRevision])), 0, 16),
         ], absolute: false);
     }
 
@@ -747,7 +784,7 @@ class LayoutBuilder extends Component implements HasActions, HasForms, HasPageRe
         $this->markCanvasStale();
 
         if ($this->inspectorWidgetId === $widget->getKey()) {
-            $this->inspectorWidgetForm->fill($widget->fresh()?->attributesToArray() ?? []);
+            $this->fillInspectorWidget($widget->fresh() ?? $widget);
         }
     }
 
@@ -936,12 +973,20 @@ class LayoutBuilder extends Component implements HasActions, HasForms, HasPageRe
 
         $knownContainerKeys = array_keys($this->containers ?? []);
 
-        $this->applyLayoutMutationResult(PasteLayoutFragmentAction::run(
+        $result = PasteLayoutFragmentAction::run(
             state: $this->layoutState(),
             fragment: $fragment,
             targetContainerKey: $targetContainerKey,
             targetIndex: $targetIndex,
-        ));
+        );
+        $this->applyLayoutMutationResult($result);
+
+        foreach ($result->changes as $change) {
+            if ($change->type === 'widget_pasted' && $change->containerKey !== null && $change->widgetIndex !== null) {
+                $this->followAddedWidget($change->containerKey, $change->widgetIndex);
+                $this->noteWhatItTakesBack($change->containerKey, $change->widgetIndex);
+            }
+        }
 
         $this->trackNewContainerKeysSince($knownContainerKeys);
     }
@@ -1120,10 +1165,17 @@ class LayoutBuilder extends Component implements HasActions, HasForms, HasPageRe
 
         throw_unless($link instanceof LayoutPresetLinkData && $preset instanceof LayoutPreset, LogicException::class, 'The selected container is not linked to a preset.');
         $this->assertCanUpdateLayoutPreset($preset, $this->site);
+        // The queue carries the change to every layout that follows the preset, with nobody signed in.
+        LayoutReviewGuard::refuseUnreviewedPresetChange(Filament::auth()->user(), $preset);
 
         $this->saveContainer($data, $containerKey, allowLinked: true);
 
         if (! $this->saveLayout(linkedPreset: $preset, linkedPresetLink: $link, linkedContainerKey: $containerKey)) {
+            return;
+        }
+
+        // The other areas follow when the draft is published.
+        if ($this->savesInPageDraft) {
             return;
         }
 
@@ -1250,7 +1302,9 @@ class LayoutBuilder extends Component implements HasActions, HasForms, HasPageRe
         $knownContainerKeys = array_keys($this->containers ?? []);
 
         try {
-            $this->applyLayoutMutationResult(ApplyStarterLayoutPresetAction::run($presetKey));
+            $starter = ApplyStarterLayoutPresetAction::run($presetKey);
+            array_map($this->noteRemovedContainer(...), $knownContainerKeys);
+            $this->applyLayoutMutationResult($starter);
         } catch (InvalidArgumentException) {
             Notification::make('starter-layout-preset-missing')
                 ->body(__('capell-layout-builder::message.starter_layout_preset_not_found'))
@@ -1328,7 +1382,8 @@ class LayoutBuilder extends Component implements HasActions, HasForms, HasPageRe
         }
 
         Gate::forUser($user)->authorize('update', $this->page);
-        ResolvePageEditorLockAction::run(new PageEditorLockRequestData($this->page, $user, PageEditorLockOperation::TakeOver));
+        $page = $this->page;
+        resolve(EditorDraftWorld::class)->lasting(static fn () => ResolvePageEditorLockAction::run(new PageEditorLockRequestData($page, $user, PageEditorLockOperation::TakeOver)));
         unset($this->pageIsHeldBySomeoneElse, $this->pageLockConfiguration);
         $this->dispatch('content-lock-taken-over', pageId: $this->integerKey($this->page));
     }
@@ -1358,6 +1413,83 @@ class LayoutBuilder extends Component implements HasActions, HasForms, HasPageRe
         }
 
         $this->refreshVisualPreview();
+    }
+
+    private function storeLayout(bool $withNotifications, ?LayoutPreset $linkedPreset, ?LayoutPresetLinkData $linkedPresetLink, ?string $linkedContainerKey): bool
+    {
+        $this->assertCanUpdateLayout();
+
+        if (! $this->layoutModified) {
+            $this->dispatch('capell-layout-builder-authoring-saved', status: 'published', redirectUrl: null);
+
+            return true;
+        }
+
+        $this->ensureLoaded();
+
+        if ($this->pageIsHeldBySomeoneElse) {
+            return $this->failSave('layoutConflict', __('capell-layout-builder::message.layout_page_locked'));
+        }
+
+        $this->takePageLock();
+
+        $this->assertKnownContainerStructure();
+        $this->refreshLayoutDiagnostics();
+
+        if ($this->hasBlockingLayoutDiagnostics()) {
+            return $this->failSave('layoutDiagnostics', __('capell-layout-builder::message.layout_has_blocking_diagnostics'));
+        }
+
+        $assetsBeforeSave = $this->assets;
+        $containersBeforeSave = $this->containers;
+
+        try {
+            $this->layout = PersistLayoutBuilderStateAction::run(
+                layout: $this->layout,
+                page: $this->page instanceof Model ? $this->page : null,
+                containers: $this->containers ?? [],
+                persistWidgetAssets: function (): void {
+                    $this->persistWidgetAssets();
+                },
+                expectedUpdatedAt: $this->expectedLayoutUpdatedAt === null ? null : CarbonImmutable::parse($this->expectedLayoutUpdatedAt),
+                linkedPreset: $linkedPreset,
+                linkedPresetLink: $linkedPresetLink,
+                linkedContainerKey: $linkedContainerKey,
+                pageOpenedInWorkspaceId: $this->pageOpenedInWorkspaceId,
+            );
+        } catch (LogicException $logicException) {
+            // The rows written so far were rolled back, so the state must not point at them.
+            $this->assets = $assetsBeforeSave;
+            $this->containers = $containersBeforeSave;
+            $this->refusedAssetCount = 0;
+
+            return $this->failSave('layoutConflict', $logicException->getMessage());
+        }
+
+        $this->rememberLayoutVersion();
+        $this->forgetAssetHistory();
+        $this->notifyRefusedAssets();
+
+        $this->dispatch('layout-builder-reset');
+
+        $this->layoutUndoSnapshots = [];
+        $this->layoutRedoSnapshots = [];
+        $this->captureSavedBaselineState();
+        $this->refreshLayoutChanges();
+        $this->refreshLayoutDiagnostics();
+
+        $this->layoutUpdated(false);
+
+        if ($withNotifications) {
+            Notification::make('layout-saved')
+                ->body($this->savedText('capell-layout-builder::message.layout_saved'))
+                ->success()
+                ->send();
+        }
+
+        $this->dispatch('capell-layout-builder-authoring-saved', status: 'published', redirectUrl: null);
+
+        return true;
     }
 
     private function assertPageIsNotHeldBySomeoneElse(): void
@@ -1403,7 +1535,8 @@ class LayoutBuilder extends Component implements HasActions, HasForms, HasPageRe
             return;
         }
 
-        AcquireContentLockAction::run($this->page, $user);
+        $page = $this->page;
+        resolve(EditorDraftWorld::class)->lasting(static fn () => AcquireContentLockAction::run($page, $user));
     }
 
     /**
@@ -1639,6 +1772,19 @@ class LayoutBuilder extends Component implements HasActions, HasForms, HasPageRe
         }
 
         return $normalized;
+    }
+
+    private function takeBackServerSideLayoutState(): void
+    {
+        $state = SessionFacade::get($this->serverSideLayoutStateKey());
+
+        // End the whole request before Livewire applies any stale edits.
+        abort_unless(is_array($state), response(__('capell-layout-builder::message.layout_draft_expired'), 409, [
+            'Content-Type' => 'text/plain; charset=UTF-8',
+        ]));
+
+        /** @var array<string, mixed> $state */
+        $this->restoreServerSideLayoutState($state);
     }
 
     private function serverSideLayoutStateKey(): string

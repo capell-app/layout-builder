@@ -5,11 +5,14 @@ declare(strict_types=1);
 namespace Capell\LayoutBuilder\Actions\WidgetSnapshots;
 
 use Capell\Frontend\Data\FrontendRenderContextData;
+use Capell\LayoutBuilder\Actions\Fragments\ResolvePageReaderAction;
 use Capell\LayoutBuilder\Actions\WidgetExtensions\RestoreWidgetInteractionContextAction;
+use Capell\LayoutBuilder\Enums\PageReader;
 use Capell\LayoutBuilder\Models\PublicWidgetSnapshot;
 use Capell\LayoutBuilder\Support\WidgetSnapshots\WidgetSnapshotFingerprint;
 use Capell\LayoutBuilder\Support\WidgetSnapshots\WidgetSnapshotLocatorCodec;
 use Capell\LayoutBuilder\Support\WidgetSnapshots\WidgetSnapshotRequestDomain;
+use Illuminate\Database\Eloquent\Model;
 use Lorisleiva\Actions\Concerns\AsFake;
 use Lorisleiva\Actions\Concerns\AsObject;
 
@@ -55,10 +58,20 @@ final readonly class ResolvePublicWidgetSnapshotAction
             'layout_id' => $snapshot->layout_id,
             'theme_id' => $snapshot->theme_id,
         ]);
+        if (! $context instanceof FrontendRenderContextData || ! $context->page instanceof Model || ResolvePageReaderAction::run($context->page, $snapshot->language_id) === PageReader::Nobody) {
+            return null;
+        }
+
+        // A page whose dates have ended is not saved by anybody, so nothing took its snapshots back.
+        if ((method_exists($context->page, 'isPending') && $context->page->isPending())
+            || (method_exists($context->page, 'isExpired') && $context->page->isExpired())) {
+            return null;
+        }
+
         $payload = $snapshot->encrypted_payload;
         $widget = $payload['widget'] ?? null;
 
-        if (! $context instanceof FrontendRenderContextData || ! is_array($widget)) {
+        if (! is_array($widget)) {
             return null;
         }
 

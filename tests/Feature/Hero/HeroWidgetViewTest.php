@@ -38,6 +38,7 @@ function renderHeroWidgetHtml(Widget $widget): string
     return $rendered instanceof Closure ? '' : $rendered;
 }
 
+// Outcome: visitors read the hero words of the page, with its own title and site filled in
 it('renders page translation hero content while ignoring nested page variables', function (): void {
     $language = Language::factory()->english()->create();
     $theme = Theme::factory()->defaultMeta()->create();
@@ -84,6 +85,8 @@ it('renders page translation hero content while ignoring nested page variables',
 
     expect($html)
         ->toContain('Platform Architecture')
+        // A lone slide fills a hero with a set height, so the hero's own light colour is not left as an empty band.
+        ->toMatch('/class="swiper-wrapper min-h-full w-full grid"/')
         ->toContain('Build Platform Architecture for Capell without touching :page.');
 });
 
@@ -637,6 +640,8 @@ it('renders multi-slide carousel data attributes from prepared slide state', fun
         ->not->toContain('data-drag=')
         ->not->toContain('data-wheel=')
         ->not->toContain('data-fade=')
+        // Slides beside one another are laid out by the carousel.
+        ->toMatch('/class="swiper-wrapper min-h-full w-full"/')
         ->toContain('swiper-button-prev')
         ->toContain('swiper-pagination')
         ->toContain('First feature')

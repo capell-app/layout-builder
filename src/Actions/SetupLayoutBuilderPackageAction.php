@@ -24,7 +24,7 @@ final class SetupLayoutBuilderPackageAction implements PackageLifecycleAction
         $reporter ??= new NullProgressReporter;
 
         $force = (bool) ($arguments['force'] ?? false);
-        // Read before installation: its layout setup empties the Home layout's containers.
+        // Read before installation, which makes the Home layout when it is missing.
         $homeContainers = $this->homeLayout()?->containers;
 
         InstallPackageAction::run();

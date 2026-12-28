@@ -7,8 +7,10 @@ namespace Capell\LayoutBuilder\Livewire\Filament\Concerns;
 use Capell\Core\Models\Site;
 use Capell\Core\Support\Publishing\PageReviewGuard;
 use Capell\LayoutBuilder\Enums\LayoutBuilderEditorMode;
+use Capell\LayoutBuilder\Exceptions\LayoutNeedsPublishRightException;
 use Capell\LayoutBuilder\Models\LayoutPreset;
 use Capell\LayoutBuilder\Support\LayoutBuilderConfiguration;
+use Capell\LayoutBuilder\Support\LayoutReviewGuard;
 use Filament\Facades\Filament;
 use Filament\Notifications\Notification;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -16,6 +18,7 @@ use Illuminate\Auth\AuthenticationException;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Gate;
+use Livewire\Attributes\Computed;
 
 trait AuthorizesLayoutBuilderAccess
 {
@@ -26,13 +29,39 @@ trait AuthorizesLayoutBuilderAccess
 
     public function canEditLayout(): bool
     {
-        return $this->canPerformLayoutBuilderAbility('editLayout');
+        return $this->mayEditLayouts() && ! $this->layoutNeedsPublishRight;
+    }
+
+    /** Published pages show this layout and this person may not publish them, so it is not theirs to change. */
+    #[Computed]
+    public function layoutNeedsPublishRight(): bool
+    {
+        return LayoutReviewGuard::requiresReview(Filament::auth()->user(), $this->layout);
+    }
+
+    /** Somebody who arranges layouts is told why this one is closed to them. Anybody else never could. */
+    public function saysLayoutNeedsPublishRight(): bool
+    {
+        return $this->layoutNeedsPublishRight && $this->mayEditLayouts();
     }
 
     public function assertCanUpdateLayout(): void
     {
         $this->assertCanEditLayout();
         $this->assertChangesDoNotNeedReview();
+        // The open page is one of the pages the layout is drawn on. The others count as well.
+        LayoutReviewGuard::refuseUnreviewedChange(Filament::auth()->user(), $this->layout);
+    }
+
+    /** This layout stays as it is, so the pages that keep it do not matter. */
+    public function assertCanGiveThePageAnotherLayout(): void
+    {
+        $this->assertCanEditLayout();
+
+        // It is written to the page itself at once, so the draft does not hold it back.
+        if ($this->page instanceof Model && PageReviewGuard::requiresReview(Filament::auth()->user(), $this->page, includingStagedCopies: true)) {
+            throw LayoutNeedsPublishRightException::forPage(PageReviewGuard::canStage($this->page));
+        }
     }
 
     public function assertCanEditContent(): void
@@ -53,19 +82,20 @@ trait AuthorizesLayoutBuilderAccess
     }
 
     /**
-     * The builder writes the page's layout, widgets and assets straight to the
-     * live rows, which no review stages, even from a staged copy. So someone
-     * whose changes to a page visitors see go to review cannot change them here.
+     * Outside the full-screen editor the builder writes the page's layout, widgets
+     * and assets straight to the live rows, which no review stages, even from a
+     * staged copy. So someone whose changes to a page visitors see go to review
+     * cannot change them there. In the page's draft they can.
+     * This asks about the open page only: a change to its layout goes through
+     * {@see self::assertCanUpdateLayout()}, which asks about every page on it.
      */
     public function assertChangesDoNotNeedReview(): void
     {
         $actor = Filament::auth()->user();
 
-        throw_if(
-            $this->page instanceof Model && PageReviewGuard::requiresReview($actor, $this->page, includingStagedCopies: true),
-            AuthorizationException::class,
-            __('capell-layout-builder::message.changes_need_review'),
-        );
+        if ($this->page instanceof Model && LayoutReviewGuard::pageRequiresReview($actor, $this->page)) {
+            throw LayoutNeedsPublishRightException::forPage(PageReviewGuard::canStage($this->page));
+        }
     }
 
     /**
@@ -75,7 +105,7 @@ trait AuthorizesLayoutBuilderAccess
     protected function reorderIsLocked(): bool
     {
         return $this->pageIsHeldBySomeoneElse
-            || ($this->page instanceof Model && PageReviewGuard::requiresReview(Filament::auth()->user(), $this->page, includingStagedCopies: true));
+            || ($this->page instanceof Model && LayoutReviewGuard::pageRequiresReview(Filament::auth()->user(), $this->page));
     }
 
     /**
@@ -104,7 +134,7 @@ trait AuthorizesLayoutBuilderAccess
 
         $this->assertLayoutMatchesPageSite();
 
-        if ($this->canEditContent() || $this->canEditLayout()) {
+        if ($this->canEditContent() || $this->mayEditLayouts()) {
             return;
         }
 
@@ -231,6 +261,12 @@ trait AuthorizesLayoutBuilderAccess
         return is_string($adminMode) && $adminMode !== ''
             ? $adminMode
             : LayoutBuilderEditorMode::ContentFirst->value;
+    }
+
+    /** The right to arrange layouts, whatever pages use this one. */
+    private function mayEditLayouts(): bool
+    {
+        return $this->canPerformLayoutBuilderAbility('editLayout');
     }
 
     private function canPerformLayoutBuilderAbility(string $ability): bool

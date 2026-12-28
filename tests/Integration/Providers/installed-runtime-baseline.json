@@ -5,12 +5,12 @@
         "default": {
             "source": {
                 "ref": "HEAD",
-                "commit": "8283fa04129fc15b703802d2314f2e0745ab4405",
+                "commit": "6df9263187efeb92011ecbce40685be891f2829c",
                 "providers": {
-                    "BlockLibrary/Providers/BlockLibraryServiceProvider.php": "2ca168777f85320f16ab7723cb28aac0ba96cb8d0725ab7fa1397788b726b739",
-                    "ContentSections/Providers/ContentSectionsServiceProvider.php": "724086d2f7d9a6393d4fc68491943e38abbe98049ac86523db151731c4f27960",
+                    "BlockLibrary/Providers/BlockLibraryServiceProvider.php": "95cb2f10963e5d8f23a06a649e8f1eb56d586ff36e9c9f311e365c84561f30be",
+                    "ContentSections/Providers/ContentSectionsServiceProvider.php": "830ac4e7698a34c2f82187668fa406ba747cc73ffa4ee44318e35646eec5ddc9",
                     "Hero/Providers/HeroServiceProvider.php": "fcb77f05b5a4ef630620679c26b7159c2829958b40d13b3172111200aaae2072",
-                    "LayoutBuilderServiceProvider.php": "021eb83a9b2d931526cfc901393d2b8195e9dac04ffce6105ce6574593c61ed7",
+                    "LayoutBuilderServiceProvider.php": "3ace93867ceec2a8dd8417d997efe7bbcbbe68e09006abf4e0e5c114692d9d64",
                     "Providers/AbstractFoundationWidgetServiceProvider.php": "4b8f10bf74dd1b821c7e81558fc3df8a0f0bbba4ee0551446657233441679cf8",
                     "Providers/MigrationMetadataServiceProvider.php": "0351ed482dea2e7136ed1ed1f9052ab3dcf4c80152482cd797b20697d465e582"
                 },
@@ -634,16 +634,6 @@
                         ],
                         "shared": true
                     },
-                    "Capell\\LayoutBuilder\\Filament\\Extenders\\VisualEditorPageHeaderActionExtender": {
-                        "concrete": [
-                            "<package>/src/Support/LayoutBuilderAdminRegistrar.php",
-                            "Capell\\LayoutBuilder\\Support\\LayoutBuilderAdminRegistrar():object bound=Capell\\LayoutBuilder\\Support\\LayoutBuilderAdminRegistrar source=ec81f8385fd40a28361f1840199e2b0d",
-                            {
-                                "class": "Capell\\LayoutBuilder\\Filament\\Extenders\\VisualEditorPageHeaderActionExtender"
-                            }
-                        ],
-                        "shared": true
-                    },
                     "Capell\\LayoutBuilder\\Filament\\Extenders\\VisualEditorPageResourcePageExtender": {
                         "concrete": [
                             "<package>/src/Support/LayoutBuilderAdminRegistrar.php",
@@ -670,6 +660,17 @@
                             "Capell\\LayoutBuilder\\Support\\LayoutBuilderAdminRegistrar():object bound=Capell\\LayoutBuilder\\Support\\LayoutBuilderAdminRegistrar source=ec81f8385fd40a28361f1840199e2b0d",
                             {
                                 "class": "Capell\\LayoutBuilder\\Filament\\Resources\\Pages\\Schemas\\Extenders\\PageSchemaExtender"
+                            }
+                        ],
+                        "shared": true
+                    },
+                    "Capell\\LayoutBuilder\\Listeners\\KeepItemsWithTheirWidgetListener": {
+                        "concrete": [
+                            "<vendor>/laravel/framework/src/Illuminate/Container/Container.php",
+                            "Illuminate\\Container\\Container( $container,  $parameters): bound=Illuminate\\Foundation\\Application",
+                            {
+                                "abstract": "Capell\\LayoutBuilder\\Listeners\\KeepItemsWithTheirWidgetListener",
+                                "concrete": "Capell\\LayoutBuilder\\Listeners\\KeepItemsWithTheirWidgetListener"
                             }
                         ],
                         "shared": true
@@ -869,6 +870,12 @@
                             }
                         ]
                     ],
+                    "eloquent.created: Capell\\LayoutBuilder\\Models\\Widget": [
+                        [
+                            "Capell\\LayoutBuilder\\Listeners\\AnnouncePageTextChange",
+                            "handleWidgetCreated"
+                        ]
+                    ],
                     "eloquent.creating: Capell\\ContentSections\\Models\\Section": [
                         [
                             "<package:core>/src/Models/Concerns/HasUserstamps.php",
@@ -877,10 +884,39 @@
                         ],
                         "Capell\\ContentSections\\Observers\\SectionObserver@creating"
                     ],
+                    "eloquent.creating: Capell\\Core\\Models\\AssetAttachment": [
+                        [
+                            "Capell\\LayoutBuilder\\Listeners\\RefuseUnreviewedLayoutChangeListener",
+                            "handleAttachmentChanging"
+                        ]
+                    ],
+                    "eloquent.creating: Capell\\Core\\Models\\Translation": [
+                        [
+                            "Capell\\LayoutBuilder\\Listeners\\RefuseUnreviewedLayoutChangeListener",
+                            "handleTranslationChanging"
+                        ]
+                    ],
+                    "eloquent.creating: Capell\\LayoutBuilder\\Models\\Widget": [
+                        [
+                            "Capell\\LayoutBuilder\\Listeners\\RefuseUnreviewedLayoutChangeListener",
+                            "handleWidgetCreating"
+                        ]
+                    ],
+                    "eloquent.creating: Capell\\LayoutBuilder\\Models\\WidgetAsset": [
+                        [
+                            "Capell\\LayoutBuilder\\Listeners\\RefuseUnreviewedLayoutChangeListener",
+                            "handleItemChanging"
+                        ]
+                    ],
                     "eloquent.deleted: Capell\\ContentSections\\Models\\Section": [
                         [
                             "<package>/src/ContentSections/Providers/ContentSectionsServiceProvider.php",
                             "Capell\\ContentSections\\Providers\\ContentSectionsServiceProvider(Capell\\ContentSections\\Models\\Section $section):void bound=Capell\\ContentSections\\Providers\\ContentSectionsServiceProvider source=f4014cc92b6e82e2890f0c571fb585d3",
+                            []
+                        ],
+                        [
+                            "<package:core>/src/Models/Concerns/HasPublishDates.php",
+                            "static Capell\\ContentSections\\Models\\Section(Illuminate\\Database\\Eloquent\\Model $record):void",
                             []
                         ],
                         [
@@ -890,7 +926,18 @@
                                 "eventName": "deleted"
                             }
                         ],
+                        [
+                            "<package>/src/ContentSections/Models/Concerns/SectionNestedSet.php",
+                            "static Capell\\ContentSections\\Models\\Section(Capell\\ContentSections\\Models\\Section $model):void source=e3e12df8cbd460f1b78f1f453e2d14c7",
+                            []
+                        ],
                         "Capell\\ContentSections\\Observers\\SectionObserver@deleted"
+                    ],
+                    "eloquent.deleted: Capell\\Core\\Models\\Blueprint": [
+                        [
+                            "Capell\\LayoutBuilder\\Listeners\\AnnouncePageTextChange",
+                            "handleTypeDeleted"
+                        ]
                     ],
                     "eloquent.deleted: Capell\\Core\\Models\\Media": [
                         [
@@ -907,9 +954,17 @@
                         ]
                     ],
                     "eloquent.deleted: Capell\\LayoutBuilder\\Models\\Widget": [
+                        [
+                            "Capell\\LayoutBuilder\\Listeners\\AnnouncePageTextChange",
+                            "handleWidgetDeleted"
+                        ],
                         "Capell\\Frontend\\Support\\Cache\\FrontendCacheInvalidationObserver@deleted"
                     ],
                     "eloquent.deleting: Capell\\ContentSections\\Models\\Section": [
+                        [
+                            "Capell\\LayoutBuilder\\Listeners\\RefuseUnreviewedLayoutChangeListener",
+                            "handleSectionDeleting"
+                        ],
                         [
                             "<vendor>/spatie/laravel-medialibrary/src/InteractsWithMedia.php",
                             "Capell\\ContentSections\\Models\\Section(Spatie\\MediaLibrary\\HasMedia $model):",
@@ -926,6 +981,36 @@
                             []
                         ],
                         "Capell\\ContentSections\\Observers\\SectionObserver@deleting"
+                    ],
+                    "eloquent.deleting: Capell\\Core\\Models\\AssetAttachment": [
+                        [
+                            "Capell\\LayoutBuilder\\Listeners\\RefuseUnreviewedLayoutChangeListener",
+                            "handleAttachmentChanging"
+                        ]
+                    ],
+                    "eloquent.deleting: Capell\\Core\\Models\\Layout": [
+                        [
+                            "Capell\\LayoutBuilder\\Listeners\\RefuseUnreviewedLayoutChangeListener",
+                            "handleLayoutDeleting"
+                        ]
+                    ],
+                    "eloquent.deleting: Capell\\Core\\Models\\Translation": [
+                        [
+                            "Capell\\LayoutBuilder\\Listeners\\RefuseUnreviewedLayoutChangeListener",
+                            "handleTranslationChanging"
+                        ]
+                    ],
+                    "eloquent.deleting: Capell\\LayoutBuilder\\Models\\Widget": [
+                        [
+                            "Capell\\LayoutBuilder\\Listeners\\RefuseUnreviewedLayoutChangeListener",
+                            "handleWidgetDeleting"
+                        ]
+                    ],
+                    "eloquent.deleting: Capell\\LayoutBuilder\\Models\\WidgetAsset": [
+                        [
+                            "Capell\\LayoutBuilder\\Listeners\\RefuseUnreviewedLayoutChangeListener",
+                            "handleItemDeleting"
+                        ]
                     ],
                     "eloquent.restored: Capell\\ContentSections\\Models\\Section": [
                         [
@@ -954,6 +1039,11 @@
                     ],
                     "eloquent.restoring: Capell\\ContentSections\\Models\\Section": [
                         [
+                            "<package:core>/src/Concerns/HasCapellMedia.php",
+                            "static Capell\\ContentSections\\Models\\Section(Illuminate\\Database\\Eloquent\\Model $owner):void",
+                            []
+                        ],
+                        [
                             "<package:core>/src/Models/Concerns/HasUserstamps.php",
                             "Capell\\ContentSections\\Models\\Section(Illuminate\\Database\\Eloquent\\Model&Capell\\Core\\Models\\Contracts\\Userstampable $model):void",
                             []
@@ -980,6 +1070,10 @@
                     ],
                     "eloquent.saved: Capell\\Core\\Models\\Site": [
                         [
+                            "Capell\\LayoutBuilder\\Listeners\\LetDemoLayoutsFollowTheirSiteListener",
+                            "handleSiteSaved"
+                        ],
+                        [
                             "Capell\\LayoutBuilder\\Listeners\\MaintainPublicWidgetSnapshotsListener",
                             "handleSiteSaved"
                         ]
@@ -1002,6 +1096,12 @@
                         ],
                         "Capell\\ContentSections\\Observers\\SectionObserver@saving"
                     ],
+                    "eloquent.saving: Capell\\Core\\Models\\Layout": [
+                        [
+                            "Capell\\LayoutBuilder\\Listeners\\KeepItemsWithTheirWidgetListener",
+                            "handleSaving"
+                        ]
+                    ],
                     "eloquent.updated: Capell\\ContentSections\\Models\\Section": [
                         [
                             "<vendor>/spatie/laravel-activitylog/src/Traits/LogsActivity.php",
@@ -1013,12 +1113,32 @@
                     ],
                     "eloquent.updated: Capell\\Core\\Models\\Blueprint": [
                         [
+                            "Capell\\LayoutBuilder\\Listeners\\AnnouncePageTextChange",
+                            "handleTypeUpdated"
+                        ],
+                        [
                             "<package>/src/Support/LayoutBuilderCoreRegistrar.php",
                             "Capell\\LayoutBuilder\\Support\\LayoutBuilderCoreRegistrar(Capell\\Core\\Models\\Blueprint $type):void bound=Capell\\LayoutBuilder\\Support\\LayoutBuilderCoreRegistrar source=28db6e31c116c3a1d4a7262eee93b8f0",
                             []
                         ]
                     ],
+                    "eloquent.updated: Capell\\Core\\Models\\Layout": [
+                        [
+                            "Capell\\LayoutBuilder\\Listeners\\KeepItemsWithTheirWidgetListener",
+                            "handleUpdated"
+                        ]
+                    ],
+                    "eloquent.updated: Capell\\LayoutBuilder\\Models\\Widget": [
+                        [
+                            "Capell\\LayoutBuilder\\Listeners\\AnnouncePageTextChange",
+                            "handleWidgetUpdated"
+                        ]
+                    ],
                     "eloquent.updating: Capell\\ContentSections\\Models\\Section": [
+                        [
+                            "Capell\\LayoutBuilder\\Listeners\\RefuseUnreviewedLayoutChangeListener",
+                            "handleSectionUpdating"
+                        ],
                         [
                             "<package:core>/src/Models/Concerns/HasUserstamps.php",
                             "Capell\\ContentSections\\Models\\Section(Illuminate\\Database\\Eloquent\\Model&Capell\\Core\\Models\\Contracts\\Userstampable $model):void",
@@ -1030,11 +1150,39 @@
                             []
                         ]
                     ],
+                    "eloquent.updating: Capell\\Core\\Models\\AssetAttachment": [
+                        [
+                            "Capell\\LayoutBuilder\\Listeners\\RefuseUnreviewedLayoutChangeListener",
+                            "handleAttachmentChanging"
+                        ]
+                    ],
+                    "eloquent.updating: Capell\\Core\\Models\\Layout": [
+                        [
+                            "Capell\\LayoutBuilder\\Listeners\\RefuseUnreviewedLayoutChangeListener",
+                            "handleLayoutUpdating"
+                        ]
+                    ],
                     "eloquent.updating: Capell\\Core\\Models\\Translation": [
+                        [
+                            "Capell\\LayoutBuilder\\Listeners\\RefuseUnreviewedLayoutChangeListener",
+                            "handleTranslationChanging"
+                        ],
                         [
                             "<package>/src/BlockLibrary/Providers/BlockLibraryServiceProvider.php",
                             "static Capell\\BlockLibrary\\Providers\\BlockLibraryServiceProvider(Capell\\Core\\Models\\Translation $translation):void source=19ac1ba99fd78356349b3fa5c3f7b545",
                             []
+                        ]
+                    ],
+                    "eloquent.updating: Capell\\LayoutBuilder\\Models\\Widget": [
+                        [
+                            "Capell\\LayoutBuilder\\Listeners\\RefuseUnreviewedLayoutChangeListener",
+                            "handleWidgetUpdating"
+                        ]
+                    ],
+                    "eloquent.updating: Capell\\LayoutBuilder\\Models\\WidgetAsset": [
+                        [
+                            "Capell\\LayoutBuilder\\Listeners\\RefuseUnreviewedLayoutChangeListener",
+                            "handleItemChanging"
                         ]
                     ]
                 },
@@ -1102,6 +1250,88 @@
                             ]
                         }
                     ],
+                    "eloquent.created: Capell\\LayoutBuilder\\Models\\Widget": [
+                        {
+                            "after": null,
+                            "before": [
+                                "<vendor>/spatie/laravel-activitylog/src/Traits/LogsActivity.php",
+                                "Capell\\LayoutBuilder\\Models\\Widget(Illuminate\\Database\\Eloquent\\Model $model):",
+                                {
+                                    "eventName": "created"
+                                }
+                            ],
+                            "entry": [
+                                "Capell\\LayoutBuilder\\Listeners\\AnnouncePageTextChange",
+                                "handleWidgetCreated"
+                            ]
+                        }
+                    ],
+                    "eloquent.creating: Capell\\Core\\Models\\AssetAttachment": [
+                        {
+                            "after": null,
+                            "before": [
+                                "<package:core>/src/Models/Concerns/HasUserstamps.php",
+                                "Capell\\Core\\Models\\AssetAttachment(Illuminate\\Database\\Eloquent\\Model&Capell\\Core\\Models\\Contracts\\Userstampable $model):void",
+                                []
+                            ],
+                            "entry": [
+                                "Capell\\LayoutBuilder\\Listeners\\RefuseUnreviewedLayoutChangeListener",
+                                "handleAttachmentChanging"
+                            ]
+                        }
+                    ],
+                    "eloquent.creating: Capell\\Core\\Models\\Translation": [
+                        {
+                            "after": null,
+                            "before": "Capell\\Core\\Listeners\\PageTranslationCreatingListener",
+                            "entry": [
+                                "Capell\\LayoutBuilder\\Listeners\\RefuseUnreviewedLayoutChangeListener",
+                                "handleTranslationChanging"
+                            ]
+                        }
+                    ],
+                    "eloquent.creating: Capell\\LayoutBuilder\\Models\\Widget": [
+                        {
+                            "after": null,
+                            "before": [
+                                "<package:core>/src/Models/Concerns/HasUserstamps.php",
+                                "Capell\\LayoutBuilder\\Models\\Widget(Illuminate\\Database\\Eloquent\\Model&Capell\\Core\\Models\\Contracts\\Userstampable $model):void",
+                                []
+                            ],
+                            "entry": [
+                                "Capell\\LayoutBuilder\\Listeners\\RefuseUnreviewedLayoutChangeListener",
+                                "handleWidgetCreating"
+                            ]
+                        }
+                    ],
+                    "eloquent.creating: Capell\\LayoutBuilder\\Models\\WidgetAsset": [
+                        {
+                            "after": null,
+                            "before": [
+                                "<package:core>/src/Models/Concerns/HasUserstamps.php",
+                                "Capell\\LayoutBuilder\\Models\\WidgetAsset(Illuminate\\Database\\Eloquent\\Model&Capell\\Core\\Models\\Contracts\\Userstampable $model):void",
+                                []
+                            ],
+                            "entry": [
+                                "Capell\\LayoutBuilder\\Listeners\\RefuseUnreviewedLayoutChangeListener",
+                                "handleItemChanging"
+                            ]
+                        }
+                    ],
+                    "eloquent.deleted: Capell\\Core\\Models\\Blueprint": [
+                        {
+                            "after": null,
+                            "before": [
+                                "<package:core>/src/Models/Concerns/HasDefault.php",
+                                "Capell\\Core\\Models\\Blueprint(Illuminate\\Database\\Eloquent\\Model $model):void",
+                                []
+                            ],
+                            "entry": [
+                                "Capell\\LayoutBuilder\\Listeners\\AnnouncePageTextChange",
+                                "handleTypeDeleted"
+                            ]
+                        }
+                    ],
                     "eloquent.deleted: Capell\\Core\\Models\\Media": [
                         {
                             "after": null,
@@ -1126,6 +1356,18 @@
                     ],
                     "eloquent.deleted: Capell\\LayoutBuilder\\Models\\Widget": [
                         {
+                            "after": null,
+                            "before": [
+                                "<package:core>/src/Models/Concerns/HasPublishDates.php",
+                                "static Capell\\LayoutBuilder\\Models\\Widget(Illuminate\\Database\\Eloquent\\Model $record):void",
+                                []
+                            ],
+                            "entry": [
+                                "Capell\\LayoutBuilder\\Listeners\\AnnouncePageTextChange",
+                                "handleWidgetDeleted"
+                            ]
+                        },
+                        {
                             "after": [
                                 "<vendor>/spatie/laravel-activitylog/src/Traits/LogsActivity.php",
                                 "Capell\\LayoutBuilder\\Models\\Widget(Illuminate\\Database\\Eloquent\\Model $model):",
@@ -1135,6 +1377,62 @@
                             ],
                             "before": null,
                             "entry": "Capell\\Frontend\\Support\\Cache\\FrontendCacheInvalidationObserver@deleted"
+                        }
+                    ],
+                    "eloquent.deleting: Capell\\Core\\Models\\Layout": [
+                        {
+                            "after": null,
+                            "before": [
+                                "<vendor>/spatie/laravel-medialibrary/src/InteractsWithMedia.php",
+                                "Capell\\Core\\Models\\Layout(Spatie\\MediaLibrary\\HasMedia $model):",
+                                []
+                            ],
+                            "entry": [
+                                "Capell\\LayoutBuilder\\Listeners\\RefuseUnreviewedLayoutChangeListener",
+                                "handleLayoutDeleting"
+                            ]
+                        }
+                    ],
+                    "eloquent.deleting: Capell\\Core\\Models\\Translation": [
+                        {
+                            "after": null,
+                            "before": [
+                                "<vendor>/spatie/laravel-medialibrary/src/InteractsWithMedia.php",
+                                "Capell\\Core\\Models\\Translation(Spatie\\MediaLibrary\\HasMedia $model):",
+                                []
+                            ],
+                            "entry": [
+                                "Capell\\LayoutBuilder\\Listeners\\RefuseUnreviewedLayoutChangeListener",
+                                "handleTranslationChanging"
+                            ]
+                        }
+                    ],
+                    "eloquent.deleting: Capell\\LayoutBuilder\\Models\\Widget": [
+                        {
+                            "after": null,
+                            "before": [
+                                "<vendor>/spatie/laravel-medialibrary/src/InteractsWithMedia.php",
+                                "Capell\\LayoutBuilder\\Models\\Widget(Spatie\\MediaLibrary\\HasMedia $model):",
+                                []
+                            ],
+                            "entry": [
+                                "Capell\\LayoutBuilder\\Listeners\\RefuseUnreviewedLayoutChangeListener",
+                                "handleWidgetDeleting"
+                            ]
+                        }
+                    ],
+                    "eloquent.deleting: Capell\\LayoutBuilder\\Models\\WidgetAsset": [
+                        {
+                            "after": null,
+                            "before": [
+                                "<vendor>/spatie/laravel-medialibrary/src/InteractsWithMedia.php",
+                                "Capell\\LayoutBuilder\\Models\\WidgetAsset(Spatie\\MediaLibrary\\HasMedia $model):",
+                                []
+                            ],
+                            "entry": [
+                                "Capell\\LayoutBuilder\\Listeners\\RefuseUnreviewedLayoutChangeListener",
+                                "handleItemDeleting"
+                            ]
                         }
                     ],
                     "eloquent.restored: Capell\\Core\\Models\\Media": [
@@ -1195,6 +1493,18 @@
                                 []
                             ],
                             "entry": [
+                                "Capell\\LayoutBuilder\\Listeners\\LetDemoLayoutsFollowTheirSiteListener",
+                                "handleSiteSaved"
+                            ]
+                        },
+                        {
+                            "after": null,
+                            "before": [
+                                "<package:core>/src/Models/Concerns/HasDefault.php",
+                                "Capell\\Core\\Models\\Site(Illuminate\\Database\\Eloquent\\Model $model):void",
+                                []
+                            ],
+                            "entry": [
                                 "Capell\\LayoutBuilder\\Listeners\\MaintainPublicWidgetSnapshotsListener",
                                 "handleSiteSaved"
                             ]
@@ -1211,7 +1521,89 @@
                             ]
                         }
                     ],
+                    "eloquent.saving: Capell\\Core\\Models\\Layout": [
+                        {
+                            "after": null,
+                            "before": "Capell\\Core\\Observers\\LayoutObserver@saving",
+                            "entry": [
+                                "Capell\\LayoutBuilder\\Listeners\\KeepItemsWithTheirWidgetListener",
+                                "handleSaving"
+                            ]
+                        }
+                    ],
+                    "eloquent.updated: Capell\\Core\\Models\\Layout": [
+                        {
+                            "after": null,
+                            "before": [
+                                "<vendor>/spatie/laravel-activitylog/src/Traits/LogsActivity.php",
+                                "Capell\\Core\\Models\\Layout(Illuminate\\Database\\Eloquent\\Model $model):",
+                                {
+                                    "eventName": "updated"
+                                }
+                            ],
+                            "entry": [
+                                "Capell\\LayoutBuilder\\Listeners\\KeepItemsWithTheirWidgetListener",
+                                "handleUpdated"
+                            ]
+                        }
+                    ],
+                    "eloquent.updated: Capell\\LayoutBuilder\\Models\\Widget": [
+                        {
+                            "after": null,
+                            "before": [
+                                "<vendor>/spatie/laravel-activitylog/src/Traits/LogsActivity.php",
+                                "Capell\\LayoutBuilder\\Models\\Widget(Illuminate\\Database\\Eloquent\\Model $model):",
+                                {
+                                    "eventName": "updated"
+                                }
+                            ],
+                            "entry": [
+                                "Capell\\LayoutBuilder\\Listeners\\AnnouncePageTextChange",
+                                "handleWidgetUpdated"
+                            ]
+                        }
+                    ],
+                    "eloquent.updating: Capell\\Core\\Models\\AssetAttachment": [
+                        {
+                            "after": null,
+                            "before": [
+                                "<package:core>/src/Models/Concerns/HasUserstamps.php",
+                                "Capell\\Core\\Models\\AssetAttachment(Illuminate\\Database\\Eloquent\\Model&Capell\\Core\\Models\\Contracts\\Userstampable $model):void",
+                                []
+                            ],
+                            "entry": [
+                                "Capell\\LayoutBuilder\\Listeners\\RefuseUnreviewedLayoutChangeListener",
+                                "handleAttachmentChanging"
+                            ]
+                        }
+                    ],
+                    "eloquent.updating: Capell\\Core\\Models\\Layout": [
+                        {
+                            "after": null,
+                            "before": [
+                                "<package:core>/src/Models/Concerns/HasUserstamps.php",
+                                "Capell\\Core\\Models\\Layout(Illuminate\\Database\\Eloquent\\Model&Capell\\Core\\Models\\Contracts\\Userstampable $model):void",
+                                []
+                            ],
+                            "entry": [
+                                "Capell\\LayoutBuilder\\Listeners\\RefuseUnreviewedLayoutChangeListener",
+                                "handleLayoutUpdating"
+                            ]
+                        }
+                    ],
                     "eloquent.updating: Capell\\Core\\Models\\Translation": [
+                        {
+                            "after": null,
+                            "before": [
+                                "<package:core>/src/Models/Concerns/HasUserstamps.php",
+                                "Capell\\Core\\Models\\Translation(Illuminate\\Database\\Eloquent\\Model&Capell\\Core\\Models\\Contracts\\Userstampable $model):void",
+                                []
+                            ],
+                            "entry": [
+                                "Capell\\LayoutBuilder\\Listeners\\RefuseUnreviewedLayoutChangeListener",
+                                "handleTranslationChanging"
+                            ]
+                        },
                         {
                             "after": null,
                             "before": [
@@ -1223,6 +1615,34 @@
                                 "<package>/src/BlockLibrary/Providers/BlockLibraryServiceProvider.php",
                                 "static Capell\\BlockLibrary\\Providers\\BlockLibraryServiceProvider(Capell\\Core\\Models\\Translation $translation):void source=19ac1ba99fd78356349b3fa5c3f7b545",
                                 []
+                            ]
+                        }
+                    ],
+                    "eloquent.updating: Capell\\LayoutBuilder\\Models\\Widget": [
+                        {
+                            "after": null,
+                            "before": [
+                                "<package:core>/src/Models/Concerns/HasUserstamps.php",
+                                "Capell\\LayoutBuilder\\Models\\Widget(Illuminate\\Database\\Eloquent\\Model&Capell\\Core\\Models\\Contracts\\Userstampable $model):void",
+                                []
+                            ],
+                            "entry": [
+                                "Capell\\LayoutBuilder\\Listeners\\RefuseUnreviewedLayoutChangeListener",
+                                "handleWidgetUpdating"
+                            ]
+                        }
+                    ],
+                    "eloquent.updating: Capell\\LayoutBuilder\\Models\\WidgetAsset": [
+                        {
+                            "after": null,
+                            "before": [
+                                "<package:core>/src/Models/Concerns/HasUserstamps.php",
+                                "Capell\\LayoutBuilder\\Models\\WidgetAsset(Illuminate\\Database\\Eloquent\\Model&Capell\\Core\\Models\\Contracts\\Userstampable $model):void",
+                                []
+                            ],
+                            "entry": [
+                                "Capell\\LayoutBuilder\\Listeners\\RefuseUnreviewedLayoutChangeListener",
+                                "handleItemChanging"
                             ]
                         }
                     ]
@@ -2490,6 +2910,14 @@
                         "context"
                     ],
                     [
+                        "content-widget",
+                        "renderable:asset:capell-content-sections::section.asset",
+                        "Capell\\Core\\Data\\RenderableDefinitionData",
+                        "Capell\\Core\\Support\\Renderables\\RenderableRegistry",
+                        "runtime",
+                        "context"
+                    ],
+                    [
                         "builder-block",
                         "builder-block:Capell\\BlockLibrary\\Filament\\BuilderBlocks\\AccordionBlock",
                         "Capell\\BlockLibrary\\Filament\\BuilderBlocks\\AccordionBlock",
@@ -3483,6 +3911,11 @@
                         [
                             "content-widget",
                             "renderable:layout-widget:capell.widget.pages",
+                            "Capell\\Core\\Data\\RenderableDefinitionData"
+                        ],
+                        [
+                            "content-widget",
+                            "renderable:asset:capell-content-sections::section.asset",
                             "Capell\\Core\\Data\\RenderableDefinitionData"
                         ]
                     ],
@@ -8564,9 +8997,35 @@
                             ]
                         }
                     },
+                    "Capell\\Core\\Support\\PublicRead\\PublicPageTextRegistry": {
+                        "items": {
+                            "capell-app/layout-builder": [
+                                "Capell\\LayoutBuilder\\Support\\PublicPageText\\LayoutHidesPublicPageText",
+                                []
+                            ]
+                        }
+                    },
+                    "Capell\\Core\\Support\\Publishing\\ScheduledPublicationRegistry": {
+                        "items": {
+                            "Capell\\LayoutBuilder\\Models\\Widget": "Capell\\LayoutBuilder\\Models\\Widget"
+                        }
+                    },
                     "Capell\\Core\\Support\\Renderables\\RenderableRegistry": {
                         "definitions": {
                             "asset": {
+                                "capell-content-sections::section.asset": [
+                                    "Capell\\Core\\Data\\RenderableDefinitionData",
+                                    {
+                                        "adminPreview": null,
+                                        "assetComponent": null,
+                                        "blade": "capell-content-sections::section.asset",
+                                        "contribution": null,
+                                        "key": "capell-content-sections::section.asset",
+                                        "livewire": null,
+                                        "type": "asset",
+                                        "viewDataResolver": null
+                                    }
+                                ],
                                 "capell.asset.section.team-member": [
                                     "Capell\\Core\\Data\\RenderableDefinitionData",
                                     {
@@ -9226,6 +9685,19 @@
                             "blade": "capell::components.section.team-member",
                             "contribution": null,
                             "key": "capell.asset.section.team-member",
+                            "livewire": null,
+                            "type": "asset",
+                            "viewDataResolver": null
+                        }
+                    ],
+                    [
+                        "Capell\\Core\\Data\\RenderableDefinitionData",
+                        {
+                            "adminPreview": null,
+                            "assetComponent": null,
+                            "blade": "capell-content-sections::section.asset",
+                            "contribution": null,
+                            "key": "capell-content-sections::section.asset",
                             "livewire": null,
                             "type": "asset",
                             "viewDataResolver": null
@@ -9899,14 +10371,17 @@
                     "capell-admin:page-editor-provider": [
                         "Capell\\LayoutBuilder\\Support\\Admin\\VisualEditorPageEditorProvider"
                     ],
-                    "capell-admin:page-header-actions": [
-                        "Capell\\LayoutBuilder\\Filament\\Extenders\\VisualEditorPageHeaderActionExtender"
-                    ],
                     "capell-admin:page-resource-page-extender": [
                         "Capell\\LayoutBuilder\\Filament\\Extenders\\VisualEditorPageResourcePageExtender"
                     ],
                     "capell.admin.block_picker_metadata_provider": [
                         "Capell\\BlockLibrary\\Support\\BlockPickerMetadataAdapter"
+                    ],
+                    "capell.admin.names-changed-fields": [
+                        "Capell\\LayoutBuilder\\Support\\Rollback\\PageHeadlineName"
+                    ],
+                    "capell.admin.reads-package-changes": [
+                        "Capell\\LayoutBuilder\\Support\\Rollback\\LayoutContentChanges"
                     ],
                     "capell.content-graph.extractor": [
                         "Capell\\LayoutBuilder\\Support\\ContentGraph\\Extractors\\WidgetAssetContentGraphExtractor",
@@ -9921,13 +10396,20 @@
                     "capell.frontend.public-fragment-url-resolver": [
                         "Capell\\ContentSections\\Fragments\\ContentSectionsFragmentUrlResolver"
                     ],
+                    "capell.keeps-media-in-trash": [
+                        "Capell\\LayoutBuilder\\Support\\Rollback\\WidgetPicturesInHistory"
+                    ],
                     "capell.layout_builder.public_layout_widget_payload_contributor": [
                         "Capell\\ContentSections\\Support\\SectionPublicLayoutWidgetPayloadContributor"
                     ],
                     "capell.layout_schema.extenders": [
                         "Capell\\LayoutBuilder\\Filament\\Resources\\Layouts\\Schemas\\Extenders\\LayoutSchemaExtender"
                     ],
+                    "capell.page-draft-parts": [
+                        "Capell\\LayoutBuilder\\Support\\EditorDraft\\EditorDraftPart"
+                    ],
                     "capell.page-state-contributors": [
+                        "Capell\\LayoutBuilder\\Support\\Rollback\\LayoutContentPageStateContributor",
                         "Capell\\LayoutBuilder\\Support\\Rollback\\LayoutWidgetsPageStateContributor"
                     ],
                     "capell.page_schema.extenders": [
@@ -9939,6 +10421,9 @@
                     ],
                     "capell.theme_schema.extenders": [
                         "Capell\\Hero\\Filament\\Extenders\\HeroBackgroundThemeSchemaExtender"
+                    ],
+                    "capell.upgrade-steps": [
+                        "Capell\\LayoutBuilder\\Support\\Upgrade\\RefreshPageTextCopiesUpgradeStep"
                     ],
                     "capell.widget_asset_configurator.extenders": [
                         "Capell\\Hero\\Filament\\Extenders\\HeroBackgroundWidgetAssetSchemaExtender"
@@ -9953,6 +10438,12 @@
                         "Capell\\LayoutBuilder\\Support\\ContentGraph\\Extractors\\WidgetContentGraphExtractor",
                         "Capell\\LayoutBuilder\\Support\\ContentGraph\\Extractors\\LayoutWidgetContentGraphExtractor",
                         "Capell\\LayoutBuilder\\Support\\ContentGraph\\Extractors\\PageWidgetExtensionContentGraphExtractor"
+                    ],
+                    "capell.page-draft-parts": [
+                        "Capell\\LayoutBuilder\\Support\\EditorDraft\\EditorDraftPart"
+                    ],
+                    "capell.upgrade-steps": [
+                        "Capell\\LayoutBuilder\\Support\\Upgrade\\RefreshPageTextCopiesUpgradeStep"
                     ]
                 },
                 "tags": {
@@ -9962,14 +10453,17 @@
                     "capell-admin:page-editor-provider": [
                         "Capell\\LayoutBuilder\\Support\\Admin\\VisualEditorPageEditorProvider"
                     ],
-                    "capell-admin:page-header-actions": [
-                        "Capell\\LayoutBuilder\\Filament\\Extenders\\VisualEditorPageHeaderActionExtender"
-                    ],
                     "capell-admin:page-resource-page-extender": [
                         "Capell\\LayoutBuilder\\Filament\\Extenders\\VisualEditorPageResourcePageExtender"
                     ],
                     "capell.admin.block_picker_metadata_provider": [
                         "Capell\\BlockLibrary\\Support\\BlockPickerMetadataAdapter"
+                    ],
+                    "capell.admin.names-changed-fields": [
+                        "Capell\\LayoutBuilder\\Support\\Rollback\\PageHeadlineName"
+                    ],
+                    "capell.admin.reads-package-changes": [
+                        "Capell\\LayoutBuilder\\Support\\Rollback\\LayoutContentChanges"
                     ],
                     "capell.content-graph.extractor": [
                         "Capell\\LayoutBuilder\\Support\\ContentGraph\\Extractors\\WidgetAssetContentGraphExtractor",
@@ -9984,13 +10478,20 @@
                     "capell.frontend.public-fragment-url-resolver": [
                         "Capell\\ContentSections\\Fragments\\ContentSectionsFragmentUrlResolver"
                     ],
+                    "capell.keeps-media-in-trash": [
+                        "Capell\\LayoutBuilder\\Support\\Rollback\\WidgetPicturesInHistory"
+                    ],
                     "capell.layout_builder.public_layout_widget_payload_contributor": [
                         "Capell\\ContentSections\\Support\\SectionPublicLayoutWidgetPayloadContributor"
                     ],
                     "capell.layout_schema.extenders": [
                         "Capell\\LayoutBuilder\\Filament\\Resources\\Layouts\\Schemas\\Extenders\\LayoutSchemaExtender"
                     ],
+                    "capell.page-draft-parts": [
+                        "Capell\\LayoutBuilder\\Support\\EditorDraft\\EditorDraftPart"
+                    ],
                     "capell.page-state-contributors": [
+                        "Capell\\LayoutBuilder\\Support\\Rollback\\LayoutContentPageStateContributor",
                         "Capell\\LayoutBuilder\\Support\\Rollback\\LayoutWidgetsPageStateContributor"
                     ],
                     "capell.page_schema.extenders": [
@@ -10002,6 +10503,9 @@
                     ],
                     "capell.theme_schema.extenders": [
                         "Capell\\Hero\\Filament\\Extenders\\HeroBackgroundThemeSchemaExtender"
+                    ],
+                    "capell.upgrade-steps": [
+                        "Capell\\LayoutBuilder\\Support\\Upgrade\\RefreshPageTextCopiesUpgradeStep"
                     ],
                     "capell.widget_asset_configurator.extenders": [
                         "Capell\\Hero\\Filament\\Extenders\\HeroBackgroundWidgetAssetSchemaExtender"
@@ -10016,6 +10520,12 @@
                         "Capell\\LayoutBuilder\\Support\\ContentGraph\\Extractors\\WidgetContentGraphExtractor",
                         "Capell\\LayoutBuilder\\Support\\ContentGraph\\Extractors\\LayoutWidgetContentGraphExtractor",
                         "Capell\\LayoutBuilder\\Support\\ContentGraph\\Extractors\\PageWidgetExtensionContentGraphExtractor"
+                    ],
+                    "capell.page-draft-parts": [
+                        "Capell\\LayoutBuilder\\Support\\EditorDraft\\EditorDraftPart"
+                    ],
+                    "capell.upgrade-steps": [
+                        "Capell\\LayoutBuilder\\Support\\Upgrade\\RefreshPageTextCopiesUpgradeStep"
                     ]
                 },
                 "vendor-assets": [
@@ -10339,8 +10849,14 @@
                     "capell.frontend.public-fragment-url-resolver": [
                         "Capell\\ContentSections\\Fragments\\ContentSectionsFragmentUrlResolver"
                     ],
+                    "capell.page-draft-parts": [
+                        "Capell\\LayoutBuilder\\Support\\EditorDraft\\EditorDraftPart"
+                    ],
                     "capell.theme_schema.extenders": [
                         "Capell\\Hero\\Filament\\Extenders\\HeroBackgroundThemeSchemaExtender"
+                    ],
+                    "capell.upgrade-steps": [
+                        "Capell\\LayoutBuilder\\Support\\Upgrade\\RefreshPageTextCopiesUpgradeStep"
                     ],
                     "capell.widget_asset_configurator.extenders": [
                         "Capell\\Hero\\Filament\\Extenders\\HeroBackgroundWidgetAssetSchemaExtender"
@@ -10355,6 +10871,12 @@
                         "Capell\\LayoutBuilder\\Support\\ContentGraph\\Extractors\\WidgetContentGraphExtractor",
                         "Capell\\LayoutBuilder\\Support\\ContentGraph\\Extractors\\LayoutWidgetContentGraphExtractor",
                         "Capell\\LayoutBuilder\\Support\\ContentGraph\\Extractors\\PageWidgetExtensionContentGraphExtractor"
+                    ],
+                    "capell.page-draft-parts": [
+                        "Capell\\LayoutBuilder\\Support\\EditorDraft\\EditorDraftPart"
+                    ],
+                    "capell.upgrade-steps": [
+                        "Capell\\LayoutBuilder\\Support\\Upgrade\\RefreshPageTextCopiesUpgradeStep"
                     ]
                 },
                 "tags": {
@@ -10367,8 +10889,14 @@
                     "capell.frontend.public-fragment-url-resolver": [
                         "Capell\\ContentSections\\Fragments\\ContentSectionsFragmentUrlResolver"
                     ],
+                    "capell.page-draft-parts": [
+                        "Capell\\LayoutBuilder\\Support\\EditorDraft\\EditorDraftPart"
+                    ],
                     "capell.theme_schema.extenders": [
                         "Capell\\Hero\\Filament\\Extenders\\HeroBackgroundThemeSchemaExtender"
+                    ],
+                    "capell.upgrade-steps": [
+                        "Capell\\LayoutBuilder\\Support\\Upgrade\\RefreshPageTextCopiesUpgradeStep"
                     ],
                     "capell.widget_asset_configurator.extenders": [
                         "Capell\\Hero\\Filament\\Extenders\\HeroBackgroundWidgetAssetSchemaExtender"
@@ -10383,6 +10911,12 @@
                         "Capell\\LayoutBuilder\\Support\\ContentGraph\\Extractors\\WidgetContentGraphExtractor",
                         "Capell\\LayoutBuilder\\Support\\ContentGraph\\Extractors\\LayoutWidgetContentGraphExtractor",
                         "Capell\\LayoutBuilder\\Support\\ContentGraph\\Extractors\\PageWidgetExtensionContentGraphExtractor"
+                    ],
+                    "capell.page-draft-parts": [
+                        "Capell\\LayoutBuilder\\Support\\EditorDraft\\EditorDraftPart"
+                    ],
+                    "capell.upgrade-steps": [
+                        "Capell\\LayoutBuilder\\Support\\Upgrade\\RefreshPageTextCopiesUpgradeStep"
                     ]
                 },
                 "views": {
@@ -11588,6 +12122,14 @@
                     "context"
                 ],
                 [
+                    "content-widget",
+                    "renderable:asset:capell-content-sections::section.asset",
+                    "Capell\\Core\\Data\\RenderableDefinitionData",
+                    "Capell\\Core\\Support\\Renderables\\RenderableRegistry",
+                    "runtime",
+                    "context"
+                ],
+                [
                     "builder-block",
                     "builder-block:Capell\\BlockLibrary\\Filament\\BuilderBlocks\\AccordionBlock",
                     "Capell\\BlockLibrary\\Filament\\BuilderBlocks\\AccordionBlock",
@@ -11752,12 +12294,12 @@
         "foundation-theme": {
             "source": {
                 "ref": "HEAD",
-                "commit": "8283fa04129fc15b703802d2314f2e0745ab4405",
+                "commit": "6df9263187efeb92011ecbce40685be891f2829c",
                 "providers": {
-                    "BlockLibrary/Providers/BlockLibraryServiceProvider.php": "2ca168777f85320f16ab7723cb28aac0ba96cb8d0725ab7fa1397788b726b739",
-                    "ContentSections/Providers/ContentSectionsServiceProvider.php": "724086d2f7d9a6393d4fc68491943e38abbe98049ac86523db151731c4f27960",
+                    "BlockLibrary/Providers/BlockLibraryServiceProvider.php": "95cb2f10963e5d8f23a06a649e8f1eb56d586ff36e9c9f311e365c84561f30be",
+                    "ContentSections/Providers/ContentSectionsServiceProvider.php": "830ac4e7698a34c2f82187668fa406ba747cc73ffa4ee44318e35646eec5ddc9",
                     "Hero/Providers/HeroServiceProvider.php": "fcb77f05b5a4ef630620679c26b7159c2829958b40d13b3172111200aaae2072",
-                    "LayoutBuilderServiceProvider.php": "021eb83a9b2d931526cfc901393d2b8195e9dac04ffce6105ce6574593c61ed7",
+                    "LayoutBuilderServiceProvider.php": "3ace93867ceec2a8dd8417d997efe7bbcbbe68e09006abf4e0e5c114692d9d64",
                     "Providers/AbstractFoundationWidgetServiceProvider.php": "4b8f10bf74dd1b821c7e81558fc3df8a0f0bbba4ee0551446657233441679cf8",
                     "Providers/MigrationMetadataServiceProvider.php": "0351ed482dea2e7136ed1ed1f9052ab3dcf4c80152482cd797b20697d465e582"
                 },
@@ -12381,16 +12923,6 @@
                         ],
                         "shared": true
                     },
-                    "Capell\\LayoutBuilder\\Filament\\Extenders\\VisualEditorPageHeaderActionExtender": {
-                        "concrete": [
-                            "<package>/src/Support/LayoutBuilderAdminRegistrar.php",
-                            "Capell\\LayoutBuilder\\Support\\LayoutBuilderAdminRegistrar():object bound=Capell\\LayoutBuilder\\Support\\LayoutBuilderAdminRegistrar source=ec81f8385fd40a28361f1840199e2b0d",
-                            {
-                                "class": "Capell\\LayoutBuilder\\Filament\\Extenders\\VisualEditorPageHeaderActionExtender"
-                            }
-                        ],
-                        "shared": true
-                    },
                     "Capell\\LayoutBuilder\\Filament\\Extenders\\VisualEditorPageResourcePageExtender": {
                         "concrete": [
                             "<package>/src/Support/LayoutBuilderAdminRegistrar.php",
@@ -12417,6 +12949,17 @@
                             "Capell\\LayoutBuilder\\Support\\LayoutBuilderAdminRegistrar():object bound=Capell\\LayoutBuilder\\Support\\LayoutBuilderAdminRegistrar source=ec81f8385fd40a28361f1840199e2b0d",
                             {
                                 "class": "Capell\\LayoutBuilder\\Filament\\Resources\\Pages\\Schemas\\Extenders\\PageSchemaExtender"
+                            }
+                        ],
+                        "shared": true
+                    },
+                    "Capell\\LayoutBuilder\\Listeners\\KeepItemsWithTheirWidgetListener": {
+                        "concrete": [
+                            "<vendor>/laravel/framework/src/Illuminate/Container/Container.php",
+                            "Illuminate\\Container\\Container( $container,  $parameters): bound=Illuminate\\Foundation\\Application",
+                            {
+                                "abstract": "Capell\\LayoutBuilder\\Listeners\\KeepItemsWithTheirWidgetListener",
+                                "concrete": "Capell\\LayoutBuilder\\Listeners\\KeepItemsWithTheirWidgetListener"
                             }
                         ],
                         "shared": true
@@ -12472,6 +13015,16 @@
                     "capell::widget.asset.testimonials": "Capell\\FoundationTheme\\View\\Components\\Widget\\Asset",
                     "capell::widget.asset.widgets": "Capell\\FoundationTheme\\View\\Components\\Widget\\Asset",
                     "capell::widget.hero": "Capell\\Hero\\View\\Components\\Widget\\Hero",
+                    "capell::widget.modern.alternating-content": "Capell\\FoundationTheme\\View\\Components\\Widget\\Asset\\Modern",
+                    "capell::widget.modern.card-grid": "Capell\\FoundationTheme\\View\\Components\\Widget\\Asset\\Modern",
+                    "capell::widget.modern.faq-section": "Capell\\FoundationTheme\\View\\Components\\Widget\\Asset\\Modern",
+                    "capell::widget.modern.feature-list": "Capell\\FoundationTheme\\View\\Components\\Widget\\Asset\\Modern",
+                    "capell::widget.modern.image-gallery": "Capell\\FoundationTheme\\View\\Components\\Widget\\Asset\\Modern",
+                    "capell::widget.modern.pricing-table": "Capell\\FoundationTheme\\View\\Components\\Widget\\Asset\\Modern",
+                    "capell::widget.modern.process-steps": "Capell\\FoundationTheme\\View\\Components\\Widget\\Asset\\Modern",
+                    "capell::widget.modern.stats-section": "Capell\\FoundationTheme\\View\\Components\\Widget\\Asset\\Modern",
+                    "capell::widget.modern.team-members": "Capell\\FoundationTheme\\View\\Components\\Widget\\Asset\\Modern",
+                    "capell::widget.modern.testimonials": "Capell\\FoundationTheme\\View\\Components\\Widget\\Asset\\Modern",
                     "capell::widget.page.breadcrumbs": "Capell\\FoundationTheme\\View\\Components\\Widget\\Page\\Breadcrumbs",
                     "capell::widget.page.children": "Capell\\FoundationTheme\\View\\Components\\Widget\\Page\\Children",
                     "capell::widget.page.content": "Capell\\FoundationTheme\\View\\Components\\Widget\\Page\\Content",
@@ -12749,6 +13302,12 @@
                             }
                         ]
                     ],
+                    "eloquent.created: Capell\\LayoutBuilder\\Models\\Widget": [
+                        [
+                            "Capell\\LayoutBuilder\\Listeners\\AnnouncePageTextChange",
+                            "handleWidgetCreated"
+                        ]
+                    ],
                     "eloquent.creating: Capell\\ContentSections\\Models\\Section": [
                         [
                             "<package:core>/src/Models/Concerns/HasUserstamps.php",
@@ -12757,10 +13316,39 @@
                         ],
                         "Capell\\ContentSections\\Observers\\SectionObserver@creating"
                     ],
+                    "eloquent.creating: Capell\\Core\\Models\\AssetAttachment": [
+                        [
+                            "Capell\\LayoutBuilder\\Listeners\\RefuseUnreviewedLayoutChangeListener",
+                            "handleAttachmentChanging"
+                        ]
+                    ],
+                    "eloquent.creating: Capell\\Core\\Models\\Translation": [
+                        [
+                            "Capell\\LayoutBuilder\\Listeners\\RefuseUnreviewedLayoutChangeListener",
+                            "handleTranslationChanging"
+                        ]
+                    ],
+                    "eloquent.creating: Capell\\LayoutBuilder\\Models\\Widget": [
+                        [
+                            "Capell\\LayoutBuilder\\Listeners\\RefuseUnreviewedLayoutChangeListener",
+                            "handleWidgetCreating"
+                        ]
+                    ],
+                    "eloquent.creating: Capell\\LayoutBuilder\\Models\\WidgetAsset": [
+                        [
+                            "Capell\\LayoutBuilder\\Listeners\\RefuseUnreviewedLayoutChangeListener",
+                            "handleItemChanging"
+                        ]
+                    ],
                     "eloquent.deleted: Capell\\ContentSections\\Models\\Section": [
                         [
                             "<package>/src/ContentSections/Providers/ContentSectionsServiceProvider.php",
                             "Capell\\ContentSections\\Providers\\ContentSectionsServiceProvider(Capell\\ContentSections\\Models\\Section $section):void bound=Capell\\ContentSections\\Providers\\ContentSectionsServiceProvider source=f4014cc92b6e82e2890f0c571fb585d3",
+                            []
+                        ],
+                        [
+                            "<package:core>/src/Models/Concerns/HasPublishDates.php",
+                            "static Capell\\ContentSections\\Models\\Section(Illuminate\\Database\\Eloquent\\Model $record):void",
                             []
                         ],
                         [
@@ -12770,7 +13358,18 @@
                                 "eventName": "deleted"
                             }
                         ],
+                        [
+                            "<package>/src/ContentSections/Models/Concerns/SectionNestedSet.php",
+                            "static Capell\\ContentSections\\Models\\Section(Capell\\ContentSections\\Models\\Section $model):void source=e3e12df8cbd460f1b78f1f453e2d14c7",
+                            []
+                        ],
                         "Capell\\ContentSections\\Observers\\SectionObserver@deleted"
+                    ],
+                    "eloquent.deleted: Capell\\Core\\Models\\Blueprint": [
+                        [
+                            "Capell\\LayoutBuilder\\Listeners\\AnnouncePageTextChange",
+                            "handleTypeDeleted"
+                        ]
                     ],
                     "eloquent.deleted: Capell\\Core\\Models\\Media": [
                         [
@@ -12787,9 +13386,17 @@
                         ]
                     ],
                     "eloquent.deleted: Capell\\LayoutBuilder\\Models\\Widget": [
+                        [
+                            "Capell\\LayoutBuilder\\Listeners\\AnnouncePageTextChange",
+                            "handleWidgetDeleted"
+                        ],
                         "Capell\\Frontend\\Support\\Cache\\FrontendCacheInvalidationObserver@deleted"
                     ],
                     "eloquent.deleting: Capell\\ContentSections\\Models\\Section": [
+                        [
+                            "Capell\\LayoutBuilder\\Listeners\\RefuseUnreviewedLayoutChangeListener",
+                            "handleSectionDeleting"
+                        ],
                         [
                             "<vendor>/spatie/laravel-medialibrary/src/InteractsWithMedia.php",
                             "Capell\\ContentSections\\Models\\Section(Spatie\\MediaLibrary\\HasMedia $model):",
@@ -12806,6 +13413,36 @@
                             []
                         ],
                         "Capell\\ContentSections\\Observers\\SectionObserver@deleting"
+                    ],
+                    "eloquent.deleting: Capell\\Core\\Models\\AssetAttachment": [
+                        [
+                            "Capell\\LayoutBuilder\\Listeners\\RefuseUnreviewedLayoutChangeListener",
+                            "handleAttachmentChanging"
+                        ]
+                    ],
+                    "eloquent.deleting: Capell\\Core\\Models\\Layout": [
+                        [
+                            "Capell\\LayoutBuilder\\Listeners\\RefuseUnreviewedLayoutChangeListener",
+                            "handleLayoutDeleting"
+                        ]
+                    ],
+                    "eloquent.deleting: Capell\\Core\\Models\\Translation": [
+                        [
+                            "Capell\\LayoutBuilder\\Listeners\\RefuseUnreviewedLayoutChangeListener",
+                            "handleTranslationChanging"
+                        ]
+                    ],
+                    "eloquent.deleting: Capell\\LayoutBuilder\\Models\\Widget": [
+                        [
+                            "Capell\\LayoutBuilder\\Listeners\\RefuseUnreviewedLayoutChangeListener",
+                            "handleWidgetDeleting"
+                        ]
+                    ],
+                    "eloquent.deleting: Capell\\LayoutBuilder\\Models\\WidgetAsset": [
+                        [
+                            "Capell\\LayoutBuilder\\Listeners\\RefuseUnreviewedLayoutChangeListener",
+                            "handleItemDeleting"
+                        ]
                     ],
                     "eloquent.restored: Capell\\ContentSections\\Models\\Section": [
                         [
@@ -12834,6 +13471,11 @@
                     ],
                     "eloquent.restoring: Capell\\ContentSections\\Models\\Section": [
                         [
+                            "<package:core>/src/Concerns/HasCapellMedia.php",
+                            "static Capell\\ContentSections\\Models\\Section(Illuminate\\Database\\Eloquent\\Model $owner):void",
+                            []
+                        ],
+                        [
                             "<package:core>/src/Models/Concerns/HasUserstamps.php",
                             "Capell\\ContentSections\\Models\\Section(Illuminate\\Database\\Eloquent\\Model&Capell\\Core\\Models\\Contracts\\Userstampable $model):void",
                             []
@@ -12860,6 +13502,10 @@
                     ],
                     "eloquent.saved: Capell\\Core\\Models\\Site": [
                         [
+                            "Capell\\LayoutBuilder\\Listeners\\LetDemoLayoutsFollowTheirSiteListener",
+                            "handleSiteSaved"
+                        ],
+                        [
                             "Capell\\LayoutBuilder\\Listeners\\MaintainPublicWidgetSnapshotsListener",
                             "handleSiteSaved"
                         ]
@@ -12882,6 +13528,12 @@
                         ],
                         "Capell\\ContentSections\\Observers\\SectionObserver@saving"
                     ],
+                    "eloquent.saving: Capell\\Core\\Models\\Layout": [
+                        [
+                            "Capell\\LayoutBuilder\\Listeners\\KeepItemsWithTheirWidgetListener",
+                            "handleSaving"
+                        ]
+                    ],
                     "eloquent.updated: Capell\\ContentSections\\Models\\Section": [
                         [
                             "<vendor>/spatie/laravel-activitylog/src/Traits/LogsActivity.php",
@@ -12893,12 +13545,32 @@
                     ],
                     "eloquent.updated: Capell\\Core\\Models\\Blueprint": [
                         [
+                            "Capell\\LayoutBuilder\\Listeners\\AnnouncePageTextChange",
+                            "handleTypeUpdated"
+                        ],
+                        [
                             "<package>/src/Support/LayoutBuilderCoreRegistrar.php",
                             "Capell\\LayoutBuilder\\Support\\LayoutBuilderCoreRegistrar(Capell\\Core\\Models\\Blueprint $type):void bound=Capell\\LayoutBuilder\\Support\\LayoutBuilderCoreRegistrar source=28db6e31c116c3a1d4a7262eee93b8f0",
                             []
                         ]
                     ],
+                    "eloquent.updated: Capell\\Core\\Models\\Layout": [
+                        [
+                            "Capell\\LayoutBuilder\\Listeners\\KeepItemsWithTheirWidgetListener",
+                            "handleUpdated"
+                        ]
+                    ],
+                    "eloquent.updated: Capell\\LayoutBuilder\\Models\\Widget": [
+                        [
+                            "Capell\\LayoutBuilder\\Listeners\\AnnouncePageTextChange",
+                            "handleWidgetUpdated"
+                        ]
+                    ],
                     "eloquent.updating: Capell\\ContentSections\\Models\\Section": [
+                        [
+                            "Capell\\LayoutBuilder\\Listeners\\RefuseUnreviewedLayoutChangeListener",
+                            "handleSectionUpdating"
+                        ],
                         [
                             "<package:core>/src/Models/Concerns/HasUserstamps.php",
                             "Capell\\ContentSections\\Models\\Section(Illuminate\\Database\\Eloquent\\Model&Capell\\Core\\Models\\Contracts\\Userstampable $model):void",
@@ -12910,11 +13582,39 @@
                             []
                         ]
                     ],
+                    "eloquent.updating: Capell\\Core\\Models\\AssetAttachment": [
+                        [
+                            "Capell\\LayoutBuilder\\Listeners\\RefuseUnreviewedLayoutChangeListener",
+                            "handleAttachmentChanging"
+                        ]
+                    ],
+                    "eloquent.updating: Capell\\Core\\Models\\Layout": [
+                        [
+                            "Capell\\LayoutBuilder\\Listeners\\RefuseUnreviewedLayoutChangeListener",
+                            "handleLayoutUpdating"
+                        ]
+                    ],
                     "eloquent.updating: Capell\\Core\\Models\\Translation": [
+                        [
+                            "Capell\\LayoutBuilder\\Listeners\\RefuseUnreviewedLayoutChangeListener",
+                            "handleTranslationChanging"
+                        ],
                         [
                             "<package>/src/BlockLibrary/Providers/BlockLibraryServiceProvider.php",
                             "static Capell\\BlockLibrary\\Providers\\BlockLibraryServiceProvider(Capell\\Core\\Models\\Translation $translation):void source=19ac1ba99fd78356349b3fa5c3f7b545",
                             []
+                        ]
+                    ],
+                    "eloquent.updating: Capell\\LayoutBuilder\\Models\\Widget": [
+                        [
+                            "Capell\\LayoutBuilder\\Listeners\\RefuseUnreviewedLayoutChangeListener",
+                            "handleWidgetUpdating"
+                        ]
+                    ],
+                    "eloquent.updating: Capell\\LayoutBuilder\\Models\\WidgetAsset": [
+                        [
+                            "Capell\\LayoutBuilder\\Listeners\\RefuseUnreviewedLayoutChangeListener",
+                            "handleItemChanging"
                         ]
                     ]
                 },
@@ -12984,16 +13684,94 @@
                     ],
                     "Spatie\\LaravelSettings\\Events\\SettingsSaved": [
                         {
-                            "after": [
-                                "<vendor>/spatie/laravel-settings/src/SettingsEventSubscriber.php",
-                                "Spatie\\LaravelSettings\\SettingsEventSubscriber(Spatie\\LaravelSettings\\Events\\SettingsSaved $event): bound=Spatie\\LaravelSettings\\SettingsEventSubscriber",
-                                []
-                            ],
+                            "after": "Capell\\Frontend\\Listeners\\RefreshPublicPagesAfterPackageSettingsSaved",
                             "before": null,
                             "entry": [
                                 "<package:theme-foundation>/src/Providers/FoundationThemeServiceProvider.php",
                                 "Capell\\FoundationTheme\\Providers\\FoundationThemeServiceProvider(Spatie\\LaravelSettings\\Events\\SettingsSaved $event):void bound=Capell\\FoundationTheme\\Providers\\FoundationThemeServiceProvider",
                                 []
+                            ]
+                        }
+                    ],
+                    "eloquent.created: Capell\\LayoutBuilder\\Models\\Widget": [
+                        {
+                            "after": null,
+                            "before": [
+                                "<vendor>/spatie/laravel-activitylog/src/Traits/LogsActivity.php",
+                                "Capell\\LayoutBuilder\\Models\\Widget(Illuminate\\Database\\Eloquent\\Model $model):",
+                                {
+                                    "eventName": "created"
+                                }
+                            ],
+                            "entry": [
+                                "Capell\\LayoutBuilder\\Listeners\\AnnouncePageTextChange",
+                                "handleWidgetCreated"
+                            ]
+                        }
+                    ],
+                    "eloquent.creating: Capell\\Core\\Models\\AssetAttachment": [
+                        {
+                            "after": null,
+                            "before": [
+                                "<package:core>/src/Models/Concerns/HasUserstamps.php",
+                                "Capell\\Core\\Models\\AssetAttachment(Illuminate\\Database\\Eloquent\\Model&Capell\\Core\\Models\\Contracts\\Userstampable $model):void",
+                                []
+                            ],
+                            "entry": [
+                                "Capell\\LayoutBuilder\\Listeners\\RefuseUnreviewedLayoutChangeListener",
+                                "handleAttachmentChanging"
+                            ]
+                        }
+                    ],
+                    "eloquent.creating: Capell\\Core\\Models\\Translation": [
+                        {
+                            "after": null,
+                            "before": "Capell\\Core\\Listeners\\PageTranslationCreatingListener",
+                            "entry": [
+                                "Capell\\LayoutBuilder\\Listeners\\RefuseUnreviewedLayoutChangeListener",
+                                "handleTranslationChanging"
+                            ]
+                        }
+                    ],
+                    "eloquent.creating: Capell\\LayoutBuilder\\Models\\Widget": [
+                        {
+                            "after": null,
+                            "before": [
+                                "<package:core>/src/Models/Concerns/HasUserstamps.php",
+                                "Capell\\LayoutBuilder\\Models\\Widget(Illuminate\\Database\\Eloquent\\Model&Capell\\Core\\Models\\Contracts\\Userstampable $model):void",
+                                []
+                            ],
+                            "entry": [
+                                "Capell\\LayoutBuilder\\Listeners\\RefuseUnreviewedLayoutChangeListener",
+                                "handleWidgetCreating"
+                            ]
+                        }
+                    ],
+                    "eloquent.creating: Capell\\LayoutBuilder\\Models\\WidgetAsset": [
+                        {
+                            "after": null,
+                            "before": [
+                                "<package:core>/src/Models/Concerns/HasUserstamps.php",
+                                "Capell\\LayoutBuilder\\Models\\WidgetAsset(Illuminate\\Database\\Eloquent\\Model&Capell\\Core\\Models\\Contracts\\Userstampable $model):void",
+                                []
+                            ],
+                            "entry": [
+                                "Capell\\LayoutBuilder\\Listeners\\RefuseUnreviewedLayoutChangeListener",
+                                "handleItemChanging"
+                            ]
+                        }
+                    ],
+                    "eloquent.deleted: Capell\\Core\\Models\\Blueprint": [
+                        {
+                            "after": null,
+                            "before": [
+                                "<package:core>/src/Models/Concerns/HasDefault.php",
+                                "Capell\\Core\\Models\\Blueprint(Illuminate\\Database\\Eloquent\\Model $model):void",
+                                []
+                            ],
+                            "entry": [
+                                "Capell\\LayoutBuilder\\Listeners\\AnnouncePageTextChange",
+                                "handleTypeDeleted"
                             ]
                         }
                     ],
@@ -13021,6 +13799,18 @@
                     ],
                     "eloquent.deleted: Capell\\LayoutBuilder\\Models\\Widget": [
                         {
+                            "after": null,
+                            "before": [
+                                "<package:core>/src/Models/Concerns/HasPublishDates.php",
+                                "static Capell\\LayoutBuilder\\Models\\Widget(Illuminate\\Database\\Eloquent\\Model $record):void",
+                                []
+                            ],
+                            "entry": [
+                                "Capell\\LayoutBuilder\\Listeners\\AnnouncePageTextChange",
+                                "handleWidgetDeleted"
+                            ]
+                        },
+                        {
                             "after": [
                                 "<vendor>/spatie/laravel-activitylog/src/Traits/LogsActivity.php",
                                 "Capell\\LayoutBuilder\\Models\\Widget(Illuminate\\Database\\Eloquent\\Model $model):",
@@ -13030,6 +13820,62 @@
                             ],
                             "before": null,
                             "entry": "Capell\\Frontend\\Support\\Cache\\FrontendCacheInvalidationObserver@deleted"
+                        }
+                    ],
+                    "eloquent.deleting: Capell\\Core\\Models\\Layout": [
+                        {
+                            "after": null,
+                            "before": [
+                                "<vendor>/spatie/laravel-medialibrary/src/InteractsWithMedia.php",
+                                "Capell\\Core\\Models\\Layout(Spatie\\MediaLibrary\\HasMedia $model):",
+                                []
+                            ],
+                            "entry": [
+                                "Capell\\LayoutBuilder\\Listeners\\RefuseUnreviewedLayoutChangeListener",
+                                "handleLayoutDeleting"
+                            ]
+                        }
+                    ],
+                    "eloquent.deleting: Capell\\Core\\Models\\Translation": [
+                        {
+                            "after": null,
+                            "before": [
+                                "<vendor>/spatie/laravel-medialibrary/src/InteractsWithMedia.php",
+                                "Capell\\Core\\Models\\Translation(Spatie\\MediaLibrary\\HasMedia $model):",
+                                []
+                            ],
+                            "entry": [
+                                "Capell\\LayoutBuilder\\Listeners\\RefuseUnreviewedLayoutChangeListener",
+                                "handleTranslationChanging"
+                            ]
+                        }
+                    ],
+                    "eloquent.deleting: Capell\\LayoutBuilder\\Models\\Widget": [
+                        {
+                            "after": null,
+                            "before": [
+                                "<vendor>/spatie/laravel-medialibrary/src/InteractsWithMedia.php",
+                                "Capell\\LayoutBuilder\\Models\\Widget(Spatie\\MediaLibrary\\HasMedia $model):",
+                                []
+                            ],
+                            "entry": [
+                                "Capell\\LayoutBuilder\\Listeners\\RefuseUnreviewedLayoutChangeListener",
+                                "handleWidgetDeleting"
+                            ]
+                        }
+                    ],
+                    "eloquent.deleting: Capell\\LayoutBuilder\\Models\\WidgetAsset": [
+                        {
+                            "after": null,
+                            "before": [
+                                "<vendor>/spatie/laravel-medialibrary/src/InteractsWithMedia.php",
+                                "Capell\\LayoutBuilder\\Models\\WidgetAsset(Spatie\\MediaLibrary\\HasMedia $model):",
+                                []
+                            ],
+                            "entry": [
+                                "Capell\\LayoutBuilder\\Listeners\\RefuseUnreviewedLayoutChangeListener",
+                                "handleItemDeleting"
+                            ]
                         }
                     ],
                     "eloquent.restored: Capell\\Core\\Models\\Media": [
@@ -13090,6 +13936,18 @@
                                 []
                             ],
                             "entry": [
+                                "Capell\\LayoutBuilder\\Listeners\\LetDemoLayoutsFollowTheirSiteListener",
+                                "handleSiteSaved"
+                            ]
+                        },
+                        {
+                            "after": null,
+                            "before": [
+                                "<package:core>/src/Models/Concerns/HasDefault.php",
+                                "Capell\\Core\\Models\\Site(Illuminate\\Database\\Eloquent\\Model $model):void",
+                                []
+                            ],
+                            "entry": [
                                 "Capell\\LayoutBuilder\\Listeners\\MaintainPublicWidgetSnapshotsListener",
                                 "handleSiteSaved"
                             ]
@@ -13106,7 +13964,89 @@
                             ]
                         }
                     ],
+                    "eloquent.saving: Capell\\Core\\Models\\Layout": [
+                        {
+                            "after": null,
+                            "before": "Capell\\Core\\Observers\\LayoutObserver@saving",
+                            "entry": [
+                                "Capell\\LayoutBuilder\\Listeners\\KeepItemsWithTheirWidgetListener",
+                                "handleSaving"
+                            ]
+                        }
+                    ],
+                    "eloquent.updated: Capell\\Core\\Models\\Layout": [
+                        {
+                            "after": null,
+                            "before": [
+                                "<vendor>/spatie/laravel-activitylog/src/Traits/LogsActivity.php",
+                                "Capell\\Core\\Models\\Layout(Illuminate\\Database\\Eloquent\\Model $model):",
+                                {
+                                    "eventName": "updated"
+                                }
+                            ],
+                            "entry": [
+                                "Capell\\LayoutBuilder\\Listeners\\KeepItemsWithTheirWidgetListener",
+                                "handleUpdated"
+                            ]
+                        }
+                    ],
+                    "eloquent.updated: Capell\\LayoutBuilder\\Models\\Widget": [
+                        {
+                            "after": null,
+                            "before": [
+                                "<vendor>/spatie/laravel-activitylog/src/Traits/LogsActivity.php",
+                                "Capell\\LayoutBuilder\\Models\\Widget(Illuminate\\Database\\Eloquent\\Model $model):",
+                                {
+                                    "eventName": "updated"
+                                }
+                            ],
+                            "entry": [
+                                "Capell\\LayoutBuilder\\Listeners\\AnnouncePageTextChange",
+                                "handleWidgetUpdated"
+                            ]
+                        }
+                    ],
+                    "eloquent.updating: Capell\\Core\\Models\\AssetAttachment": [
+                        {
+                            "after": null,
+                            "before": [
+                                "<package:core>/src/Models/Concerns/HasUserstamps.php",
+                                "Capell\\Core\\Models\\AssetAttachment(Illuminate\\Database\\Eloquent\\Model&Capell\\Core\\Models\\Contracts\\Userstampable $model):void",
+                                []
+                            ],
+                            "entry": [
+                                "Capell\\LayoutBuilder\\Listeners\\RefuseUnreviewedLayoutChangeListener",
+                                "handleAttachmentChanging"
+                            ]
+                        }
+                    ],
+                    "eloquent.updating: Capell\\Core\\Models\\Layout": [
+                        {
+                            "after": null,
+                            "before": [
+                                "<package:core>/src/Models/Concerns/HasUserstamps.php",
+                                "Capell\\Core\\Models\\Layout(Illuminate\\Database\\Eloquent\\Model&Capell\\Core\\Models\\Contracts\\Userstampable $model):void",
+                                []
+                            ],
+                            "entry": [
+                                "Capell\\LayoutBuilder\\Listeners\\RefuseUnreviewedLayoutChangeListener",
+                                "handleLayoutUpdating"
+                            ]
+                        }
+                    ],
                     "eloquent.updating: Capell\\Core\\Models\\Translation": [
+                        {
+                            "after": null,
+                            "before": [
+                                "<package:core>/src/Models/Concerns/HasUserstamps.php",
+                                "Capell\\Core\\Models\\Translation(Illuminate\\Database\\Eloquent\\Model&Capell\\Core\\Models\\Contracts\\Userstampable $model):void",
+                                []
+                            ],
+                            "entry": [
+                                "Capell\\LayoutBuilder\\Listeners\\RefuseUnreviewedLayoutChangeListener",
+                                "handleTranslationChanging"
+                            ]
+                        },
                         {
                             "after": null,
                             "before": [
@@ -13118,6 +14058,34 @@
                                 "<package>/src/BlockLibrary/Providers/BlockLibraryServiceProvider.php",
                                 "static Capell\\BlockLibrary\\Providers\\BlockLibraryServiceProvider(Capell\\Core\\Models\\Translation $translation):void source=19ac1ba99fd78356349b3fa5c3f7b545",
                                 []
+                            ]
+                        }
+                    ],
+                    "eloquent.updating: Capell\\LayoutBuilder\\Models\\Widget": [
+                        {
+                            "after": null,
+                            "before": [
+                                "<package:core>/src/Models/Concerns/HasUserstamps.php",
+                                "Capell\\LayoutBuilder\\Models\\Widget(Illuminate\\Database\\Eloquent\\Model&Capell\\Core\\Models\\Contracts\\Userstampable $model):void",
+                                []
+                            ],
+                            "entry": [
+                                "Capell\\LayoutBuilder\\Listeners\\RefuseUnreviewedLayoutChangeListener",
+                                "handleWidgetUpdating"
+                            ]
+                        }
+                    ],
+                    "eloquent.updating: Capell\\LayoutBuilder\\Models\\WidgetAsset": [
+                        {
+                            "after": null,
+                            "before": [
+                                "<package:core>/src/Models/Concerns/HasUserstamps.php",
+                                "Capell\\LayoutBuilder\\Models\\WidgetAsset(Illuminate\\Database\\Eloquent\\Model&Capell\\Core\\Models\\Contracts\\Userstampable $model):void",
+                                []
+                            ],
+                            "entry": [
+                                "Capell\\LayoutBuilder\\Listeners\\RefuseUnreviewedLayoutChangeListener",
+                                "handleItemChanging"
                             ]
                         }
                     ]
@@ -14400,6 +15368,14 @@
                         "context"
                     ],
                     [
+                        "content-widget",
+                        "renderable:asset:capell-content-sections::section.asset",
+                        "Capell\\Core\\Data\\RenderableDefinitionData",
+                        "Capell\\Core\\Support\\Renderables\\RenderableRegistry",
+                        "runtime",
+                        "context"
+                    ],
+                    [
                         "reserved-frontend-path",
                         "reserved-path:prefix:_capell/foundation-dynamic-form",
                         "Capell\\Frontend\\Support\\Routing\\ReservedFrontendPathRegistry",
@@ -15401,6 +16377,11 @@
                         [
                             "content-widget",
                             "renderable:layout-widget:capell.widget.pages",
+                            "Capell\\Core\\Data\\RenderableDefinitionData"
+                        ],
+                        [
+                            "content-widget",
+                            "renderable:asset:capell-content-sections::section.asset",
                             "Capell\\Core\\Data\\RenderableDefinitionData"
                         ]
                     ],
@@ -20487,9 +21468,35 @@
                             ]
                         }
                     },
+                    "Capell\\Core\\Support\\PublicRead\\PublicPageTextRegistry": {
+                        "items": {
+                            "capell-app/layout-builder": [
+                                "Capell\\LayoutBuilder\\Support\\PublicPageText\\LayoutHidesPublicPageText",
+                                []
+                            ]
+                        }
+                    },
+                    "Capell\\Core\\Support\\Publishing\\ScheduledPublicationRegistry": {
+                        "items": {
+                            "Capell\\LayoutBuilder\\Models\\Widget": "Capell\\LayoutBuilder\\Models\\Widget"
+                        }
+                    },
                     "Capell\\Core\\Support\\Renderables\\RenderableRegistry": {
                         "definitions": {
                             "asset": {
+                                "capell-content-sections::section.asset": [
+                                    "Capell\\Core\\Data\\RenderableDefinitionData",
+                                    {
+                                        "adminPreview": null,
+                                        "assetComponent": null,
+                                        "blade": "capell-content-sections::section.asset",
+                                        "contribution": null,
+                                        "key": "capell-content-sections::section.asset",
+                                        "livewire": null,
+                                        "type": "asset",
+                                        "viewDataResolver": null
+                                    }
+                                ],
                                 "capell.asset.section.team-member": [
                                     "Capell\\Core\\Data\\RenderableDefinitionData",
                                     {
@@ -20773,6 +21780,19 @@
                                         "blade": "capell-theme-foundation::widget.foundation-section",
                                         "contribution": null,
                                         "key": "capell.widget.foundation.navigation",
+                                        "livewire": null,
+                                        "type": "layout-widget",
+                                        "viewDataResolver": null
+                                    }
+                                ],
+                                "capell.widget.foundation.opening-hours": [
+                                    "Capell\\Core\\Data\\RenderableDefinitionData",
+                                    {
+                                        "adminPreview": null,
+                                        "assetComponent": null,
+                                        "blade": "capell-theme-foundation::widget.foundation-section",
+                                        "contribution": null,
+                                        "key": "capell.widget.foundation.opening-hours",
                                         "livewire": null,
                                         "type": "layout-widget",
                                         "viewDataResolver": null
@@ -21293,6 +22313,19 @@
                             "blade": "capell::components.section.team-member",
                             "contribution": null,
                             "key": "capell.asset.section.team-member",
+                            "livewire": null,
+                            "type": "asset",
+                            "viewDataResolver": null
+                        }
+                    ],
+                    [
+                        "Capell\\Core\\Data\\RenderableDefinitionData",
+                        {
+                            "adminPreview": null,
+                            "assetComponent": null,
+                            "blade": "capell-content-sections::section.asset",
+                            "contribution": null,
+                            "key": "capell-content-sections::section.asset",
                             "livewire": null,
                             "type": "asset",
                             "viewDataResolver": null
@@ -21968,6 +23001,19 @@
                             "assetComponent": null,
                             "blade": "capell-theme-foundation::widget.foundation-section",
                             "contribution": null,
+                            "key": "capell.widget.foundation.opening-hours",
+                            "livewire": null,
+                            "type": "layout-widget",
+                            "viewDataResolver": null
+                        }
+                    ],
+                    [
+                        "Capell\\Core\\Data\\RenderableDefinitionData",
+                        {
+                            "adminPreview": null,
+                            "assetComponent": null,
+                            "blade": "capell-theme-foundation::widget.foundation-section",
+                            "contribution": null,
                             "key": "capell.widget.foundation.cta",
                             "livewire": null,
                             "type": "layout-widget",
@@ -22124,14 +23170,17 @@
                     "capell-admin:page-editor-provider": [
                         "Capell\\LayoutBuilder\\Support\\Admin\\VisualEditorPageEditorProvider"
                     ],
-                    "capell-admin:page-header-actions": [
-                        "Capell\\LayoutBuilder\\Filament\\Extenders\\VisualEditorPageHeaderActionExtender"
-                    ],
                     "capell-admin:page-resource-page-extender": [
                         "Capell\\LayoutBuilder\\Filament\\Extenders\\VisualEditorPageResourcePageExtender"
                     ],
                     "capell.admin.block_picker_metadata_provider": [
                         "Capell\\BlockLibrary\\Support\\BlockPickerMetadataAdapter"
+                    ],
+                    "capell.admin.names-changed-fields": [
+                        "Capell\\LayoutBuilder\\Support\\Rollback\\PageHeadlineName"
+                    ],
+                    "capell.admin.reads-package-changes": [
+                        "Capell\\LayoutBuilder\\Support\\Rollback\\LayoutContentChanges"
                     ],
                     "capell.content-graph.extractor": [
                         "Capell\\LayoutBuilder\\Support\\ContentGraph\\Extractors\\WidgetAssetContentGraphExtractor",
@@ -22149,6 +23198,9 @@
                     "capell.frontend.runtime-manifest-contributor": [
                         "Capell\\FoundationTheme\\Support\\FoundationThemeRuntimeManifestContributor"
                     ],
+                    "capell.keeps-media-in-trash": [
+                        "Capell\\LayoutBuilder\\Support\\Rollback\\WidgetPicturesInHistory"
+                    ],
                     "capell.layout_builder.public_layout_widget_payload_contributor": [
                         "Capell\\ContentSections\\Support\\SectionPublicLayoutWidgetPayloadContributor",
                         "Capell\\FoundationTheme\\Support\\Fragments\\FoundationSectionPublicLayoutWidgetPayloadContributor"
@@ -22156,7 +23208,11 @@
                     "capell.layout_schema.extenders": [
                         "Capell\\LayoutBuilder\\Filament\\Resources\\Layouts\\Schemas\\Extenders\\LayoutSchemaExtender"
                     ],
+                    "capell.page-draft-parts": [
+                        "Capell\\LayoutBuilder\\Support\\EditorDraft\\EditorDraftPart"
+                    ],
                     "capell.page-state-contributors": [
+                        "Capell\\LayoutBuilder\\Support\\Rollback\\LayoutContentPageStateContributor",
                         "Capell\\LayoutBuilder\\Support\\Rollback\\LayoutWidgetsPageStateContributor"
                     ],
                     "capell.page_schema.extenders": [
@@ -22168,6 +23224,9 @@
                     ],
                     "capell.theme_schema.extenders": [
                         "Capell\\Hero\\Filament\\Extenders\\HeroBackgroundThemeSchemaExtender"
+                    ],
+                    "capell.upgrade-steps": [
+                        "Capell\\LayoutBuilder\\Support\\Upgrade\\RefreshPageTextCopiesUpgradeStep"
                     ],
                     "capell.widget_asset_configurator.extenders": [
                         "Capell\\Hero\\Filament\\Extenders\\HeroBackgroundWidgetAssetSchemaExtender"
@@ -22182,6 +23241,12 @@
                         "Capell\\LayoutBuilder\\Support\\ContentGraph\\Extractors\\WidgetContentGraphExtractor",
                         "Capell\\LayoutBuilder\\Support\\ContentGraph\\Extractors\\LayoutWidgetContentGraphExtractor",
                         "Capell\\LayoutBuilder\\Support\\ContentGraph\\Extractors\\PageWidgetExtensionContentGraphExtractor"
+                    ],
+                    "capell.page-draft-parts": [
+                        "Capell\\LayoutBuilder\\Support\\EditorDraft\\EditorDraftPart"
+                    ],
+                    "capell.upgrade-steps": [
+                        "Capell\\LayoutBuilder\\Support\\Upgrade\\RefreshPageTextCopiesUpgradeStep"
                     ]
                 },
                 "tags": {
@@ -22191,14 +23256,17 @@
                     "capell-admin:page-editor-provider": [
                         "Capell\\LayoutBuilder\\Support\\Admin\\VisualEditorPageEditorProvider"
                     ],
-                    "capell-admin:page-header-actions": [
-                        "Capell\\LayoutBuilder\\Filament\\Extenders\\VisualEditorPageHeaderActionExtender"
-                    ],
                     "capell-admin:page-resource-page-extender": [
                         "Capell\\LayoutBuilder\\Filament\\Extenders\\VisualEditorPageResourcePageExtender"
                     ],
                     "capell.admin.block_picker_metadata_provider": [
                         "Capell\\BlockLibrary\\Support\\BlockPickerMetadataAdapter"
+                    ],
+                    "capell.admin.names-changed-fields": [
+                        "Capell\\LayoutBuilder\\Support\\Rollback\\PageHeadlineName"
+                    ],
+                    "capell.admin.reads-package-changes": [
+                        "Capell\\LayoutBuilder\\Support\\Rollback\\LayoutContentChanges"
                     ],
                     "capell.content-graph.extractor": [
                         "Capell\\LayoutBuilder\\Support\\ContentGraph\\Extractors\\WidgetAssetContentGraphExtractor",
@@ -22216,6 +23284,9 @@
                     "capell.frontend.runtime-manifest-contributor": [
                         "Capell\\FoundationTheme\\Support\\FoundationThemeRuntimeManifestContributor"
                     ],
+                    "capell.keeps-media-in-trash": [
+                        "Capell\\LayoutBuilder\\Support\\Rollback\\WidgetPicturesInHistory"
+                    ],
                     "capell.layout_builder.public_layout_widget_payload_contributor": [
                         "Capell\\ContentSections\\Support\\SectionPublicLayoutWidgetPayloadContributor",
                         "Capell\\FoundationTheme\\Support\\Fragments\\FoundationSectionPublicLayoutWidgetPayloadContributor"
@@ -22223,7 +23294,11 @@
                     "capell.layout_schema.extenders": [
                         "Capell\\LayoutBuilder\\Filament\\Resources\\Layouts\\Schemas\\Extenders\\LayoutSchemaExtender"
                     ],
+                    "capell.page-draft-parts": [
+                        "Capell\\LayoutBuilder\\Support\\EditorDraft\\EditorDraftPart"
+                    ],
                     "capell.page-state-contributors": [
+                        "Capell\\LayoutBuilder\\Support\\Rollback\\LayoutContentPageStateContributor",
                         "Capell\\LayoutBuilder\\Support\\Rollback\\LayoutWidgetsPageStateContributor"
                     ],
                     "capell.page_schema.extenders": [
@@ -22235,6 +23310,9 @@
                     ],
                     "capell.theme_schema.extenders": [
                         "Capell\\Hero\\Filament\\Extenders\\HeroBackgroundThemeSchemaExtender"
+                    ],
+                    "capell.upgrade-steps": [
+                        "Capell\\LayoutBuilder\\Support\\Upgrade\\RefreshPageTextCopiesUpgradeStep"
                     ],
                     "capell.widget_asset_configurator.extenders": [
                         "Capell\\Hero\\Filament\\Extenders\\HeroBackgroundWidgetAssetSchemaExtender"
@@ -22249,6 +23327,12 @@
                         "Capell\\LayoutBuilder\\Support\\ContentGraph\\Extractors\\WidgetContentGraphExtractor",
                         "Capell\\LayoutBuilder\\Support\\ContentGraph\\Extractors\\LayoutWidgetContentGraphExtractor",
                         "Capell\\LayoutBuilder\\Support\\ContentGraph\\Extractors\\PageWidgetExtensionContentGraphExtractor"
+                    ],
+                    "capell.page-draft-parts": [
+                        "Capell\\LayoutBuilder\\Support\\EditorDraft\\EditorDraftPart"
+                    ],
+                    "capell.upgrade-steps": [
+                        "Capell\\LayoutBuilder\\Support\\Upgrade\\RefreshPageTextCopiesUpgradeStep"
                     ]
                 },
                 "vendor-assets": [
@@ -22576,8 +23660,14 @@
                     "capell.frontend.public-fragment-url-resolver": [
                         "Capell\\ContentSections\\Fragments\\ContentSectionsFragmentUrlResolver"
                     ],
+                    "capell.page-draft-parts": [
+                        "Capell\\LayoutBuilder\\Support\\EditorDraft\\EditorDraftPart"
+                    ],
                     "capell.theme_schema.extenders": [
                         "Capell\\Hero\\Filament\\Extenders\\HeroBackgroundThemeSchemaExtender"
+                    ],
+                    "capell.upgrade-steps": [
+                        "Capell\\LayoutBuilder\\Support\\Upgrade\\RefreshPageTextCopiesUpgradeStep"
                     ],
                     "capell.widget_asset_configurator.extenders": [
                         "Capell\\Hero\\Filament\\Extenders\\HeroBackgroundWidgetAssetSchemaExtender"
@@ -22592,6 +23682,12 @@
                         "Capell\\LayoutBuilder\\Support\\ContentGraph\\Extractors\\WidgetContentGraphExtractor",
                         "Capell\\LayoutBuilder\\Support\\ContentGraph\\Extractors\\LayoutWidgetContentGraphExtractor",
                         "Capell\\LayoutBuilder\\Support\\ContentGraph\\Extractors\\PageWidgetExtensionContentGraphExtractor"
+                    ],
+                    "capell.page-draft-parts": [
+                        "Capell\\LayoutBuilder\\Support\\EditorDraft\\EditorDraftPart"
+                    ],
+                    "capell.upgrade-steps": [
+                        "Capell\\LayoutBuilder\\Support\\Upgrade\\RefreshPageTextCopiesUpgradeStep"
                     ]
                 },
                 "tags": {
@@ -22604,8 +23700,14 @@
                     "capell.frontend.public-fragment-url-resolver": [
                         "Capell\\ContentSections\\Fragments\\ContentSectionsFragmentUrlResolver"
                     ],
+                    "capell.page-draft-parts": [
+                        "Capell\\LayoutBuilder\\Support\\EditorDraft\\EditorDraftPart"
+                    ],
                     "capell.theme_schema.extenders": [
                         "Capell\\Hero\\Filament\\Extenders\\HeroBackgroundThemeSchemaExtender"
+                    ],
+                    "capell.upgrade-steps": [
+                        "Capell\\LayoutBuilder\\Support\\Upgrade\\RefreshPageTextCopiesUpgradeStep"
                     ],
                     "capell.widget_asset_configurator.extenders": [
                         "Capell\\Hero\\Filament\\Extenders\\HeroBackgroundWidgetAssetSchemaExtender"
@@ -22620,6 +23722,12 @@
                         "Capell\\LayoutBuilder\\Support\\ContentGraph\\Extractors\\WidgetContentGraphExtractor",
                         "Capell\\LayoutBuilder\\Support\\ContentGraph\\Extractors\\LayoutWidgetContentGraphExtractor",
                         "Capell\\LayoutBuilder\\Support\\ContentGraph\\Extractors\\PageWidgetExtensionContentGraphExtractor"
+                    ],
+                    "capell.page-draft-parts": [
+                        "Capell\\LayoutBuilder\\Support\\EditorDraft\\EditorDraftPart"
+                    ],
+                    "capell.upgrade-steps": [
+                        "Capell\\LayoutBuilder\\Support\\Upgrade\\RefreshPageTextCopiesUpgradeStep"
                     ]
                 },
                 "views": {
@@ -23822,6 +24930,14 @@
                     "Capell\\Admin\\Data\\AdminAssetData",
                     "Capell\\Admin\\Support\\CapellAdminManager",
                     "admin",
+                    "context"
+                ],
+                [
+                    "content-widget",
+                    "renderable:asset:capell-content-sections::section.asset",
+                    "Capell\\Core\\Data\\RenderableDefinitionData",
+                    "Capell\\Core\\Support\\Renderables\\RenderableRegistry",
+                    "runtime",
                     "context"
                 ],
                 [

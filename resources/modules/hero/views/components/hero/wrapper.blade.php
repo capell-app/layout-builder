@@ -51,7 +51,15 @@
         'swiper relative' => $total > 1,
     ])
 >
-    <div class="swiper-wrapper min-h-full w-full">{{ $slot }}</div>
+    {{-- A lone slide has no carousel to give it the height of the hero, so the grid does. --}}
+    <div
+        @class([
+        'swiper-wrapper min-h-full w-full',
+        'grid' => $total <= 1,
+    ])
+    >
+        {{ $slot }}
+    </div>
     @if ($total > 1)
         <div
             class="swiper-controls"

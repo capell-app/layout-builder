@@ -16,12 +16,13 @@ beforeEach(function (): void {
 });
 
 /**
- * @return array{harness: LayoutBuilderAssetHarness, widget: Widget, page: Page, otherPage: Page, otherPageAsset: WidgetAsset}
+ * @return array{harness: LayoutBuilderAssetHarness, widget: Widget, page: Page, placed: Page, otherPage: Page, otherPageAsset: WidgetAsset}
  */
 function pageScopedAssetFixture(): array
 {
     $page = Page::factory()->withTranslations()->create();
     $otherPage = Page::factory()->withTranslations()->create();
+    $placed = Page::factory()->create(['site_id' => $page->site_id]);
     $widget = Widget::factory()->create(['key' => 'hero']);
     $otherPageAsset = WidgetAsset::factory()
         ->widget($widget)
@@ -52,21 +53,22 @@ function pageScopedAssetFixture(): array
         'harness' => $harness,
         'widget' => $widget,
         'page' => $page,
+        'placed' => $placed,
         'otherPage' => $otherPage,
         'otherPageAsset' => $otherPageAsset,
     ];
 }
 
 it('does not re-home another page\'s widget asset when its id is submitted from this page', function (): void {
-    ['harness' => $harness, 'page' => $page, 'otherPage' => $otherPage, 'otherPageAsset' => $otherPageAsset] = pageScopedAssetFixture();
+    ['harness' => $harness, 'page' => $page, 'placed' => $placed, 'otherPage' => $otherPage, 'otherPageAsset' => $otherPageAsset] = pageScopedAssetFixture();
 
     $harness->assets = [
         'main' => [
             [
                 [
                     'id' => $otherPageAsset->getKey(),
-                    'asset_type' => $page->getMorphClass(),
-                    'asset_id' => $page->getKey(),
+                    'asset_type' => $placed->getMorphClass(),
+                    'asset_id' => $placed->getKey(),
                     'order' => 0,
                     'occurrence' => 1,
                     'pageable_id' => $page->getKey(),
@@ -76,7 +78,7 @@ it('does not re-home another page\'s widget asset when its id is submitted from 
         ],
     ];
 
-    $harness->exposeUpdateAssets('main', 0);
+    $harness->exposeSaveAssets();
 
     $otherPageAsset->refresh();
 
@@ -84,7 +86,7 @@ it('does not re-home another page\'s widget asset when its id is submitted from 
         ->and((int) $otherPageAsset->asset_id)->toBe($otherPage->getKey())
         ->and(WidgetAsset::query()
             ->where('pageable_id', $page->getKey())
-            ->where('asset_id', pageScopedAssetKey($page))
+            ->where('asset_id', pageScopedAssetKey($placed))
             ->exists())->toBeTrue();
 });
 
@@ -107,20 +109,20 @@ it('does not delete another page\'s widget asset when its id is submitted from t
         ],
     ];
 
-    $harness->exposeUpdateAssets('main', 0);
+    $harness->exposeSaveAssets();
 
     expect(WidgetAsset::query()->whereKey($otherPageAsset->getKey())->exists())->toBeTrue();
 });
 
 it('leaves another page\'s assets for the same widget occurrence alone when this page saves its own', function (): void {
-    ['harness' => $harness, 'page' => $page, 'otherPage' => $otherPage, 'otherPageAsset' => $otherPageAsset] = pageScopedAssetFixture();
+    ['harness' => $harness, 'page' => $page, 'placed' => $placed, 'otherPage' => $otherPage, 'otherPageAsset' => $otherPageAsset] = pageScopedAssetFixture();
 
     $harness->assets = [
         'main' => [
             [
                 [
-                    'asset_type' => $page->getMorphClass(),
-                    'asset_id' => $page->getKey(),
+                    'asset_type' => $placed->getMorphClass(),
+                    'asset_id' => $placed->getKey(),
                     'order' => 0,
                     'occurrence' => 1,
                     'pageable_id' => $page->getKey(),
@@ -130,14 +132,14 @@ it('leaves another page\'s assets for the same widget occurrence alone when this
         ],
     ];
 
-    $harness->exposeUpdateAssets('main', 0);
+    $harness->exposeSaveAssets();
 
     $otherPageAsset->refresh();
 
     expect($otherPageAsset->pageable_id)->toBe($otherPage->getKey())
         ->and(WidgetAsset::query()
             ->where('pageable_id', $page->getKey())
-            ->where('asset_id', pageScopedAssetKey($page))
+            ->where('asset_id', pageScopedAssetKey($placed))
             ->exists())->toBeTrue();
 });
 

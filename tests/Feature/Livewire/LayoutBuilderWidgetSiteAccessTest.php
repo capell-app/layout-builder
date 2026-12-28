@@ -14,6 +14,7 @@ use Capell\LayoutBuilder\Models\WidgetAsset;
 use Capell\Tests\Fixtures\Models\User;
 use Capell\Tests\Support\Concerns\CreatesAdminUser;
 use Illuminate\Database\Eloquent\Model;
+use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 use Spatie\Permission\Models\Permission;
@@ -53,13 +54,13 @@ function widgetSiteAccessWidget(string $key): Widget
     return $widget;
 }
 
-/** Signs in an editor of one site, and opens the builder on that site's page, or on the page's layout by itself. */
+/** Signs in an editor of one site who may publish its pages, and opens the builder on that site's page, or on the page's layout by itself. */
 function widgetSiteAccessBuilder(Page $page, bool $onPage = true): Testable
 {
     $permissions = Utils::getConfig()->permissions;
     $names = array_map(
         static fn (array $grant): string => FilamentShield::defaultPermissionKeyBuilder(affix: $grant[0], separator: $permissions->separator, subject: $grant[1], case: $permissions->case),
-        [['view', 'Page'], ['update', 'Page'], ['update', 'Layout']],
+        [['view', 'Page'], ['update', 'Page'], ['publish', 'Page'], ['update', 'Layout']],
     );
 
     foreach ($names as $name) {
@@ -101,13 +102,11 @@ it('does not let a site editor change a widget another site uses', function (str
     // Bug caught: widgets are shared rows, so layout access on one site rewrote what another site's visitors see.
     $widget = widgetSiteAccessWidget('other-banner');
     widgetSiteAccessPage(Site::factory()->create(), [['widget_key' => 'other-banner', 'occurrence' => 1]]);
-    $page = widgetSiteAccessPage(Site::factory()->create(), []);
+    $page = widgetSiteAccessPage(Site::factory()->create(), $route === 'picker' ? [] : [['widget_key' => 'other-banner', 'occurrence' => 1]]);
 
     $builder = widgetSiteAccessBuilder($page);
 
-    if ($route === 'state') {
-        $builder->set('containers.main.widgets', [['widget_key' => 'other-banner', 'occurrence' => 1]]);
-    } else {
+    if ($route === 'picker') {
         $builder->call('addWidgetsToContainer', 'main', [$widget->getKey()]);
     }
 
@@ -124,7 +123,7 @@ it('does not let a site editor change a widget another site uses', function (str
         expect($widget->refresh()->name)->toBe('Original name')
             ->and($widget->translations()->value('title'))->toBe('Original title');
     }
-})->with(['state', 'picker']);
+})->with(['already placed', 'picker']);
 
 /** @return array{WidgetAsset, Page} a shared asset of a widget on another site's page, and the editor's own page using that widget */
 function widgetSiteAccessSharedAsset(): array
@@ -207,7 +206,9 @@ it('does not delete a row named only by client-held undo state', function (): vo
 
     $containers = ['main' => ['widgets' => [['widget_key' => 'own-text', 'occurrence' => 1]]]];
 
-    widgetSiteAccessBuilder($page)
+    $builder = widgetSiteAccessBuilder($page);
+
+    expect(fn (): Testable => $builder
         ->update(calls: [
             ['method' => 'undoLayoutMutation', 'params' => [], 'path' => ''],
             ['method' => 'saveLayout', 'params' => [], 'path' => ''],
@@ -224,7 +225,7 @@ it('does not delete a row named only by client-held undo state', function (): vo
                 'pageable_id' => null,
                 'pageable_type' => null,
             ]]]],
-        ]]]);
+        ]]]))->toThrow(CannotUpdateLockedPropertyException::class);
 
     expect(WidgetAsset::query()->whereKey($asset->getKey())->exists())->toBeTrue();
 });
@@ -270,12 +271,19 @@ it('does not let a site editor edit the content behind another site\'s shared as
 it('does not let a site editor change a widget another site uses from the inspector', function (): void {
     // Bug caught: the inspector reads the form state, which saves translations, before the shared save path.
     $widget = widgetSiteAccessWidget('other-banner');
-    widgetSiteAccessPage(Site::factory()->create(), [['widget_key' => 'other-banner', 'occurrence' => 1]]);
     $page = widgetSiteAccessPage(Site::factory()->create(), [['widget_key' => 'other-banner', 'occurrence' => 1]]);
 
     $builder = widgetSiteAccessBuilder($page)->call('openInspectorWidget', 'main', 0);
     $translation = array_key_first((array) $builder->get('inspectorWidgetData.translations'));
     expect($translation)->not->toBeNull();
+
+    // Another site starts to use it while the panel is open. Opened after that, it would not show the settings at all.
+    // Somebody else publishes that page: this editor may not.
+    $editor = auth()->user();
+    throw_unless($editor instanceof User, RuntimeException::class, 'Expected the fixture user.');
+    auth()->logout();
+    widgetSiteAccessPage(Site::factory()->create(), [['widget_key' => 'other-banner', 'occurrence' => 1]]);
+    test()->actingAs($editor);
 
     try {
         $builder

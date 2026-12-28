@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 use PHPUnit\Framework\ExpectationFailedException;
 
-it('keeps dark inspector section headings readable and quieter than body values', function (): void {
+it('keeps the line on a closed group readable in the dark and quieter than its name', function (): void {
     $stylesheet = (string) file_get_contents(dirname(__DIR__, 2) . '/resources/css/layout-builder/admin/capell-layout-filament.css');
 
     layoutBuilderAssertInspectorContrast($stylesheet);
@@ -36,8 +36,8 @@ function layoutBuilderAssertInspectorContrast(string $stylesheet): void
     };
 
     $panel = $luminance($declaredColour('.dark .layout-builder-inspector-panel', 'background'));
-    $heading = $luminance($declaredColour('.dark .layout-builder-inspector-card h4', 'color'));
-    $body = $luminance($declaredColour('.dark .layout-builder-inspector-field dd', 'color'));
+    $heading = $luminance($declaredColour('.dark .layout-builder-inspector-group-value', 'color'));
+    $body = $luminance($declaredColour('.dark .layout-builder-inspector-group-name', 'color'));
     $contrast = (max($heading, $panel) + 0.05) / (min($heading, $panel) + 0.05);
 
     expect($contrast)->toBeGreaterThanOrEqual(4.5)
@@ -85,8 +85,8 @@ function layoutBuilderInspectorRgb(string $colour): array
 
 it('accepts equivalent inspector heading colour notations', function (string $colour): void {
     $stylesheet = ".dark .layout-builder-inspector-panel { background: #111827; }
-        .dark .layout-builder-inspector-card h4 { color: {$colour}; }
-        .dark .layout-builder-inspector-field dd { color: #f1f5f9; }";
+        .dark .layout-builder-inspector-group-value { color: {$colour}; }
+        .dark .layout-builder-inspector-group-name { color: #f1f5f9; }";
 
     layoutBuilderAssertInspectorContrast($stylesheet);
 })->with([
@@ -102,11 +102,11 @@ it('accepts equivalent inspector heading colour notations', function (string $co
 it('rejects a missing heading rule or insufficient contrast', function (string $heading, string $message): void {
     $stylesheet = ".dark .layout-builder-inspector-panel { background: #111827; }
         {$heading}
-        .dark .layout-builder-inspector-field dd { color: #f1f5f9; }";
+        .dark .layout-builder-inspector-group-name { color: #f1f5f9; }";
 
     expect(fn () => layoutBuilderAssertInspectorContrast($stylesheet))
         ->toThrow(ExpectationFailedException::class, $message);
 })->with([
-    'missing rule' => ['', 'Expected .dark .layout-builder-inspector-card h4 to declare color as a colour.'],
-    'below 4.5:1' => ['.dark .layout-builder-inspector-card h4 { color: #64748b; }', 'is equal to 4.5 or is greater than 4.5'],
+    'missing rule' => ['', 'Expected .dark .layout-builder-inspector-group-value to declare color as a colour.'],
+    'below 4.5:1' => ['.dark .layout-builder-inspector-group-value { color: #64748b; }', 'is equal to 4.5 or is greater than 4.5'],
 ]);

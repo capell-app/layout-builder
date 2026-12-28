@@ -9,6 +9,7 @@ use Capell\Core\Models\Page;
 use Capell\Core\Support\Publishing\PageReviewGuard;
 use Capell\LayoutBuilder\Actions\GiveThePageItsOwnLayoutAction;
 use Capell\LayoutBuilder\Filament\Resources\Pages\Pages\VisualEditorPage;
+use Capell\LayoutBuilder\Support\EditorDraft\EditorDraftWorld;
 use Carbon\CarbonImmutable;
 use Filament\Actions\Action;
 use Filament\Facades\Filament;
@@ -41,15 +42,47 @@ trait GivesThePageItsOwnLayout
             ->action(fn () => $this->giveThePageItsOwnLayout());
     }
 
+    /** Where the copy is made when this is not the full-screen editor. */
+    public function ownLayoutEditorUrl(): ?string
+    {
+        return ! $this->fullScreen && $this->page instanceof Page && $this->mayHaveItsOwnLayout() && VisualEditorPage::offersEditorFor($this->page)
+            ? VisualEditorPage::urlFor($this->page)
+            : null;
+    }
+
+    /** A page with widgets is never called empty: somebody who may not change them still sees the page. */
+    public function hasWidgetsThisPersonCannotChange(): bool
+    {
+        return ! $this->canEditLayout() && $this->widgetKeysOnScreen() !== [];
+    }
+
+    /** What this person can do about a layout that holds nothing yet. */
+    public function emptyLayoutHint(): string
+    {
+        return (string) match (true) {
+            $this->canEditLayout() => __('capell-layout-builder::message.content_inventory_empty_hint'),
+            ! $this->saysLayoutNeedsPublishRight() => __('capell-layout-builder::message.content_inventory_empty_no_right'),
+            $this->canGiveThePageItsOwnLayout() => __('capell-layout-builder::message.content_inventory_empty_own_layout', [
+                'button' => __('capell-layout-builder::button.use_layout_on_this_page_only'),
+            ]),
+            $this->ownLayoutEditorUrl() !== null => __('capell-layout-builder::message.content_inventory_empty_own_layout_in_editor'),
+            default => __('capell-layout-builder::message.content_inventory_empty_ask_publisher'),
+        };
+    }
+
     private function canGiveThePageItsOwnLayout(): bool
+    {
+        return $this->fullScreen && $this->mayHaveItsOwnLayout();
+    }
+
+    private function mayHaveItsOwnLayout(): bool
     {
         $actor = Filament::auth()->user();
 
         return $actor !== null
-            && $this->fullScreen
             && $this->page instanceof Page
-            && $this->layoutIsSharedWithOtherPages
-            && $this->canEditLayout()
+            && ($this->layoutIsSharedWithOtherPages || $this->layoutNeedsPublishRight)
+            && $this->mayEditLayouts()
             && ! PageReviewGuard::requiresReview($actor, $this->page, includingStagedCopies: true)
             // The copy is a new layout, so it also takes the right to add one.
             && (Gate::getPolicyFor(Layout::class) === null || Gate::forUser($actor)->allows('create', Layout::class));
@@ -75,7 +108,7 @@ trait GivesThePageItsOwnLayout
         $page = $this->page;
 
         abort_unless($page instanceof Page && $this->canGiveThePageItsOwnLayout(), 403);
-        $this->assertCanUpdateLayout();
+        $this->assertCanGiveThePageAnotherLayout();
         $this->assertPageIsNotHeldBySomeoneElse();
 
         // Theme changes are not part of the layout, so reopening the editor would drop them.
@@ -91,12 +124,19 @@ trait GivesThePageItsOwnLayout
         $this->ensureLoaded();
         $this->takePageLock();
 
+        $opened = $this->expectedLayoutUpdatedAt === null ? null : CarbonImmutable::parse($this->expectedLayoutUpdatedAt);
+
         try {
-            $copy = GiveThePageItsOwnLayoutAction::run(
+            // Compared with the layout as the draft has it. The stored one has another time once the draft changed it.
+            throw_if($this->savesInPageDraft && $opened !== null && $opened->getTimestamp() !== $this->layout->updated_at?->getTimestamp(), LogicException::class, (string) __('capell-layout-builder::message.page_only_layout_stale'));
+
+            // The page has the layout to itself from now on, and what is not published yet goes along with it.
+            $copy = resolve(EditorDraftWorld::class)->outside(fn (): Layout => GiveThePageItsOwnLayoutAction::run(
                 $this->layout,
                 $page,
-                $this->expectedLayoutUpdatedAt === null ? null : CarbonImmutable::parse($this->expectedLayoutUpdatedAt),
-            );
+                $this->savesInPageDraft ? null : $opened,
+            ), static fn (Layout $copy): int => $copy->id);
+            $copy->refresh();
         } catch (LogicException $logicException) {
             $this->failSave('layoutConflict', $logicException->getMessage());
 

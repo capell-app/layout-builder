@@ -60,5 +60,29 @@ it('reads closure copy when asked, not when registered', function (): void {
     });
     $word = 'second';
 
-    expect($registry->forComponent('sample.timeline'))->toBe(['name' => 'second', 'description' => 'second text']);
+    expect($registry->forComponent('sample.timeline'))->toBe(['name' => 'second', 'description' => 'second text', 'icon' => null, 'words' => '']);
+});
+
+it('takes the icon and the words a package gives, and finds something sensible when it gives none', function (): void {
+    $registry = resolve(WidgetPickerCopyRegistry::class);
+    $bare = ResolveWidgetPickerPreviewAction::run(copyRegistryWidget('Our history'));
+
+    $registry->register('sample.timeline', 'Timeline', 'Adds a dated list.', icon: 'heroicon-o-clock', words: 'years history');
+    $described = ResolveWidgetPickerPreviewAction::run(copyRegistryWidget('Our milestones'));
+
+    expect($bare->icon)->toBe('heroicon-o-squares-2x2')
+        ->and($bare->words)->toBe('Our history sample')
+        ->and($described->icon)->toBe('heroicon-o-clock')
+        ->and($described->words)->toBe('years history Our milestones sample');
+});
+
+it('shows and searches nothing where a package has no line, and keeps the stored name', function (): void {
+    // Bug caught: the key of the missing line was shown, and "widget" found every such widget.
+    resolve(WidgetPickerCopyRegistry::class)->registerLines('sample.timeline', static fn (string $field): mixed => trans('capell-sample::widget_picker.timeline.' . $field), 'heroicon-o-clock', static fn (string $stored): bool => true);
+
+    $card = ResolveWidgetPickerPreviewAction::run(copyRegistryWidget('Sample Timeline (homepage)'));
+
+    expect($card->name)->toBe('Sample Timeline (homepage)')
+        ->and($card->description)->not->toContain('::')
+        ->and($card->words)->not->toContain('::');
 });

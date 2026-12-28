@@ -12,11 +12,13 @@ use Capell\Core\Models\Blueprint;
 use Capell\Core\Models\Page;
 use Capell\LayoutBuilder\Models\Widget;
 use Capell\LayoutBuilder\Models\WidgetAsset;
+use Capell\LayoutBuilder\Support\Assets\AssetVisibility;
+use Capell\LayoutBuilder\Support\Assets\PlaceableAssets;
+use Capell\LayoutBuilder\Support\LayoutReviewGuard;
 use Capell\LayoutBuilder\Support\SharedWidgetAccess;
 use Exception;
 use Filament\Facades\Filament;
 use Illuminate\Auth\Access\AuthorizationException;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
@@ -24,19 +26,17 @@ use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection as SupportCollection;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Gate;
-use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use RuntimeException;
-use Spatie\MediaLibrary\MediaCollections\Models\Media;
-use Throwable;
 
 trait ManagesAssets
 {
     public function assertCanChangeSharedWidget(Widget $widget): void
     {
-        throw_unless(SharedWidgetAccess::canChange(Filament::auth()->user(), $widget), AuthorizationException::class);
+        $actor = Filament::auth()->user();
+
+        LayoutReviewGuard::refuseUnreviewedWidgetChange($actor, $widget);
+        throw_unless(SharedWidgetAccess::canChange($actor, $widget), AuthorizationException::class);
     }
 
     public function reorderAssets(string $containerKey, int $widgetIndex, int $index, int $newIndex): void
@@ -282,8 +282,6 @@ trait ManagesAssets
             $this->removeAsset($containerKey, $widgetIndex, $uuid, $type);
         }
 
-        $this->assets[$containerKey][$widgetIndex] = array_values($this->assets[$containerKey][$widgetIndex]);
-
         $this->selectedRecords[$containerKey][$widgetIndex] = [];
 
         $this->layoutUpdated();
@@ -295,6 +293,9 @@ trait ManagesAssets
     public function updateWidgetAssetContentState(string $containerKey, int $widgetIndex, int $index, array $data): void
     {
         $this->assertCanEditContent();
+
+        // The browser can call this too, so it changes the item's settings and never which item it is.
+        $data = Arr::only($data, ['meta']);
 
         $widgetAsset = $this->assets[$containerKey][$widgetIndex][$index];
 
@@ -348,32 +349,21 @@ trait ManagesAssets
         $widget->setRelation('assets', $assets);
     }
 
-    /**
-     * The ids that selected these rows have travelled through client state, so what may be deleted is
-     * decided from the rows themselves: this page's own, and shared rows of widgets this actor may change.
-     *
-     * @param  EloquentBuilder<WidgetAsset>  $rows
-     * @return EloquentBuilder<WidgetAsset>
-     */
-    protected function deletableWidgetAssets(EloquentBuilder $rows): EloquentBuilder
+    public function getCurrentWorkspaceId(): ?int
     {
-        $protectedWidgetIds = Widget::query()
-            ->whereKey((clone $rows)->whereNull('pageable_id')->distinct()->pluck('widget_id')->all())
-            ->get()
-            ->reject(fn (Widget $widget): bool => SharedWidgetAccess::canChange(Filament::auth()->user(), $widget))
-            ->modelKeys();
-
-        return $rows->where(function (EloquentBuilder $query) use ($protectedWidgetIds): void {
-            $query->where(fn (EloquentBuilder $query): EloquentBuilder => $query
-                ->whereNull(['pageable_id', 'pageable_type'])
-                ->whereNotIn('widget_id', $protectedWidgetIds));
-
-            if ($this->inPageContext()) {
-                $query->orWhere(fn (EloquentBuilder $query): EloquentBuilder => $query
-                    ->where('pageable_type', $this->pageContext()->getMorphClass())
-                    ->where('pageable_id', $this->pageContext()->getKey()));
+        foreach ([$this->page, $this->layout] as $record) {
+            if (! $record instanceof Model) {
+                continue;
             }
-        });
+
+            if (! array_key_exists('workspace_id', $record->getAttributes())) {
+                continue;
+            }
+
+            return (int) $record->getAttribute('workspace_id');
+        }
+
+        return null;
     }
 
     protected function moveContainerWidgetAssets(string $originalContainer, int $originalIndex, string $containerKey, int $widgetIndex): void
@@ -400,10 +390,7 @@ trait ManagesAssets
         }
     }
 
-    /**
-     * Replace this widget's editor state with its shared assets. Saving then removes this page's own
-     * rows, because none of their ids remain in the state.
-     */
+    /** Replace this widget's editor state with its shared assets, and note this page's own ones as removed. */
     protected function showSharedAssetsInstead(string $containerKey, int $widgetIndex): bool
     {
         $widget = $this->getContainerWidget($containerKey, $widgetIndex);
@@ -419,8 +406,13 @@ trait ManagesAssets
             return false;
         }
 
+        $this->noteRemovedAssets(
+            array_filter($this->slotAssets($containerKey, $widgetIndex), fn (array $asset): bool => ($asset['pageable_id'] ?? null) !== null),
+            itemItself: true,
+        );
+
         $display = clone $widget;
-        $display->setRelation('assets', $sharedAssets);
+        $display->setRelation('assets', $this->showOnlyVisibleAssets($sharedAssets, $containerKey, $widgetIndex));
         /** @var array<string, array<int, mixed>> $editorAssets */
         $editorAssets = $this->assets;
         $editorAssets[$containerKey][$widgetIndex] = $this->mapWidgetAssets($display, $containerKey);
@@ -429,46 +421,13 @@ trait ManagesAssets
         return true;
     }
 
-    /**
-     * Copy a shared asset row, with its settings and media, to the current page, leaving the shared
-     * row as it is for every other page.
-     *
-     * @param  array<string, mixed>  $meta
-     */
-    protected function copySharedAssetToPage(WidgetAsset $shared, string $containerKey, int $occurrence, int $order, array $meta): WidgetAsset
-    {
-        $pageableKey = $this->pageContext()->getKey();
-
-        $copy = $shared->replicate();
-        $copy->container = $containerKey;
-        $copy->pageable_id = is_numeric($pageableKey) ? max(0, (int) $pageableKey) : null;
-        $copy->pageable_type = $this->pageContext()->getMorphClass();
-        $copy->occurrence = max(0, $occurrence);
-        $copy->order = max(0, $order);
-        $copy->meta = $meta;
-
-        // One transaction, so a failed media copy never leaves a page row that a retry would duplicate.
-        DB::transaction(static function () use ($copy, $shared): void {
-            $copy->save();
-
-            foreach ($shared->media()->get() as $media) {
-                /** @var Media $media */
-                $media->copy($copy, $media->collection_name, $media->disk);
-            }
-        });
-
-        return $copy;
-    }
-
     protected function updatePageAssets(string $containerKey, int $widgetIndex, ?bool $hasPageAssets = null): void
     {
         if (! $this->assets[$containerKey][$widgetIndex]) {
             return;
         }
 
-        if ($hasPageAssets === null) {
-            $hasPageAssets = $this->hasPageAssets($containerKey, $widgetIndex);
-        }
+        $hasPageAssets ??= $this->hasPageAssets($containerKey, $widgetIndex);
 
         foreach ($this->assets[$containerKey][$widgetIndex] as $assetIndex => $asset) {
             if ($hasPageAssets) {
@@ -523,24 +482,35 @@ trait ManagesAssets
     {
         $assets = new Collection;
 
-        if (! $allWidgetAssets instanceof Collection || $allWidgetAssets->isEmpty()) {
-            return $assets;
-        }
-
-        /** @var SupportCollection<int, WidgetAsset> $allWidgetAssets */
+        $allWidgetAssets ??= new Collection;
         $occurrence = $this->getContainerWidgetOccurrence($containerKey, $widgetIndex);
+        $placement = $this->containerWidgets($containerKey)[$widgetIndex] ?? null;
+        $renamedFrom = is_array($placement) ? ($placement['old_container'] ?? null) : null;
+        $slotContainerKey = is_string($renamedFrom) && $renamedFrom !== '' ? $renamedFrom : $containerKey;
 
         foreach ($widgetAssets as $widgetAssetData) {
             $widgetAssetData = is_array($widgetAssetData) ? $widgetAssetData : [];
             $type = $widgetAssetData['asset_type'];
             $assetId = is_numeric($widgetAssetData['asset_id']) ? (int) $widgetAssetData['asset_id'] : $widgetAssetData['asset_id'];
 
+            // Nothing in the database can stand in for an item added since the last save, so it
+            // follows the widget it was added to, wherever that widget is now.
+            if (! isset($widgetAssetData['id'])) {
+                $unsavedAsset = $this->placeUnsavedWidgetAsset($widgetAssetData, $allWidgetAssets, $widget, $slotContainerKey, $occurrence);
+
+                if ($unsavedAsset instanceof WidgetAsset) {
+                    $assets->push($unsavedAsset);
+
+                    continue;
+                }
+            }
+
             $oldContainerKey = $widgetAssetData['old_container'] ?? $containerKey;
 
             /** @var ?WidgetAsset $matchingAsset */
             $matchingAsset = isset($widgetAssetData['id'])
                 ? $allWidgetAssets->first(fn (WidgetAsset $asset): bool => $asset->getKey() === (int) $widgetAssetData['id']
-                    && $this->widgetAssetMatchesState($asset, $widgetAssetData, $containerKey, $oldContainerKey, $occurrence, $widget))
+                    && $this->widgetAssetMatchesState($asset, $widgetAssetData, $widget))
                 : null;
 
             $matchingAsset ??= $allWidgetAssets->first(function (WidgetAsset $asset) use ($type, $assetId, $oldContainerKey, $occurrence, $widget): bool {
@@ -578,17 +548,24 @@ trait ManagesAssets
             });
 
             if ($matchingAsset === null) {
+                // The person can no longer see this item: it leaves the screen, but its row stays with the widget.
+                if (is_numeric($widgetAssetData['id'] ?? null)) {
+                    $this->rememberHiddenAssets($containerKey, $widgetIndex, [(int) $widgetAssetData['id']]);
+                } else {
+                    $this->refusedAssetCount++;
+                }
+
                 continue;
             }
 
             $orderValue = $widgetAssetData['order'] ?? null;
-            $occurrenceValue = $widgetAssetData['occurrence'] ?? null;
             $pageableIdValue = $widgetAssetData['pageable_id'] ?? null;
             $pageableTypeValue = $widgetAssetData['pageable_type'] ?? null;
 
             $widgetAsset = clone $matchingAsset;
+            $widgetAsset->container = $matchingAsset->container === null ? null : $slotContainerKey;
             $widgetAsset->order = is_numeric($orderValue) ? max(0, (int) $orderValue) : $widgetAsset->order;
-            $widgetAsset->occurrence = max(0, is_numeric($occurrenceValue) ? (int) $occurrenceValue : $occurrence);
+            $widgetAsset->occurrence = max(0, $occurrence);
             $widgetAsset->pageable_id = is_numeric($pageableIdValue) ? max(0, (int) $pageableIdValue) : null;
             $widgetAsset->pageable_type = is_string($pageableTypeValue) ? $pageableTypeValue : null;
 
@@ -596,6 +573,68 @@ trait ManagesAssets
         }
 
         return $assets;
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $widgetAssetData
+     * @param  SupportCollection<int, WidgetAsset>  $allWidgetAssets
+     */
+    protected function placeUnsavedWidgetAsset(array $widgetAssetData, SupportCollection $allWidgetAssets, Widget $widget, string $containerKey, int $occurrence): ?WidgetAsset
+    {
+        $unsavedAsset = $allWidgetAssets->first(
+            fn (WidgetAsset $asset): bool => ! $asset->exists
+                && $asset->asset_type === $widgetAssetData['asset_type']
+                && $this->isSameAssetId($asset->asset_id, $widgetAssetData['asset_id']),
+        );
+
+        if (! $unsavedAsset instanceof WidgetAsset) {
+            return null;
+        }
+
+        $order = $widgetAssetData['order'] ?? null;
+        $meta = $widgetAssetData['meta'] ?? null;
+        $belongsToPage = $this->inPageContext() && isset($widgetAssetData['pageable_id'], $widgetAssetData['pageable_type']);
+
+        return (clone $unsavedAsset)->forceFill([
+            'widget_id' => $widget->getKey(),
+            'workspace_id' => $this->getCurrentWidgetAssetWorkspaceId($widget),
+            'meta' => is_array($meta) ? $meta : [],
+            'order' => is_numeric($order) ? max(0, (int) $order) : 0,
+            'occurrence' => $occurrence,
+            'container' => $belongsToPage ? $containerKey : null,
+            'pageable_id' => $belongsToPage ? $this->pageContext()->getKey() : null,
+            'pageable_type' => $belongsToPage ? $this->pageContext()->getMorphClass() : null,
+        ]);
+    }
+
+    /** The database gives the key back as text, while a new item has a number. */
+    protected function isSameAssetId(mixed $first, mixed $second): bool
+    {
+        return is_scalar($first) && is_scalar($second) && (string) $first === (string) $second;
+    }
+
+    /**
+     * Drops the items this person may not see, and keeps their row ids with the widget so that saving leaves them be.
+     *
+     * @param  Collection<int, WidgetAsset>  $assets
+     * @return Collection<int, WidgetAsset>
+     */
+    protected function showOnlyVisibleAssets(Collection $assets, string $containerKey, int $widgetIndex): Collection
+    {
+        $visible = [];
+        $hiddenIds = [];
+
+        foreach ($assets as $asset) {
+            if ($this->canSeeAsset($asset)) {
+                $visible[] = $asset;
+            } elseif ($asset->exists) {
+                $hiddenIds[] = $asset->id;
+            }
+        }
+
+        $this->rememberHiddenAssets($containerKey, $widgetIndex, $hiddenIds);
+
+        return new Collection($visible);
     }
 
     protected function setupSelectedAssets(): void
@@ -662,21 +701,26 @@ trait ManagesAssets
 
     /**
      * @param  array<array-key, mixed>  $assetsMeta
+     * @return int How many were added.
      */
-    protected function addAssets(string $containerKey, int $widgetIndex, ?bool $hasPageAssets, string $type, mixed $assets, array $assetsMeta = []): void
+    protected function addAssets(string $containerKey, int $widgetIndex, ?bool $hasPageAssets, string $type, mixed $assets, array $assetsMeta = []): int
     {
         $this->assertCanUpdateLayout();
 
-        if (! isset($this->assets[$containerKey][$widgetIndex])) {
-            $this->assets[$containerKey][$widgetIndex] = [];
-        }
+        $this->assets[$containerKey][$widgetIndex] ??= [];
 
         $widget = $this->getContainerWidget($containerKey, $widgetIndex);
 
         $validatedAssetIds = $this->getValidatedAssetIds($widget, $type, $assets);
 
+        $placedAssetIds = $this->getWidgetAssetsByType($containerKey, $widgetIndex, $this->normalizeAssetType($type));
+        $validatedAssetIds = collect($validatedAssetIds)
+            ->unique()
+            ->reject(fn (mixed $assetId): bool => array_any($placedAssetIds, fn (mixed $placedAssetId): bool => $this->isSameAssetId($placedAssetId, $assetId)))
+            ->all();
+
         if ($validatedAssetIds === []) {
-            return;
+            return 0;
         }
 
         $occurrence = $this->getContainerWidgetOccurrence($containerKey, $widgetIndex);
@@ -730,6 +774,8 @@ trait ManagesAssets
         ]);
 
         $this->containerWidgets[$containerKey][$widgetIndex] = $widget;
+
+        return count($validatedAssetIds);
     }
 
     /**
@@ -743,41 +789,25 @@ trait ManagesAssets
             return [];
         }
 
-        $registeredType = Str::ucfirst($normalizedType);
+        return PlaceableAssets::accepted(
+            $normalizedType,
+            Arr::wrap($assetIds),
+            $this->getSite()?->id,
+            $this->getCurrentWorkspaceId(),
+            $this->page instanceof Model ? $this->page : null,
+        );
+    }
 
-        if (! CapellCore::hasAsset($registeredType)) {
-            return [];
-        }
+    /** @return array<array-key, mixed> the types of item the widget is meant to hold; none when it shows content of its own */
+    protected function ownAssetTypes(Widget $widget): array
+    {
+        $blueprint = $widget->relationLoaded('blueprint') ? $widget->getRelation('blueprint') : null;
 
-        $assetData = CapellCore::getAsset($registeredType);
-        $model = $assetData->model;
+        $assetTypes = isset($widget->admin['asset_types']) && $widget->admin['asset_types'] !== []
+            ? $widget->admin['asset_types']
+            : ($blueprint instanceof Blueprint ? ($blueprint->admin['asset_types'] ?? []) : []);
 
-        if (! is_subclass_of($model, Model::class)) {
-            return [];
-        }
-
-        $requestedAssetIds = collect(Arr::wrap($assetIds))
-            ->filter(fn (mixed $assetId): bool => (is_int($assetId) || is_string($assetId)) && $assetId !== '')
-            ->values();
-
-        if ($requestedAssetIds->isEmpty()) {
-            return [];
-        }
-
-        /** @var EloquentBuilder<Model> $query */
-        $query = $model::query()->whereKey($requestedAssetIds->all());
-
-        $this->constrainAssetQueryToCurrentContext($query, new $model);
-
-        $recordsByKey = $query->get()
-            ->filter(fn (Model $record): bool => $this->canUseAssetRecord($record))
-            ->keyBy(fn (Model $record): string => (string) $record->getKey());
-
-        return $requestedAssetIds
-            ->map(fn (int|string $assetId): mixed => $recordsByKey->get((string) $assetId)?->getKey())
-            ->filter(fn (mixed $assetId): bool => $assetId !== null)
-            ->values()
-            ->all();
+        return is_array($assetTypes) ? $assetTypes : [];
     }
 
     /**
@@ -785,10 +815,7 @@ trait ManagesAssets
      */
     protected function getAllowedAssetTypes(Widget $widget): array
     {
-        $blueprint = $widget->relationLoaded('blueprint') ? $widget->getRelation('blueprint') : null;
-        $assetTypes = isset($widget->admin['asset_types']) && $widget->admin['asset_types'] !== []
-            ? $widget->admin['asset_types']
-            : ($blueprint instanceof Blueprint ? ($blueprint->admin['asset_types'] ?? []) : []);
+        $assetTypes = $this->ownAssetTypes($widget);
 
         if ($assetTypes === []) {
             return CapellCore::getAssets()
@@ -825,67 +852,9 @@ trait ManagesAssets
         return CapellCore::hasAsset(Str::ucfirst($assetType));
     }
 
-    /**
-     * @param  Builder<Model>  $query
-     */
-    protected function constrainAssetQueryToCurrentContext(EloquentBuilder $query, Model $assetModel): void
-    {
-        $table = $assetModel->getTable();
-        $site = $this->getSite();
-        $assetModelClass = $assetModel::class;
-
-        if ($site !== null && Schema::hasColumn($table, 'site_id')) {
-            $query->where(
-                fn (EloquentBuilder $query): EloquentBuilder => $query->where('site_id', $site->getKey())
-                    ->orWhereNull('site_id'),
-            );
-        }
-
-        if (
-            $this->page instanceof Model
-            && $this->page instanceof $assetModelClass
-        ) {
-            $query->whereKeyNot($this->pageContext()->getKey());
-        }
-
-        $workspaceId = $this->getCurrentWorkspaceId();
-
-        if ($workspaceId !== null && Schema::hasColumn($table, 'workspace_id')) {
-            $query->where(
-                fn (EloquentBuilder $query): EloquentBuilder => $query->where('workspace_id', $workspaceId)
-                    ->orWhere('workspace_id', 0),
-            );
-        }
-    }
-
     protected function canUseAssetRecord(Model $record): bool
     {
-        if (Gate::getPolicyFor($record) === null) {
-            return true;
-        }
-
-        try {
-            return Gate::allows('view', $record);
-        } catch (Throwable) {
-            return false;
-        }
-    }
-
-    protected function getCurrentWorkspaceId(): ?int
-    {
-        foreach ([$this->page, $this->layout] as $record) {
-            if (! $record instanceof Model) {
-                continue;
-            }
-
-            if (! array_key_exists('workspace_id', $record->getAttributes())) {
-                continue;
-            }
-
-            return (int) $record->getAttribute('workspace_id');
-        }
-
-        return null;
+        return AssetVisibility::allows($record);
     }
 
     /**
@@ -930,232 +899,6 @@ trait ManagesAssets
             ->pluck('id')
             ->map(fn (mixed $widgetId): int => (int) $widgetId)
             ->all();
-    }
-
-    protected function updateAssets(string $containerKey, int $widgetIndex, ?string $oldContainerKey = null): void
-    {
-        $oldContainerKey ??= $containerKey;
-
-        $assets = $this->assets[$containerKey][$widgetIndex] ?? [];
-
-        $widget = $this->getContainerWidget($containerKey, $widgetIndex);
-
-        $occurrence = $this->getContainerWidgetOccurrence($containerKey, $widgetIndex);
-
-        $hasPageAssets = $assets !== [] ? $this->hasPageAssets($containerKey, $widgetIndex) : $this->inPageContext();
-
-        $assetIds = new SupportCollection(array_values(array_unique(array_filter(
-            array_map(
-                fn (array $asset): int => isset($asset['id']) && (is_int($asset['id']) || is_string($asset['id'])) ? (int) $asset['id'] : 0,
-                $assets,
-            ),
-            fn (int $assetId): bool => $assetId > 0,
-        ))));
-
-        // Saved back to shared assets on a page: this page's own rows at this position that the state no
-        // longer names were discarded in favour of the shared ones. Rows it still names are promoted below.
-        if ($assets !== [] && ! $hasPageAssets && $this->inPageContext()) {
-            $widget->assets()
-                ->where('workspace_id', $this->getCurrentWidgetAssetWorkspaceId($widget))
-                ->where('occurrence', $occurrence)
-                ->where('container', $oldContainerKey)
-                ->where('pageable_type', $this->pageContext()->getMorphClass())
-                ->where('pageable_id', $this->pageContext()->getKey())
-                ->whereKeyNot($assetIds->all())
-                ->get()
-                ->each(fn (WidgetAsset $widgetAsset): ?bool => $widgetAsset->delete());
-
-            $widget->unsetRelation('assets');
-        }
-
-        $widgetHasPageAssets = $assets !== [] ? $this->widgetHasPageAssets($widget) : $this->inPageContext();
-
-        $existingAssets = $widget->assets()
-            ->where('workspace_id', $this->getCurrentWidgetAssetWorkspaceId($widget))
-            ->where(
-                fn (EloquentBuilder $query): EloquentBuilder => $query
-                    ->where(
-                        fn (EloquentBuilder $query): EloquentBuilder => $query
-                            ->where('occurrence', $occurrence)
-                            ->when(
-                                $widgetHasPageAssets,
-                                fn (EloquentBuilder $query): EloquentBuilder => $query
-                                    ->where('container', $oldContainerKey)
-                                    ->where('pageable_type', $this->pageContext()->getMorphClass())
-                                    ->where('pageable_id', $this->pageContext()->getKey()),
-                                fn (EloquentBuilder $query): EloquentBuilder => $query->whereNull(['container', 'pageable_id', 'pageable_type']),
-                            ),
-                    )
-                    ->when(
-                        $assetIds->isNotEmpty(),
-                        function (EloquentBuilder $query) use ($assetIds): EloquentBuilder {
-                            $model = $query->getModel();
-                            $qualifiedKeyName = $model->getTable() . '.' . $model->getKeyName();
-
-                            // Submitted ids come from public Livewire state, so they may only
-                            // reach this widget's shared assets or the current page's own rows.
-                            return $query->orWhere(
-                                fn (EloquentBuilder $query): EloquentBuilder => $query
-                                    ->whereIn($qualifiedKeyName, $assetIds->all())
-                                    ->where(
-                                        fn (EloquentBuilder $query): EloquentBuilder => $query
-                                            ->whereNull(['pageable_id', 'pageable_type'])
-                                            ->when(
-                                                $this->inPageContext(),
-                                                fn (EloquentBuilder $query): EloquentBuilder => $query->orWhere(
-                                                    fn (EloquentBuilder $query): EloquentBuilder => $query
-                                                        ->where('pageable_type', $this->pageContext()->getMorphClass())
-                                                        ->where('pageable_id', $this->pageContext()->getKey()),
-                                                ),
-                                            ),
-                                    ),
-                            );
-                        },
-                    ),
-            )
-            ->get();
-
-        $existingAssetsByKey = $existingAssets
-            ->mapWithKeys(fn (WidgetAsset $widgetAsset): array => [$widgetAsset->asset_key => $widgetAsset]);
-
-        $existingAssetsById = $existingAssets
-            ->keyBy(fn (WidgetAsset $widgetAsset): int => $widgetAsset->getKey());
-
-        if ($existingAssets->isNotEmpty()) {
-            $activeWidgetAssetIds = $this->activeWidgetAssetIds($widget);
-
-            $currentAssetKeys = [];
-
-            foreach ($assets as $widgetAsset) {
-                $key = sprintf('%s.%s', $widgetAsset['asset_type'], $widgetAsset['asset_id']);
-
-                if ($existingAssetsByKey->has($key)) {
-                    $currentAssetKeys[$key] = true;
-                }
-            }
-
-            $assetsToRemove = $currentAssetKeys !== []
-                ? $existingAssetsByKey->diffKeys($currentAssetKeys)
-                : $existingAssetsByKey;
-
-            $assetsToRemove = $assetsToRemove->reject(
-                fn (WidgetAsset $widgetAsset): bool => in_array((int) $widgetAsset->getKey(), $activeWidgetAssetIds, true)
-                    // Removing an asset from this page's copy must never delete the shared row other pages show.
-                    || ($hasPageAssets && $widgetAsset->pageable_id === null && $widgetAsset->pageable_type === null),
-            );
-
-            if ($assetsToRemove->isNotEmpty()) {
-                if ($assetsToRemove->contains(fn (WidgetAsset $widgetAsset): bool => $widgetAsset->pageable_id === null)) {
-                    $this->assertCanChangeSharedWidget($widget);
-                }
-
-                $assetsToRemove->each(function (WidgetAsset $widgetAsset) use ($containerKey, $widgetIndex, $widget): void {
-                    $searchIndex = $widget->assets->search(fn (Model $asset): bool => $asset instanceof WidgetAsset && $asset->id === $widgetAsset->id);
-                    if (is_int($searchIndex)) {
-                        $widget->assets->forget([$searchIndex]);
-                    }
-
-                    $this->removeAsset($containerKey, $widgetIndex, $widgetAsset->asset_id, $widgetAsset->asset_type);
-
-                    $widgetAsset->delete();
-                });
-            }
-        }
-
-        if ($assets === []) {
-            return;
-        }
-
-        foreach ($assets as $assetIndex => $widgetAsset) {
-            $widgetAsset = is_array($widgetAsset) ? $widgetAsset : [];
-            $assetType = is_scalar($widgetAsset['asset_type'] ?? null) ? $widgetAsset['asset_type'] : '';
-            $assetIdValue = is_scalar($widgetAsset['asset_id'] ?? null) ? $widgetAsset['asset_id'] : '';
-            $key = sprintf('%s.%s', $assetType, $assetIdValue);
-
-            $order = $widgetAsset['order'] ?? 0;
-
-            $existingAsset = isset($widgetAsset['id'])
-                ? $existingAssetsById->get((int) $widgetAsset['id'])
-                : null;
-
-            if (! $existingAsset instanceof WidgetAsset) {
-                $existingAsset = $existingAssetsByKey->get($key);
-            }
-
-            if ($existingAsset instanceof WidgetAsset && $hasPageAssets && $existingAsset->pageable_id === null && $existingAsset->pageable_type === null) {
-                $metaValue = $widgetAsset['meta'] ?? [];
-                $copy = $this->copySharedAssetToPage($existingAsset, $containerKey, $occurrence, is_numeric($order) ? (int) $order : 0, is_array($metaValue) ? $metaValue : []);
-                /** @var array<string, array<int, array<int|string, array<string, mixed>>>> $editorAssets */
-                $editorAssets = $this->assets;
-                $editorAssets[$containerKey][$widgetIndex][$assetIndex]['id'] = $copy->getKey();
-                $editorAssets[$containerKey][$widgetIndex][$assetIndex]['container'] = $containerKey;
-                $this->assets = $editorAssets;
-
-                continue;
-            }
-
-            if ($existingAsset instanceof WidgetAsset) {
-                $metaValue = $widgetAsset['meta'] ?? [];
-                $existingAsset->order = max(0, is_numeric($order) ? (int) $order : 0);
-                // A row saved without meta comes back as an empty array, which is not an edit.
-                if ($existingAsset->meta !== null || $metaValue !== []) {
-                    $existingAsset->meta = is_array($metaValue) ? $metaValue : [];
-                }
-
-                $existingAsset->occurrence = max(0, $occurrence);
-
-                if ($hasPageAssets) {
-                    $pageableKey = $this->pageContext()->getKey();
-                    $existingAsset->container = $containerKey;
-                    $existingAsset->pageable_id = is_numeric($pageableKey) ? max(0, (int) $pageableKey) : null;
-                    $existingAsset->pageable_type = $this->pageContext()->getMorphClass();
-                } else {
-                    $existingAsset->container = null;
-                    $existingAsset->pageable_id = null;
-                    $existingAsset->pageable_type = null;
-                }
-
-                // Every save writes the shared rows back, so only a real change needs the wider access.
-                if ($existingAsset->isDirty() && ($existingAsset->pageable_id === null || $existingAsset->getOriginal('pageable_id') === null)) {
-                    $this->assertCanChangeSharedWidget($widget);
-                }
-
-                $existingAsset->save();
-
-                continue;
-            }
-
-            $this->createWidgetAsset(
-                widget: $widget,
-                containerKey: $containerKey,
-                occurrence: $occurrence,
-                hasPageAssets: $hasPageAssets,
-                order: $order,
-                asset: $widgetAsset,
-            );
-        }
-    }
-
-    /**
-     * @return array<int>
-     */
-    protected function activeWidgetAssetIds(Widget $widget): array
-    {
-        $assetIds = [];
-
-        foreach ($this->currentWidgetAssetData() as $widgetAsset) {
-            if (! isset($widgetAsset['id'])) {
-                continue;
-            }
-
-            $assetId = (int) $widgetAsset['id'];
-
-            if ($assetId > 0) {
-                $assetIds[] = $assetId;
-            }
-        }
-
-        return array_values(array_unique($assetIds));
     }
 
     /**
@@ -1232,84 +975,33 @@ trait ManagesAssets
         return $widgetAsset;
     }
 
-    /**
-     * @param  array<array-key, mixed>  $asset
-     */
-    protected function createWidgetAsset(
-        Widget $widget,
-        string $containerKey,
-        int $occurrence,
-        bool $hasPageAssets,
-        int $order,
-        array $asset,
-    ): WidgetAsset {
-        $attributes = [
-            'widget_id' => $widget->id,
-            'workspace_id' => $this->getCurrentWidgetAssetWorkspaceId($widget),
-            'asset_type' => $asset['asset_type'],
-            'asset_id' => $asset['asset_id'],
-            'occurrence' => $occurrence,
-        ];
-
-        if ($hasPageAssets) {
-            $attributes['pageable_id'] = $this->pageContext()->getKey();
-            $attributes['pageable_type'] = $this->pageContext()->getMorphClass();
-            $attributes['container'] = $containerKey;
-        } else {
-            $attributes['pageable_id'] = null;
-            $attributes['pageable_type'] = null;
-            $attributes['container'] = null;
-        }
-
-        /** @var WidgetAsset|null $existing */
-        $existing = WidgetAsset::query()
-            ->where($attributes)
-            ->first();
-
-        if ($existing instanceof WidgetAsset) {
-            $existingMeta = $asset['meta'] ?? [];
-            $existing->order = max(0, $order);
-            if ($existing->meta !== null || $existingMeta !== []) {
-                $existing->meta = is_array($existingMeta) ? $existingMeta : [];
-            }
-
-            if (! $hasPageAssets && $existing->isDirty()) {
-                $this->assertCanChangeSharedWidget($widget);
-            }
-
-            $existing->save();
-
-            return $existing;
-        }
-
-        if (! $hasPageAssets) {
-            $this->assertCanChangeSharedWidget($widget);
-        }
-
-        /** @var WidgetAsset $widgetAsset */
-        $widgetAsset = $widget->assets()->make(array_merge([
-            'meta' => $asset['meta'] ?? [],
-            'order' => $order,
-        ], $attributes));
-
-        $widgetAsset->save();
-
-        return $widgetAsset;
-    }
-
+    /** Areas at the same position show one set of shared items, so a shared item leaves all of them together. */
     protected function removeAsset(string $containerKey, int $widgetIndex, mixed $uuid, string $type): void
     {
-        foreach ($this->assets[$containerKey][$widgetIndex] as $index => $widgetAsset) {
-            if ($widgetAsset['asset_id'] !== $uuid) {
-                continue;
+        $isRemoved = fn (array $asset): bool => $this->isSameAssetId($asset['asset_id'] ?? null, $uuid) && ($asset['asset_type'] ?? null) === $type;
+        $removed = array_filter($this->slotAssets($containerKey, $widgetIndex), $isRemoved);
+        $this->noteRemovedAssets($removed, itemItself: true);
+        $sharedIds = array_column(array_filter($removed, fn (array $asset): bool => ($asset['pageable_id'] ?? null) === null), 'id');
+
+        $editorAssets = $this->assets;
+
+        foreach ($editorAssets as $assetsContainerKey => $containerAssets) {
+            $containerAssets = is_array($containerAssets) ? $containerAssets : [];
+
+            foreach ($containerAssets as $assetsWidgetIndex => $widgetAssets) {
+                $isThisWidget = (string) $assetsContainerKey === $containerKey && $assetsWidgetIndex === $widgetIndex;
+                $kept = array_filter(
+                    is_array($widgetAssets) ? $widgetAssets : [],
+                    fn (mixed $asset): bool => ! is_array($asset)
+                        || ! ($isThisWidget ? $isRemoved($asset) : isset($asset['id']) && ($asset['pageable_id'] ?? null) === null && in_array($asset['id'], $sharedIds, true)),
+                );
+                $containerAssets[$assetsWidgetIndex] = array_values($kept);
             }
 
-            if ($widgetAsset['asset_type'] !== $type) {
-                continue;
-            }
-
-            unset($this->assets[$containerKey][$widgetIndex][$index]);
+            $editorAssets[$assetsContainerKey] = $containerAssets;
         }
+
+        $this->assets = $editorAssets;
     }
 
     /**
@@ -1390,7 +1082,15 @@ trait ManagesAssets
             ->reject(fn (array $asset): bool => isset($asset['id']))
             ->all();
 
-        $assets = $this->buildPreloadedWidgetAssets($existingIds, $newAssets);
+        // The rows are still stored where the widget was, so they are read as if at its place now.
+        $assets = $this->buildPreloadedWidgetAssets($existingIds, $newAssets)
+            ->map(function (WidgetAsset $asset) use ($containerKey, $occurrence): WidgetAsset {
+                $placed = clone $asset;
+                $placed->occurrence = max(0, $occurrence);
+                $placed->container = $asset->container === null ? null : $containerKey;
+
+                return $placed;
+            });
 
         return $this->filterContainerWidgetAssets($assets, $containerKey, $occurrence, $widget)
             ->each(function (WidgetAsset $asset) use ($widget): void {
@@ -1458,10 +1158,10 @@ trait ManagesAssets
                         $bindings[] = $position;
                     }
 
-                    (new SqlFragment(
+                    new SqlFragment(
                         'CASE id ' . implode(' ', $cases) . ' ELSE ' . count($existingIds) . ' END',
                         $bindings,
-                    ))->applyOrder($query->getQuery());
+                    )->applyOrder($query->getQuery());
                 })
                 ->get();
 
@@ -1566,7 +1266,7 @@ trait ManagesAssets
     /**
      * @param  array<array-key, mixed>  $widgetAssetData
      */
-    protected function widgetAssetMatchesState(WidgetAsset $asset, array $widgetAssetData, string $containerKey, string $oldContainerKey, int $occurrence, Widget $widget): bool
+    protected function widgetAssetMatchesState(WidgetAsset $asset, array $widgetAssetData, Widget $widget): bool
     {
         if ((int) $asset->widget_id !== (int) $widget->getKey()) {
             return false;
@@ -1588,10 +1288,6 @@ trait ManagesAssets
             return false;
         }
 
-        if ($asset->container !== null && ! in_array($asset->container, [$containerKey, $oldContainerKey], true)) {
-            return false;
-        }
-
         if (! $this->inPageContext()) {
             return $asset->pageable_type === null && $asset->pageable_id === null;
         }
@@ -1599,72 +1295,5 @@ trait ManagesAssets
         return ($asset->pageable_type === null && $asset->pageable_id === null)
             || ($asset->pageable_type === $this->pageContext()->getMorphClass()
                 && $asset->pageable_id === $this->pageContext()->getKey());
-    }
-
-    protected function deleteRemovedWidgetAssets(): void
-    {
-        foreach ($this->originalAssets ?? [] as $containerKey => $originalWidgetAssets) {
-            foreach ($originalWidgetAssets as $widgetIndex => $originalAssets) {
-                $currentAssets = $this->assets[$containerKey][$widgetIndex] ?? [];
-
-                $originalKeys = array_values(array_map(
-                    static fn (array $asset): string => $asset['asset_type'] . ':' . $asset['asset_id'] . ':' . $asset['occurrence'] . ':' . $asset['original_container_key'],
-                    $originalAssets,
-                ));
-
-                $currentKeys = array_values(array_map(
-                    static fn (array $asset): string => $asset['asset_type'] . ':' . $asset['asset_id'] . ':' . $asset['occurrence'] . ':' . $containerKey,
-                    $currentAssets,
-                ));
-
-                $removedKeys = array_diff($originalKeys, $currentKeys);
-
-                if ($removedKeys === []) {
-                    continue;
-                }
-
-                $hasPageAssets = false;
-                if ($this->inPageContext()) {
-                    foreach ($originalAssets as $asset) {
-                        if ($asset['pageable_id'] === $this->pageContext()->getKey() && $asset['pageable_type'] === $this->pageContext()->getMorphClass()) {
-                            $hasPageAssets = true;
-
-                            break;
-                        }
-                    }
-                }
-
-                foreach ($originalAssets as $asset) {
-                    $asset = is_array($asset) ? $asset : [];
-                    $key = $asset['asset_type'] . ':' . $asset['asset_id'] . ':' . $asset['occurrence'] . ':' . $asset['original_container_key'];
-                    if (! in_array($key, $removedKeys, true)) {
-                        continue;
-                    }
-
-                    $rows = WidgetAsset::query()
-                        ->when(
-                            isset($asset['id']),
-                            fn (EloquentBuilder $query): EloquentBuilder => $query->whereKey((int) $asset['id']),
-                            fn (EloquentBuilder $query): EloquentBuilder => $query->where([
-                                'asset_id' => $asset['asset_id'],
-                                'asset_type' => $asset['asset_type'],
-                                'occurrence' => $asset['occurrence'],
-                                'widget_id' => $asset['original_widget_id'],
-                                'workspace_id' => (int) ($asset['workspace_id'] ?? $this->getCurrentWidgetAssetWorkspaceId()),
-                            ]),
-                        )
-                        ->when(
-                            $hasPageAssets,
-                            fn (EloquentBuilder $query) => $query->where([
-                                'container' => $asset['original_container_key'],
-                                'pageable_type' => $this->pageContext()->getMorphClass(),
-                                'pageable_id' => $this->pageContext()->getKey(),
-                            ]),
-                        );
-
-                    $this->deletableWidgetAssets($rows)->delete();
-                }
-            }
-        }
     }
 }

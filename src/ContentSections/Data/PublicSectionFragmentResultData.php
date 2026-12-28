@@ -9,8 +9,12 @@ use InvalidArgumentException;
 
 final readonly class PublicSectionFragmentResultData
 {
-    public function __construct(public PublicSectionFragmentOutcome $outcome, public ?string $html = null)
-    {
+    /** @param  bool  $forThisVisitorOnly  the page is closed to strangers, so no cache may keep this copy */
+    public function __construct(
+        public PublicSectionFragmentOutcome $outcome,
+        public ?string $html = null,
+        public bool $forThisVisitorOnly = false,
+    ) {
         if (($outcome === PublicSectionFragmentOutcome::Rendered && (! is_string($html) || trim($html) === ''))
             || ($outcome !== PublicSectionFragmentOutcome::Rendered && $html !== null)) {
             throw new InvalidArgumentException('Fragment outcome and HTML must agree.');

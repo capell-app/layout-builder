@@ -10,7 +10,31 @@
 
         @include('capell-layout-builder::livewire.filament.layout-builder.unsaved-draft-notice')
 
-        @if ($this->layoutIsSharedWithOtherPages || ($this->page === null && $this->layoutIsUsedByPages))
+        @if ($this->saysLayoutNeedsPublishRight())
+            <aside
+                class="layout-builder-impact-note layout-builder-impact-note-warning"
+                aria-label="{{ __('capell-layout-builder::heading.layout_usage') }}"
+                data-layout-builder-surface="layout-needs-publish-right"
+            >
+                @svg('heroicon-o-lock-closed', 'layout-builder-impact-note-icon')
+
+                <span class="layout-builder-impact-note-text">
+                    {{ __('capell-layout-builder::message.layout_needs_publish_right') }}
+                </span>
+
+                @if ($this->useLayoutOnThisPageOnlyAction->isVisible())
+                    {{ $this->useLayoutOnThisPageOnlyAction }}
+                @elseif (($ownLayoutEditorUrl = $this->ownLayoutEditorUrl()) !== null)
+                    <x-filament::link
+                        :href="$ownLayoutEditorUrl"
+                        size="sm"
+                    >
+                        {{ __('capell-layout-builder::button.change_in_visual_editor') }}
+                    </x-filament::link>
+                @endif
+            </aside>
+            {{-- The full-screen editor says this in its bar. --}}
+        @elseif ((! $this->fullScreen || $showsContentEditor) && ($this->layoutIsSharedWithOtherPages || ($this->page === null && $this->layoutIsUsedByPages)))
             <aside
                 @class([
                     'layout-builder-impact-note',
@@ -67,6 +91,8 @@
             'starterLayoutPresets' => $starterLayoutPresets,
             'scriptOnly' => true,
         ])
+
+        @include('capell-layout-builder::livewire.filament.layout-builder.widget-picker-script')
 
         @if ($showsContentEditor)
             @include('capell-layout-builder::livewire.filament.layout-builder.content-first')

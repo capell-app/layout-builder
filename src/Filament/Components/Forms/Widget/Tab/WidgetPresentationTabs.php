@@ -12,6 +12,8 @@ use Capell\LayoutBuilder\Filament\Components\Forms\AlignSelect;
 use Capell\LayoutBuilder\Filament\Components\Forms\ContainerWidthSelect;
 use Capell\LayoutBuilder\Filament\Components\Forms\CustomColorInput;
 use Capell\LayoutBuilder\Filament\Components\Forms\HeadingStyleSelect;
+use Capell\LayoutBuilder\Filament\Components\Forms\Inspector\InspectorGroup;
+use Capell\LayoutBuilder\Filament\Components\Forms\Inspector\InspectorGroupValue;
 use Capell\LayoutBuilder\Filament\Components\Forms\MarginSelect;
 use Capell\LayoutBuilder\Filament\Components\Forms\PaddingSelect;
 use Capell\LayoutBuilder\Filament\Components\Forms\ResponsiveLayoutPatternSchema;
@@ -52,6 +54,7 @@ class WidgetPresentationTabs
         array $itemsSchema = [],
         array $appearanceSchema = [],
         array $renderingSchema = [],
+        ?string $itemsLabel = null,
     ): array {
         $itemsSchema = [
             ...$layoutSchema,
@@ -64,7 +67,7 @@ class WidgetPresentationTabs
         ];
 
         return [
-            ...($itemsSchema !== [] ? [self::itemsTab($itemsSchema)] : []),
+            ...($itemsSchema !== [] ? [self::itemsTab($itemsSchema, $itemsLabel)] : []),
             self::placementTab(),
             self::appearanceTab($styleFields, $appearanceSchema),
             self::backgroundTab(),
@@ -80,25 +83,28 @@ class WidgetPresentationTabs
                 Grid::make(1)
                     ->statePath('meta')
                     ->schema([
-                        Select::make('max_width')
-                            ->label(__('capell-layout-builder::form.max_width'))
-                            ->placeholder(__('capell-admin::generic.none'))
-                            ->options([
-                                'sm' => __('capell-admin::generic.sm'),
-                                'md' => __('capell-admin::generic.md'),
-                                'lg' => __('capell-admin::generic.lg'),
-                                'xl' => __('capell-admin::generic.xl'),
-                                '2xl' => __('capell-admin::generic.2xl'),
-                                '3xl' => __('capell-admin::generic.3xl'),
-                            ]),
                         ContainerWidthSelect::make(),
-                        SizeSelect::make('size'),
-                        AlignSelect::make('align'),
-                        PaddingSelect::make('padding')
-                            ->helperText(__('capell-layout-builder::generic.padding_helper')),
-                        MarginSelect::make('margin')
-                            ->helperText(__('capell-layout-builder::generic.margin_helper')),
-                        ...ResponsiveLayoutPatternSchema::make(),
+                        PaddingSelect::make('padding'),
+                        MarginSelect::make('margin'),
+                        InspectorGroup::make(__('capell-layout-builder::generic.more_spacing_options'))
+                            ->value(static fn (InspectorGroup $component): string => InspectorGroupValue::of($component))
+                            ->schema([
+                                SizeSelect::make('size'),
+                                AlignSelect::make('align'),
+                                // Not the width above: this limits the list of items inside the widget.
+                                Select::make('max_width')
+                                    ->label(__('capell-layout-builder::form.max_width'))
+                                    ->placeholder(__('capell-layout-builder::form.max_width_none'))
+                                    ->options([
+                                        'sm' => __('capell-admin::generic.sm'),
+                                        'md' => __('capell-admin::generic.md'),
+                                        'lg' => __('capell-admin::generic.lg'),
+                                        'xl' => __('capell-admin::generic.xl'),
+                                        '2xl' => __('capell-admin::generic.2xl'),
+                                        '3xl' => __('capell-admin::generic.3xl'),
+                                    ]),
+                                ...ResponsiveLayoutPatternSchema::make(),
+                            ]),
                     ]),
             ]);
     }
@@ -106,9 +112,9 @@ class WidgetPresentationTabs
     /**
      * @param  array<int, Component | Action | ActionGroup | string | Htmlable>  $schema
      */
-    public static function itemsTab(array $schema = []): Tab
+    public static function itemsTab(array $schema = [], ?string $label = null): Tab
     {
-        return Tab::make(__('capell-layout-builder::tab.items'))
+        return Tab::make($label ?? __('capell-layout-builder::tab.items'))
             ->icon('heroicon-o-rectangle-stack')
             ->schema($schema);
     }
@@ -119,6 +125,11 @@ class WidgetPresentationTabs
      */
     public static function appearanceTab(array $fields = [], array $schema = []): StylePartTab
     {
+        $isHero = static fn (mixed $field): bool => $field instanceof Component
+            && $field->getMeta(WidgetAdvancedTab::PART) === WidgetAdvancedTab::HERO;
+        $hero = array_filter($fields, $isHero);
+        $fields = array_filter($fields, static fn (mixed $field): bool => ! $isHero($field));
+
         return StylePartTab::make(__('capell-layout-builder::tab.appearance'))
             ->icon('heroicon-o-swatch')
             ->schema([
@@ -129,13 +140,18 @@ class WidgetPresentationTabs
                         HeadingStyleSelect::make('heading_style'),
                         Select::make('content_divider')
                             ->label(__('capell-layout-builder::form.content_divider'))
-                            ->helperText(__('capell-layout-builder::generic.content_divider_helper'))
+                            ->placeholder(__('capell-layout-builder::form.theme_default'))
                             ->options([
                                 'none' => __('capell-admin::generic.none'),
                                 'below_heading' => __('capell-layout-builder::generic.below_heading'),
                                 'above_heading' => __('capell-layout-builder::generic.above_heading'),
                                 'below_content' => __('capell-layout-builder::generic.below_content'),
                             ]),
+                        ...($hero === [] ? [] : [
+                            InspectorGroup::make(__('capell-layout-builder::generic.inspector_hero'))
+                                ->value(static fn (InspectorGroup $component): string => InspectorGroupValue::of($component, (string) __('capell-layout-builder::form.theme_default')))
+                                ->schema($hero),
+                        ]),
                     ]),
                 ...$schema,
             ]);

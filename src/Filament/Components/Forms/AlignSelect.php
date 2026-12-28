@@ -13,7 +13,10 @@ class AlignSelect extends Select
     #[Override]
     protected function setUp(): void
     {
+        parent::setUp();
+
         $this->label(__('capell-layout-builder::form.align'))
+            ->placeholder(__('capell-layout-builder::form.theme_default'))
             ->options(TextAlignment::class);
     }
 }

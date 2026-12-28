@@ -15,6 +15,7 @@ use Capell\Core\Models\Layout;
 use Capell\Core\Models\Page;
 use Capell\Core\Models\Site;
 use Capell\Core\Models\Theme;
+use Capell\Frontend\Support\State\FrontendState;
 use Capell\LayoutBuilder\Actions\BuildPublicLayoutGraphAction;
 use Capell\LayoutBuilder\Contracts\PublicLayoutWidgetPayloadContributor;
 use Capell\LayoutBuilder\Data\PublicLayoutContainerData;
@@ -257,6 +258,32 @@ it('reuses public payload resolver contributor caches across page widgets', func
 
     expect($themeQueries)->toBe(1);
 });
+
+it('reads the page\'s site again only when the request is serving another one', function (bool $isServed, int $reads): void {
+    $language = Language::factory()->create();
+    $site = Site::factory()->create(['language_id' => $language->id]);
+    $layout = Layout::factory()->site($site)->create(['containers' => []]);
+    $page = Page::factory()->site($site)->layout($layout)->withTranslations($language)->create();
+    resolve(FrontendState::class)->withSite($isServed ? $site : Site::factory()->create(['language_id' => $language->id]));
+    $page->unsetRelation('site');
+    $layout->unsetRelation('site');
+
+    $siteQueries = 0;
+    $sitesTable = DB::connection()->getQueryGrammar()->wrapTable('sites');
+    DB::listen(function (QueryExecuted $query) use (&$siteQueries, $sitesTable): void {
+        if (str_contains($query->sql, 'from ' . $sitesTable)) {
+            $siteQueries++;
+        }
+    });
+
+    BuildPublicLayoutGraphAction::run($layout, $page, $language);
+
+    expect($siteQueries)->toBe($reads)
+        ->and($page->getRelation('site')->is($site))->toBeTrue();
+})->with([
+    'its own site' => [true, 0],
+    'another site' => [false, 1],
+]);
 
 it('lets package tagged contributors extend widget payload data and html', function (): void {
     $language = Language::factory()->create();

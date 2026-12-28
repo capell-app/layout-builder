@@ -27,12 +27,14 @@ class AdminSchema
             ConfiguratorSelect::make('configurator')
                 ->helperText(__('capell-layout-builder::generic.admin_widget_schema_info'))
                 ->setupOptions(ConfiguratorTypeEnum::Widget)
+                ->placeholder(__('capell-layout-builder::form.widget_kind_default'))
                 ->withCreateConfiguratorAction(ConfiguratorTypeEnum::Widget),
 
             ConfiguratorSelect::make('layout_widget_configurator')
                 ->label(__('capell-layout-builder::form.layout_widget_configurator'))
                 ->helperText(__('capell-layout-builder::generic.admin_layout_builder_widget_schema_info'))
                 ->setupOptions(ConfiguratorTypeEnum::Widget)
+                ->placeholder(__('capell-layout-builder::form.widget_kind_default'))
                 ->withCreateConfiguratorAction(ConfiguratorTypeEnum::Widget),
 
             IconPicker::make('icon')
@@ -56,11 +58,13 @@ class AdminSchema
                         ->label(__('capell-layout-builder::form.widget_asset_configurator'))
                         ->helperText(__('capell-layout-builder::generic.widget_asset_configurator_info'))
                         ->setupOptions(ConfiguratorTypeEnum::WidgetAsset)
+                        ->placeholder(__('capell-layout-builder::form.widget_kind_default'))
                         ->withCreateConfiguratorAction(ConfiguratorTypeEnum::WidgetAsset),
 
                     AssetTypeSelect::make('asset_types')
                         ->label(__('capell-admin::form.asset_type'))
-                        ->multiple(),
+                        ->multiple()
+                        ->placeholder(__('capell-layout-builder::form.widget_kind_default')),
                 ]),
         ];
     }

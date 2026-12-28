@@ -52,14 +52,14 @@ it('saves a new container at the requested position without dropping existing la
     ]);
 
     Livewire::test(LayoutBuilder::class, ['layout' => $layout])
-        ->callAction('addContainer', data: ['key' => 'sidebar', 'meta' => ['area' => 'main']], arguments: ['position' => 1])
+        ->callAction('addContainer', arguments: ['position' => 1])
         ->assertHasNoActionErrors()
-        ->assertSet('containers.sidebar.meta.area', 'main')
+        ->assertSet('containers.section-3.meta.area', 'main')
         ->callAction('saveLayout')
         ->assertDispatched('capell-layout-builder-authoring-saved');
 
     $containers = $layout->refresh()->containers;
-    expect(array_keys($containers))->toBe(['main', 'sidebar', 'footer'])
+    expect(array_keys($containers))->toBe(['main', 'section-3', 'footer'])
         ->and(data_get($containers, 'main.widgets.0.widget_key'))->toBe($widget->key);
 });
 
@@ -94,7 +94,7 @@ it('preserves a newer layout when a stale editor submits the save action', funct
         'updated_at' => now()->subMinute(),
     ]);
     $builder = Livewire::test(LayoutBuilder::class, ['layout' => $layout])
-        ->callAction('addContainer', data: ['key' => 'stale-draft', 'meta' => ['area' => 'main']])
+        ->callAction('addContainer')
         ->assertHasNoActionErrors();
 
     $latest = ['main' => ['widgets' => []], 'other-editor' => ['widgets' => []]];

@@ -18,6 +18,9 @@ final class LayoutBuilderResidualAssetHarness extends LayoutBuilder
     public function assertCanUpdateLayout(): void {}
 
     #[Override]
+    public function assertCanGiveThePageAnotherLayout(): void {}
+
+    #[Override]
     public function assertCanEditContent(): void {}
 
     /**
@@ -40,11 +43,6 @@ final class LayoutBuilderResidualAssetHarness extends LayoutBuilder
         array $assetsMeta = [],
     ): void {
         $this->addAssets($containerKey, $widgetIndex, $hasPageAssets, $type, $assets, $assetsMeta);
-    }
-
-    public function exposeUpdateAssets(string $containerKey, int $widgetIndex, ?string $oldContainerKey = null): void
-    {
-        $this->updateAssets($containerKey, $widgetIndex, $oldContainerKey);
     }
 
     /**
@@ -115,31 +113,9 @@ final class LayoutBuilderResidualAssetHarness extends LayoutBuilder
         return $this->preloadAllWidgetAssets();
     }
 
-    /**
-     * @return array<array-key, mixed>
-     */
-    public function exposeActiveWidgetAssetIds(Widget $widget): array
+    public function exposeSaveAssets(): void
     {
-        return $this->activeWidgetAssetIds($widget);
-    }
-
-    /**
-     * @param  array<array-key, mixed>  $asset
-     */
-    public function exposeCreateWidgetAsset(
-        Widget $widget,
-        string $containerKey,
-        int $occurrence,
-        bool $hasPageAssets,
-        int $order,
-        array $asset,
-    ): WidgetAsset {
-        return $this->createWidgetAsset($widget, $containerKey, $occurrence, $hasPageAssets, $order, $asset);
-    }
-
-    public function exposeDeleteRemovedWidgetAssets(): void
-    {
-        $this->deleteRemovedWidgetAssets();
+        $this->persistWidgetAssets();
     }
 
     #[Override]

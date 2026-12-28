@@ -21,11 +21,12 @@ it('renders the inspector actions as native Filament buttons without the custom 
 
     $html = Livewire::test(LayoutBuilder::class, ['layout' => $layout])
         ->call('showAdvancedLayout')
+        ->call('openInspectorWidget', 'main', 0)
         ->html();
     $document = new RenderedDocument($html);
 
-    foreach (['layout-builder-inspector-action', 'layout-builder-inspector-action-danger', 'layout-builder-inspector-row-button'] as $hook) {
-        $buttons = $document->elements('//button[contains(concat(" ", normalize-space(@class), " "), " ' . $hook . ' ")]');
+    foreach (['layout-builder-inspector-action', 'layout-builder-inspector-save-button'] as $hook) {
+        $buttons = $document->elements('//*[self::button or self::a][contains(concat(" ", normalize-space(@class), " "), " ' . $hook . ' ")]');
 
         expect($buttons)->not->toBe([]);
 
@@ -37,7 +38,18 @@ it('renders the inspector actions as native Filament buttons without the custom 
     $css = (string) file_get_contents(dirname(__DIR__, 3) . '/resources/css/layout-builder/admin/capell-layout-filament.css');
 
     expect($css)
-        ->not->toMatch('/\\.layout-builder-inspector-(action|row-button)(?![a-z.-])/')
+        ->not->toMatch('/\\.layout-builder-inspector-(action|save-button)(?![a-z.-])/')
         ->not->toContain('.layout-container-widget')
         ->toContain('.layout-builder-inspector-action.is-loading::after');
+});
+
+it('draws the two buttons above the layout structure like the other buttons, also in dark mode', function (): void {
+    // Catches: two plain white boxes on the dark panel.
+    $css = (string) file_get_contents(dirname(__DIR__, 3) . '/resources/css/layout-builder/admin/capell-layout-filament.css');
+    $buttons = '\\.layout-builder-tree-header-actions\\s+:where\\(\\.fi-icon-btn, \\.layout-builder-tree-collapse-button\\)';
+
+    expect($css)
+        ->toMatch('/\\.dark\\s+' . $buttons . ' \\{\\s+background: rgba\\(255, 255, 255, 0\\.05\\);/')
+        // An !important here would win over the dark rule.
+        ->not->toMatch('/tree-header-actions[^{}]*\\{[^}]*!important/');
 });

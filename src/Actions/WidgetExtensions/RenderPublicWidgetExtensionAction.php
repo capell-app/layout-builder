@@ -7,12 +7,13 @@ namespace Capell\LayoutBuilder\Actions\WidgetExtensions;
 use Capell\Core\Actions\Presentation\ResolvePresentationSettingsAction;
 use Capell\Frontend\Contracts\FrontendContextReader;
 use Capell\Frontend\Data\PublicPageRenderData;
+use Capell\Frontend\Exceptions\WidgetLibraryException;
 use Capell\LayoutBuilder\Data\WidgetExtensions\WidgetExtensionDefinitionData;
 use Capell\LayoutBuilder\Data\WidgetExtensions\WidgetExtensionRenderContextData;
+use Capell\LayoutBuilder\Support\ContentBlocks\ContentBlockFaults;
 use Capell\LayoutBuilder\Support\WidgetExtensions\WidgetExtensionRegistry;
 use Capell\LayoutBuilder\Support\WidgetExtensions\WidgetExtensionViewResolver;
 use Illuminate\Contracts\View\Factory;
-use Illuminate\Support\Facades\Log;
 use Spatie\LaravelData\Data;
 use Throwable;
 
@@ -22,10 +23,11 @@ final readonly class RenderPublicWidgetExtensionAction
         private WidgetExtensionRegistry $registry,
         private WidgetExtensionViewResolver $viewResolver,
         private Factory $views,
+        private ContentBlockFaults $faults,
     ) {}
 
     /**
-     * @param  array<string, mixed>  $widgetData
+     * @param  array<array-key, mixed>  $widgetData
      * @param  array<string, object>|PublicPageRenderData|null  $payloadSource
      */
     public function render(array $widgetData, PublicPageRenderData|array|null $payloadSource = null): string
@@ -42,10 +44,12 @@ final readonly class RenderPublicWidgetExtensionAction
         $payload = is_string($instanceId) ? $this->payload($instanceId, $definition->renderData, $payloadSource) : null;
 
         if (! $payload instanceof Data) {
-            return $this->fallback();
+            $this->faults->prepareThePageAgain();
+
+            return $this->leaveOut($definition, new WidgetLibraryException('There is no data to show in this block.'));
         }
 
-        try {
+        return $this->faults->shield(function () use ($definition, $widgetData, $payload, $payloadSource): string {
             $html = $this->views->make($this->viewResolver->resolve($definition), [
                 'widget' => $payload,
                 'renderData' => $payload,
@@ -56,11 +60,16 @@ final readonly class RenderPublicWidgetExtensionAction
             ])->render();
 
             return $this->withRuntime($definition, $widgetData, $html);
-        } catch (Throwable $throwable) {
-            $this->diagnostic($definition->key, $throwable);
+        }, fn (Throwable $throwable): string => $this->leaveOut($definition, $throwable));
+    }
 
-            return $this->fallback();
-        }
+    private function leaveOut(WidgetExtensionDefinitionData $definition, Throwable $fault): string
+    {
+        $notice = $this->faults->leaveOut($definition->key, $fault);
+
+        return $notice === ''
+            ? $this->views->make('capell-layout-builder::components.layout-widgets.extension-unavailable')->render()
+            : $notice;
     }
 
     /**
@@ -127,22 +136,5 @@ final readonly class RenderPublicWidgetExtensionAction
             : null;
 
         return new WidgetExtensionRenderContextData($languageCode);
-    }
-
-    private function fallback(): string
-    {
-        return $this->views->make('capell-layout-builder::components.layout-widgets.extension-unavailable')->render();
-    }
-
-    private function diagnostic(string $widgetKey, Throwable $throwable): void
-    {
-        try {
-            Log::warning('Widget extension public rendering failed.', [
-                'widget_key' => $widgetKey,
-                'failure_type' => $throwable::class,
-            ]);
-        } catch (Throwable) {
-            // Rendering remains isolated from diagnostics.
-        }
     }
 }

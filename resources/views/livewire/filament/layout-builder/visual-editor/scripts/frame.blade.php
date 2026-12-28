@@ -9,6 +9,76 @@
             previewRoots() {
                 return [this.$refs?.previewHost?.shadowRoot, this.canvasFrameDocument()].filter(Boolean);
             },
+            // The page in the frame is there to be looked at and picked from, never used.
+            // Blocking the click alone is not enough: wire:navigate leaves on mouse down and up, and on Enter. So the page's
+            // own scripts hear nothing at all. Every event stops at the window, before any of them, and the editor's
+            // handlers are called from here. Returns the function that registers one.
+            guardCanvasFrame(doc) {
+                const win = doc.defaultView;
+                const frame = this.$refs.canvasFrame;
+                const handlers = {};
+                const isEditorControl = (target) => Boolean(target?.closest?.('#clb-canvas-overlay'));
+                const isEditorFocus = (target) => isEditorControl(target) || Boolean(target?.dataset?.clbPreviewNode);
+                // The browser's own answer to these is what must not happen. The rest keep it, so the page still scrolls and drags.
+                const refused = ['click', 'auxclick', 'dblclick', 'submit', 'beforeinput'];
+
+                [
+                    ...refused,
+                    'mousedown', 'mouseup', 'mouseover', 'mouseenter', 'pointerdown', 'pointerup', 'pointerover', 'pointerenter',
+                    'touchstart', 'touchend', 'keydown', 'keyup', 'keypress', 'focusin', 'focus', 'input', 'change',
+                ].forEach((type) => win.addEventListener(type, (event) => {
+                    const own = isEditorControl(event.target);
+
+                    if (refused.includes(type)) event.preventDefault();
+                    // The Move handle listens for its own arrow keys.
+                    if (!own || type === 'click') event.stopImmediatePropagation();
+                    if (type === 'focusin' && !isEditorFocus(event.target)) event.target.blur?.();
+
+                    handlers[type]?.(event);
+                }, { capture: true, passive: type.startsWith('touch') }));
+
+                // Text and pictures outside the widgets are not dragged out of the page. In a widget, a drag moves the widget.
+                win.addEventListener('dragstart', (event) => {
+                    const from = event.target.closest ? event.target : event.target.parentElement;
+
+                    if (!from?.closest('[data-clb-preview-node]') && !isEditorControl(from)) event.preventDefault();
+                }, true);
+
+                // A script can still send the frame away by itself. Only the editor's own address may load here.
+                win.navigation?.addEventListener('navigate', (event) => {
+                    const own = new URL(frame.dataset.url, doc.baseURI).href;
+
+                    if (event.cancelable && event.destination.url !== own) event.preventDefault();
+                });
+
+                this.quietCanvasFrame(doc.body);
+
+                // Livewire and lazy content draw more of the page later, or give a control its tab stop back.
+                new win.MutationObserver(() => this.quietCanvasFrame(doc.body)).observe(doc.body, {
+                    attributeFilter: ['contenteditable', 'inert', 'tabindex'],
+                    childList: true,
+                    subtree: true,
+                });
+
+                return (type, handler) => {
+                    handlers[type] = handler;
+                };
+            },
+            // An inert control takes no click, focus or hover: the pointer reaches the widget it stands in.
+            quietCanvasFrame(body) {
+                const controls = 'a, area, audio, button, embed, iframe, input, label, object, select, summary, textarea, video, '
+                    + '[contenteditable]:not([contenteditable="false"]), [role="button"], [role="link"], [role="menuitem"], [role="tab"]';
+                const inFrame = (selector) => Array.from(body.querySelectorAll(selector))
+                    .filter((element) => !element.dataset?.clbPreviewNode && !element.closest('#clb-canvas-overlay'));
+
+                inFrame(controls).forEach((element) => {
+                    // Never round a widget, or the widget could not be picked.
+                    if (!element.inert && !element.querySelector('[data-clb-preview-node]')) element.inert = true;
+                });
+                inFrame('[tabindex]').forEach((element) => {
+                    if (element.tabIndex >= 0) element.tabIndex = -1;
+                });
+            },
             syncCanvasFrame() {
                 const frame = this.$refs?.canvasFrame;
 
@@ -29,8 +99,18 @@
                 }
 
                 this.canvasFrameScroll = frame.contentWindow?.scrollY || this.canvasFrameScroll;
+                // The page's own links would work until the guard is on it.
+                frame.inert = true;
+                this.showCanvasIsLoading(true);
                 frame.dataset.url = url;
                 frame.src = url;
+            },
+            // Until the page is there again it takes no click, so it has to look that way.
+            showCanvasIsLoading(isLoading) {
+                const viewport = this.$refs?.canvasFrameViewport;
+
+                viewport?.toggleAttribute('data-canvas-loading', isLoading);
+                viewport?.setAttribute('aria-busy', isLoading ? 'true' : 'false');
             },
             mountCanvasFrame(viewport) {
                 this.canvasFrameObserver?.disconnect();
@@ -81,8 +161,11 @@
                         element.dataset.clbPreviewNode = handle;
                         element.dataset.clbPreviewNodeType = type;
                         element.toggleAttribute('data-clb-hidden', Boolean(action.isHidden));
-                        element.toggleAttribute('data-clb-empty', type === 'container' && action.widgetCount === 0);
+                        element.toggleAttribute('data-clb-empty', type === 'container' && action.widgetCount === 0 && !action.isDrawnByTheme);
                         element.tabIndex = 0;
+                        // Its links and buttons are out of reach, so the widget says what it is.
+                        if (action.label && !element.hasAttribute('role')) element.setAttribute('role', 'group');
+                        if (action.label && !element.hasAttribute('aria-label')) element.setAttribute('aria-label', action.label);
                     });
                 };
 
@@ -95,14 +178,15 @@
 
                 this.preparePreviewDrag(doc);
 
+                const on = this.guardCanvasFrame(doc);
+
+                this.$refs.canvasFrame.inert = false;
+                this.showCanvasIsLoading(false);
+
                 const nodeFor = (target) => target?.closest?.('[data-clb-preview-node]') || null;
 
-                doc.addEventListener('click', (event) => {
+                on('click', (event) => {
                     const control = event.target.closest?.('[data-clb-preview-action]');
-
-                    // Nothing on the canvas navigates or submits: a click selects what was clicked.
-                    event.preventDefault();
-                    event.stopPropagation();
 
                     if (control) {
                         if (!this.actionLoading) this.handlePreviewControl(control);
@@ -113,32 +197,61 @@
                     const node = nodeFor(event.target);
 
                     if (node) {
-                        this.selectPreviewNode(node.dataset.clbPreviewNode, node);
-                    } else if (this.selectedNode) {
+                        if (this.selectPreviewNode(node.dataset.clbPreviewNode, node)) {
+                            this.wantInspectorField(this.clickedCanvasWords(event) ?? this.clickedCanvasPicture(event));
+                        }
+                    } else if (this.selectedNode && this.mayLeaveInspectorText()) {
                         this.selectedNode = null;
                         this.markSelectedPreviewNode();
                         this.markSelectedTreeNode();
                     }
 
                     this.drawCanvasFrameOverlay();
-                }, true);
-                doc.addEventListener('submit', (event) => event.preventDefault(), true);
-                doc.addEventListener('mouseover', (event) => {
-                    if (event.target.closest?.('#clb-canvas-overlay')) return;
+                });
+                // A bar stands outside what it acts on, so the way to it leads over a neighbour. As long as the pointer comes
+                // nearer to the bar, the bar stays; the neighbour takes over once the pointer rests or turns away.
+                let pointer = null;
+                let settling = null;
+                const toBar = ({ clientX, clientY }) => Math.min(...Array.from(overlay.children, (bar) => {
+                    const box = bar.getBoundingClientRect();
 
-                    const node = nodeFor(event.target);
+                    return Math.hypot(Math.max(box.left - clientX, 0, clientX - box.right), Math.max(box.top - clientY, 0, clientY - box.bottom));
+                }));
+                const hover = (node) => {
                     const handle = node?.dataset.clbPreviewNode || null;
 
                     if (handle === this.canvasFrameHovered) return;
 
                     this.canvasFrameHovered = handle;
                     this.drawCanvasFrameOverlay();
+                };
+                const settle = (node, distance) => {
+                    settling = window.setTimeout(() => {
+                        const now = toBar(pointer);
+
+                        if (now < distance) settle(node, now);
+                        else hover(node);
+                    }, 200);
+                };
+
+                doc.addEventListener('mousemove', (event) => {
+                    pointer = event;
+                }, { capture: true, passive: true });
+                on('mouseover', (event) => {
+                    window.clearTimeout(settling);
+
+                    if (event.target.closest?.('#clb-canvas-overlay')) return;
+
+                    const distance = toBar(event);
+
+                    if (pointer && distance < toBar(pointer)) settle(nodeFor(event.target), distance);
+                    else hover(nodeFor(event.target));
                 });
-                doc.addEventListener('pointerdown', () => {
+                on('pointerdown', () => {
                     this.canvasKeyboard().active = false;
-                }, true);
+                });
                 // Tabbing to a section or widget shows its bars, as pointing at it does.
-                doc.addEventListener('focusin', (event) => {
+                on('focusin', (event) => {
                     const node = event.target.closest?.('#clb-canvas-overlay') ? null : nodeFor(event.target);
 
                     if (!node) return;
@@ -156,7 +269,7 @@
                     overlay.hidden = false;
                     this.drawCanvasFrameOverlay();
                 });
-                doc.addEventListener('keydown', (event) => {
+                on('keydown', (event) => {
                     const bar = event.target.closest?.('.clb-canvas-bar');
                     const byKeyboard = this.canvasKeyboard().active;
 
@@ -202,6 +315,26 @@
                 this.drawCanvasFrameOverlay();
                 this.restorePreviewMoveFocus();
             },
+            // Only an element that holds words of its own; a click on the space around them asks for no field.
+            // A link is out of reach, so a click on one reports the element around it. Its place tells which words were meant.
+            clickedCanvasWords({ target, clientX, clientY }) {
+                if (target.closest('#clb-canvas-overlay')) return null;
+
+                const holdsWords = (element) => Array.from(element.childNodes).some((child) => child.nodeType === 3 && child.textContent.trim() !== '');
+                const isUnderPointer = (element) => Array.from(element.getClientRects())
+                    .some((box) => clientX >= box.left && clientX <= box.right && clientY >= box.top && clientY <= box.bottom);
+                const element = holdsWords(target)
+                    ? target
+                    : Array.from(target.querySelectorAll('[inert], [inert] *')).filter((inner) => holdsWords(inner) && isUnderPointer(inner)).pop();
+                const words = element?.textContent.trim() ?? '';
+
+                return words.length > 1 ? words.slice(0, 200) : null;
+            },
+            clickedCanvasPicture({ target }) {
+                const picture = target.closest('#clb-canvas-overlay') ? null : target.closest('picture, figure')?.querySelector('img') ?? (target.tagName === 'IMG' ? target : null);
+
+                return picture ? `*picture ${picture.src}` : null;
+            },
             canvasFrameNode(handle) {
                 return handle
                     ? Array.from(this.canvasFrameDocument().querySelectorAll('[data-clb-preview-node]:not(.clb-canvas-bar)'))
@@ -222,9 +355,17 @@
                 overlay.replaceChildren();
                 overlay.classList.toggle('clb-keyboard', this.canvasKeyboard().active);
 
+                this.drawHiddenWidgetLines(doc, overlay);
+
+                const giveFocusBack = () => {
+                    if (focusedNode && Array.from(overlay.children).some((group) => group.dataset.clbPreviewNode === focusedNode)) {
+                        this.focusPreviewControl(doc, focusedNode, focused.dataset.clbPreviewAction || 'move');
+                    }
+                };
                 const active = this.canvasFrameNode(this.canvasKeyboard().active ? focusedNode : null) || this.canvasFrameNode(this.canvasFrameHovered) || this.canvasFrameNode(this.selectedNode);
 
-                if (!active) return;
+                // A phone has no room for buttons over the page: there the panel's menu has them.
+                if (!active || this.isPhoneScreen?.()) return giveFocusBack();
 
                 const scrollX = doc.defaultView.scrollX;
                 const scrollY = doc.defaultView.scrollY;
@@ -242,6 +383,7 @@
                         button.type = 'button';
                         button.dataset.clbPreviewAction = action;
                         button.textContent = label;
+                        button.title = labels.tips?.[action] || label;
                         if (position !== undefined) button.dataset.clbPreviewPosition = String(position);
                         group.appendChild(button);
                     });
@@ -256,60 +398,88 @@
                     group.style.left = `${Math.max(4, Math.min(left, maxLeft)) + scrollX}px`;
                     group.style.top = `${Math.max(4 - scrollY, top) + scrollY}px`;
 
-                    return group;
                 };
                 const labels = this.canvasFrameLabels();
+                // A bar sits above what it acts on. The first item of the page has the site's header there, or no room at
+                // all, so its bar drops to the foot of the item, never over a logo or a heading.
+                const highest = Math.min(...Array.from(doc.querySelectorAll('[data-clb-preview-node]:not(.clb-canvas-bar)'), (node) => node.getBoundingClientRect())
+                    .filter((rect) => rect.height > 0).map((rect) => rect.top));
+                const clearOfContent = (rect, group) => rect.top > highest + 1 && rect.top + scrollY >= group.offsetHeight + 4
+                    ? rect.top - group.offsetHeight - 4
+                    : Math.min(rect.bottom, doc.defaultView.innerHeight) - group.offsetHeight - 8;
                 const canMove = (element) => this.previewDragSource(element) !== null && !this.previewReorderIsLocked();
-                let sectionBar = null;
                 const isWidget = active.dataset.clbPreviewNodeType === 'widget';
                 const section = isWidget ? active.closest('[data-clb-preview-node-type="container"]') : active;
                 const sectionAction = section ? this.previewContainerActions[section.dataset.clbPreviewNode] : null;
 
+                // Only what was picked shows its controls: the section's strip is left out while one of its widgets
+                // is active, apart from the button that adds a section below.
                 if (section && sectionAction?.canEditLayout) {
-                    const controls = [['add-widget', labels.addWidget]];
+                    const controls = [['add-widget', labels.addWidget], ['more', labels.more]];
 
                     if (!sectionAction.isLinkedToPreset) {
-                        controls.push(['duplicate-container', labels.duplicate]);
-                        if (sectionAction.canToggleHidden) controls.push(['toggle-hidden', sectionAction.isHidden ? labels.show : labels.hide]);
-                        controls.push(['delete-container', labels.remove]);
                         // At the very top of the page a floating button would cover the site header, so it joins the bar.
-                        if (section.getBoundingClientRect().top + scrollY > 24) {
-                            bar(section, 'clb-canvas-insert', [['insert-container', labels.addSection, sectionAction.position]], (rect, group) => [rect.left + (rect.width - group.offsetWidth) / 2, rect.top - group.offsetHeight / 2]);
-                        } else {
-                            controls.unshift(['insert-container', labels.addSection, sectionAction.position]);
+                        if (!isWidget) {
+                            if (section.getBoundingClientRect().top + scrollY > 24) {
+                                bar(section, 'clb-canvas-insert', [['insert-container', labels.addSection, sectionAction.position]], (rect, group) => [rect.left + (rect.width - group.offsetWidth) / 2, rect.top - group.offsetHeight / 2]);
+                            } else {
+                                controls.unshift(['insert-container', labels.addSection, sectionAction.position]);
+                            }
                         }
                         bar(section, 'clb-canvas-insert', [['insert-container', labels.addSection, sectionAction.position + 1]], (rect, group) => [rect.left + (rect.width - group.offsetWidth) / 2, rect.bottom - group.offsetHeight / 2]);
                     }
 
-                    sectionBar = bar(section, 'clb-canvas-section', controls, (rect, group) => [rect.right - group.offsetWidth - 8, rect.top + 8], canMove(section));
+                    if (!isWidget) bar(section, 'clb-canvas-section', controls, (rect, group) => [rect.right - group.offsetWidth - 8, clearOfContent(rect, group)], canMove(section));
                 }
 
                 if (isWidget) {
                     const widgetAction = this.previewWidgetActions[active.dataset.clbPreviewNode];
                     const controls = [];
 
-                    if (widgetAction && !widgetAction.isMissing) controls.push(['edit', labels.edit]);
-                    if (widgetAction?.canEditLayout) {
-                        if (!widgetAction.isMissing) controls.push(['clone', labels.duplicate]);
-                        controls.push(['delete', labels.remove]);
-                    }
+                    if (widgetAction?.canEditLayout && !widgetAction.isMissing) controls.push(['add-below', labels.addBelow]);
+                    if (widgetAction && (widgetAction.canEditLayout || widgetAction.canEditContent)) controls.push(['more', labels.more]);
 
                     if (controls.length) {
-                        const widgetBar = bar(active, 'clb-canvas-widget', controls, (rect) => [rect.left + 8, rect.top + 8], canMove(active));
-
-                        // On a narrow canvas the two bars meet, so the widget's drops below the section's.
-                        const meets = (a, b) => a.offsetLeft < b.offsetLeft + b.offsetWidth && b.offsetLeft < a.offsetLeft + a.offsetWidth
-                            && a.offsetTop < b.offsetTop + b.offsetHeight && b.offsetTop < a.offsetTop + a.offsetHeight;
-
-                        if (sectionBar && meets(widgetBar, sectionBar)) {
-                            widgetBar.style.top = `${sectionBar.offsetTop + sectionBar.offsetHeight + 4}px`;
-                        }
+                        bar(active, 'clb-canvas-widget', controls, (rect, group) => [rect.left + 8, clearOfContent(rect, group)], canMove(active));
                     }
                 }
 
-                if (focusedNode && Array.from(overlay.children).some((group) => group.dataset.clbPreviewNode === focusedNode)) {
-                    this.focusPreviewControl(doc, focusedNode, focused.dataset.clbPreviewAction || 'move');
-                }
+                giveFocusBack();
+            },
+            // A hidden widget keeps its place as one thin line. The line stands in the overlay, where its button can be used.
+            drawHiddenWidgetLines(doc, overlay) {
+                const labels = this.canvasFrameLabels();
+
+                doc.querySelectorAll('[data-clb-preview-node-type="widget"][data-clb-hidden]').forEach((element) => {
+                    const action = this.previewWidgetActions[element.dataset.clbPreviewNode];
+                    const rect = element.getBoundingClientRect();
+                    const line = doc.createElement('div');
+                    const words = doc.createElement('span');
+
+                    line.className = 'clb-canvas-bar clb-canvas-hidden-line';
+                    line.dataset.clbPreviewNode = element.dataset.clbPreviewNode;
+                    line.setAttribute('role', 'group');
+                    line.setAttribute('aria-label', action?.label || '');
+                    words.textContent = (labels.hiddenWidget || '').replace(':widget', action?.label || '');
+                    words.title = words.textContent;
+                    line.appendChild(words);
+
+                    if (action?.canToggleHidden) {
+                        const button = doc.createElement('button');
+
+                        button.type = 'button';
+                        button.dataset.clbPreviewAction = 'toggle-hidden';
+                        button.textContent = labels.showAgain;
+                        button.title = labels.tips?.['toggle-hidden'] || labels.showAgain;
+                        line.appendChild(button);
+                    }
+
+                    line.style.left = `${rect.left + doc.defaultView.scrollX}px`;
+                    line.style.top = `${rect.top + doc.defaultView.scrollY}px`;
+                    line.style.width = `${rect.width}px`;
+                    line.style.height = `${rect.height}px`;
+                    overlay.appendChild(line);
+                });
             },
             // Widgets usually fill their section, which leaves nothing of the section itself to take hold of.
             addCanvasFrameMoveControls(group, node, labels) {
@@ -337,20 +507,7 @@
                     this.movePreviewNodeBy(node.dataset.clbPreviewNode, direction, 'move');
                 });
 
-                const steps = [['move-up', '↑', labels.moveUp, -1], ['move-down', '↓', labels.moveDown, 1]].map(([action, arrow, label, direction]) => {
-                    const button = doc.createElement('button');
-
-                    button.type = 'button';
-                    button.dataset.clbPreviewAction = action;
-                    button.textContent = arrow;
-                    button.title = label;
-                    button.setAttribute('aria-label', label);
-                    button.disabled = this.previewMoveBy(node.dataset.clbPreviewNode, direction) === null;
-
-                    return button;
-                });
-
-                group.prepend(handle, ...steps);
+                group.prepend(handle);
             },
             canvasFrameLabels() {
                 return this.previewPayloadElement('canvasFramePayload')?.dataset?.labels
@@ -374,7 +531,9 @@
                     [data-clb-preview-node-type="container"]:hover { outline-color: rgb(37 99 235 / .25); }
                     [data-clb-preview-node].clb-selected, [data-clb-preview-node]:focus-visible { outline-color: rgb(37 99 235); }
                     [data-clb-preview-node].is-dragging { opacity: .5; }
-                    [data-clb-hidden] { opacity: .4; }
+                    [data-clb-preview-node-type="container"][data-clb-hidden] { opacity: .4; }
+                    [data-clb-preview-node-type="widget"][data-clb-hidden] { display: block !important; height: 44px !important; min-height: 0 !important; margin-block: 4px !important; padding: 0 !important; overflow: hidden !important; font-size: 0 !important; background: repeating-linear-gradient(-45deg, #f8fafc 0 8px, #e2e8f0 8px 16px) !important; outline: 1px dashed #64748b; }
+                    [data-clb-preview-node-type="widget"][data-clb-hidden] > * { display: none !important; }
                     [data-clb-empty] { min-height: 8rem; outline: 2px dashed rgb(148 163 184) !important; }
                     [data-clb-drop] { outline: none !important; }
                     [data-clb-drop="top"] { box-shadow: inset 0 4px 0 rgb(37 99 235) !important; }
@@ -392,8 +551,10 @@
                     #clb-canvas-overlay.clb-keyboard button:focus { outline: 2px solid #fff; outline-offset: -2px; }
                     #clb-canvas-overlay button:hover, #clb-canvas-overlay.clb-keyboard button:focus { background: rgb(255 255 255 / .16); }
                     #clb-canvas-overlay .clb-canvas-insert button { border-radius: 999px; }
-                    #clb-canvas-overlay button[data-clb-preview-action="toggle-hidden"] { margin-left: 10px; }
-                    #clb-canvas-overlay button[data-clb-preview-action="delete-container"] { margin-left: 4px; }
+                    #clb-canvas-overlay .clb-canvas-hidden-line { box-sizing: border-box; flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: 12px; padding: 0 12px; border-radius: 0; background: none; box-shadow: none; color: #334155; font: 500 14px/1.2 ui-sans-serif, system-ui, sans-serif; }
+                    #clb-canvas-overlay .clb-canvas-hidden-line span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: #f8fafc; padding: 2px 6px; border-radius: 4px; }
+                    #clb-canvas-overlay .clb-canvas-hidden-line button { flex: none; background: #f8fafc; color: #1d4ed8; font-size: 14px; text-decoration: underline; text-underline-offset: 2px; }
+                    #clb-canvas-overlay .clb-canvas-hidden-line button:hover, #clb-canvas-overlay.clb-keyboard .clb-canvas-hidden-line button:focus { background: #dbeafe; outline-color: #1d4ed8; }
                 `;
             },
 {{-- format-ignore-end --}}

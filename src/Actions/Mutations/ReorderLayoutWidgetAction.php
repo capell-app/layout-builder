@@ -7,6 +7,8 @@ namespace Capell\LayoutBuilder\Actions\Mutations;
 use Capell\LayoutBuilder\Data\LayoutBuilderStateData;
 use Capell\LayoutBuilder\Data\LayoutChangeData;
 use Capell\LayoutBuilder\Data\LayoutMutationResultData;
+use Capell\LayoutBuilder\Support\FreeWidgetNumber;
+use Capell\LayoutBuilder\Support\LayoutWidgetData;
 use Lorisleiva\Actions\Concerns\AsFake;
 use Lorisleiva\Actions\Concerns\AsObject;
 
@@ -71,6 +73,13 @@ final class ReorderLayoutWidgetAction
             $targetContainerData = $originalContainerData;
         }
 
+        $widget = LayoutWidgetData::normalize($widget);
+        $widgetKey = LayoutWidgetData::key($widget);
+
+        if ($widgetKey !== null) {
+            $widget['occurrence'] = FreeWidgetNumber::arriving($targetWidgets, $widgetKey, LayoutWidgetData::occurrence($widget));
+        }
+
         $targetIndex = min(
             count($targetWidgets),
             max(0, $targetIndex),
@@ -85,14 +94,8 @@ final class ReorderLayoutWidgetAction
         $originalAssets[$targetContainer] = $this->insertSlot($this->containerSlots($originalAssets, $targetContainer), $targetIndex, $widgetOriginalAssets);
         $selectedRecords[$targetContainer] = $this->insertSlot($this->containerSlots($selectedRecords, $targetContainer), $targetIndex, $widgetSelectedRecords);
 
-        $targetWidgets = $this->normalizeOccurrences($targetWidgets);
         $targetContainerData['widgets'] = $targetWidgets;
         $containers[$targetContainer] = $targetContainerData;
-
-        if ($originalContainer !== $targetContainer) {
-            $originalContainerData['widgets'] = $this->normalizeOccurrences($originalWidgets);
-            $containers[$originalContainer] = $originalContainerData;
-        }
 
         $assets = $this->syncAssetOccurrences($containers, $assets);
         $originalAssets = $this->syncAssetOccurrences($containers, $originalAssets);
@@ -156,27 +159,6 @@ final class ReorderLayoutWidgetAction
             $item,
             ...array_slice($items, $index),
         ];
-    }
-
-    /**
-     * @param  array<int, mixed>  $widgets
-     * @return array<int, array<string, mixed>>
-     */
-    private function normalizeOccurrences(array $widgets): array
-    {
-        $occurrences = [];
-        $normalized = [];
-
-        foreach ($widgets as $widgetIndex => $widget) {
-            $widget = is_array($widget) ? $widget : [];
-            $widgetKeyValue = $widget['widget_key'] ?? '';
-            $widgetKey = is_string($widgetKeyValue) ? $widgetKeyValue : '';
-            $occurrences[$widgetKey] = ($occurrences[$widgetKey] ?? 0) + 1;
-            $widget['occurrence'] = $occurrences[$widgetKey];
-            $normalized[$widgetIndex] = $widget;
-        }
-
-        return $normalized;
     }
 
     /**

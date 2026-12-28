@@ -4,13 +4,14 @@ declare(strict_types=1);
 
 namespace Capell\LayoutBuilder\Actions;
 
-use Capell\Core\Enums\MediaCollectionEnum;
 use Capell\Core\Models\Language;
 use Capell\Core\Models\Page;
 use Capell\LayoutBuilder\Models\Widget;
 use Capell\LayoutBuilder\Models\WidgetAsset;
+use Capell\LayoutBuilder\Support\Canvas\LayoutCanvasRenderScope;
 use Capell\LayoutBuilder\Support\CapellLayoutManager;
 use Capell\LayoutBuilder\Support\LayoutWidgetData;
+use Capell\LayoutBuilder\Support\Loader\LayoutLoader;
 use Illuminate\Contracts\Database\Eloquent\Builder as BuilderContract;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
@@ -39,6 +40,8 @@ final class RegisterPreviewWidgetsAction
             return false;
         }
 
+        $unsaved = resolve(LayoutCanvasRenderScope::class)->unsaved();
+
         /** @var Collection<string, Widget> $blocks */
         $blocks = Widget::query()
             ->whereIn('key', $widgetKeys)
@@ -53,6 +56,8 @@ final class RegisterPreviewWidgetsAction
         if ($blocks->isEmpty()) {
             return false;
         }
+
+        $blocks->each(static fn (Widget $block): mixed => $unsaved?->putOnWidget($block));
 
         CapellLayoutManager::clearContainerWidgets();
 
@@ -80,16 +85,13 @@ final class RegisterPreviewWidgetsAction
                 if ($translation instanceof Model) {
                     $translation->setRelation('language', $language);
                 }
-                $previewBlockMedia = $previewBlock->media;
-                $previewBlock->setRelation('image', $previewBlockMedia->firstWhere('type', MediaCollectionEnum::Image->value));
-                $previewBlock->setRelation(
-                    'backgroundImage',
-                    $previewBlock->media->firstWhere('type', MediaCollectionEnum::BackgroundImage->value),
-                );
+
+                $previewBlock->setPicturesFromLoadedMedia();
                 $previewBlock->setRelation(
                     'assets',
                     $this->previewBlockAssets(
                         page: $page,
+                        language: $language,
                         block: $previewBlock,
                         containerKey: (string) $containerKey,
                         occurrence: LayoutWidgetData::occurrence($widgetData),
@@ -141,14 +143,14 @@ final class RegisterPreviewWidgetsAction
      * @param  array<int, mixed>  $assetState
      * @return Collection<int, WidgetAsset>
      */
-    private function previewBlockAssets(Page $page, Widget $block, string $containerKey, int $occurrence, array $assetState): Collection
+    private function previewBlockAssets(Page $page, Language $language, Widget $block, string $containerKey, int $occurrence, array $assetState): Collection
     {
         if ($assetState === []) {
             return collect();
         }
 
         $existingAssets = $this->existingBlockAssets($assetState);
-        $targetModels = $this->targetModels($assetState);
+        $targetModels = $this->targetModels($assetState, $language);
 
         return collect($assetState)
             ->filter(fn (mixed $asset): bool => is_array($asset))
@@ -177,6 +179,7 @@ final class RegisterPreviewWidgetsAction
                 $targetModel = $this->targetModel($targetModels, $blockAsset->asset_type, $blockAsset->asset_id);
 
                 if ($targetModel instanceof Model) {
+                    resolve(LayoutCanvasRenderScope::class)->unsaved()?->putOnItem($targetModel);
                     $blockAsset->setRelation('asset', $targetModel);
                 }
 
@@ -224,7 +227,7 @@ final class RegisterPreviewWidgetsAction
      * @param  array<int, mixed>  $assetState
      * @return array<string, Collection<int|string, Model>>
      */
-    private function targetModels(array $assetState): array
+    private function targetModels(array $assetState, Language $language): array
     {
         $idsByType = [];
 
@@ -243,6 +246,7 @@ final class RegisterPreviewWidgetsAction
         }
 
         $models = [];
+        $relations = LayoutLoader::assetRelations($language);
 
         foreach ($idsByType as $type => $ids) {
             $class = Relation::getMorphedModel($type) ?? $type;
@@ -260,6 +264,7 @@ final class RegisterPreviewWidgetsAction
 
             /** @var class-string<Model> $class */
             $models[$type] = $class::query()
+                ->with($relations[$class] ?? [])
                 ->whereKey(array_values(array_unique($ids)))
                 ->get()
                 // Every Capell model has an int or string key; anything else cannot be looked up by id.

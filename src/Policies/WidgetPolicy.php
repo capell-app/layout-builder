@@ -6,12 +6,17 @@ namespace Capell\LayoutBuilder\Policies;
 
 use Capell\Admin\Policies\Concerns\ResolvesShieldPermission;
 use Capell\Admin\Support\SiteScope;
+use Capell\Core\Contracts\Permissions\UserAccess;
+use Capell\LayoutBuilder\Models\Widget;
+use Capell\LayoutBuilder\Support\LayoutReviewGuard;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Auth\User;
 use Throwable;
 
 /**
  * Widgets are a global library with no owning site, so access follows the
- * Shield permission for each ability; a global actor may do everything.
+ * Shield permission for each ability; a global actor may do everything. A
+ * widget that published pages show also takes the right to publish them.
  * Registering this policy keeps the widget publish panel authorisable in an
  * application that does not ship its own Widget policy.
  */
@@ -36,14 +41,14 @@ final class WidgetPolicy
         return $this->can($user, 'create');
     }
 
-    public function update(User $user): bool
+    public function update(User $user, ?Model $widget = null): bool
     {
-        return $this->can($user, 'update');
+        return $this->canChange($user, 'update', $widget);
     }
 
-    public function delete(User $user): bool
+    public function delete(User $user, ?Model $widget = null): bool
     {
-        return $this->can($user, 'delete');
+        return $this->canChange($user, 'delete', $widget);
     }
 
     public function deleteAny(User $user): bool
@@ -51,9 +56,9 @@ final class WidgetPolicy
         return $this->can($user, 'delete_any');
     }
 
-    public function restore(User $user): bool
+    public function restore(User $user, ?Model $widget = null): bool
     {
-        return $this->can($user, 'restore');
+        return $this->canChange($user, 'restore', $widget);
     }
 
     public function restoreAny(User $user): bool
@@ -61,9 +66,9 @@ final class WidgetPolicy
         return $this->can($user, 'restore_any');
     }
 
-    public function forceDelete(User $user): bool
+    public function forceDelete(User $user, ?Model $widget = null): bool
     {
-        return $this->can($user, 'force_delete');
+        return $this->canChange($user, 'force_delete', $widget);
     }
 
     public function forceDeleteAny(User $user): bool
@@ -81,6 +86,12 @@ final class WidgetPolicy
         return $this->can($user, 'reorder');
     }
 
+    /** Items of a widget ask here too, by the permission alone: which pages show one is asked where it is stored. */
+    private function canChange(User $user, string $ability, ?Model $widget): bool
+    {
+        return $this->can($user, $ability) && ! ($widget instanceof Widget && LayoutReviewGuard::widgetRequiresReview($user, $widget));
+    }
+
     private function can(User $user, string $ability): bool
     {
         if ($user->getAuthIdentifier() === null) {
@@ -92,7 +103,7 @@ final class WidgetPolicy
         }
 
         try {
-            return $user->checkPermissionTo(self::permission($ability, self::SUBJECT)) === true;
+            return resolve(UserAccess::class)->hasPermission($user, self::permission($ability, self::SUBJECT));
         } catch (Throwable) {
             return false;
         }

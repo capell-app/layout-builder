@@ -13,6 +13,7 @@ use Filament\Schemas\Components\Component;
 use Illuminate\Contracts\Support\Arrayable;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\HtmlString;
 use Throwable;
 
 /**
@@ -57,15 +58,28 @@ final class BackgroundCompositionGuidance
             return $field;
         }
 
-        return $field->aboveContent(static function (Field $component) use ($guidanceField, $fallbackKey): ?Htmlable {
+        // Below the error slot: `helperText()` takes the slot below the content, and would replace the guide.
+        return $field->belowErrorMessage(static function (Field $component) use ($guidanceField, $fallbackKey): ?Htmlable {
             $key = self::resolveKey($component, $guidanceField) ?? $fallbackKey;
 
             if ($key === null) {
                 return null;
             }
 
-            return resolve(MediaCompositionGuidancePresenter::class)->render($key);
+            return self::sizeGuide(resolve(MediaCompositionGuidancePresenter::class)->render($key));
         });
+    }
+
+    /**
+     * The guide is long, so it stays closed until someone wants it.
+     */
+    public static function sizeGuide(Htmlable $guide): Htmlable
+    {
+        return new HtmlString(sprintf(
+            '<details data-composition-size-guide><summary style="cursor:pointer">%s</summary>%s</details>',
+            e(__('capell-layout-builder::form.size_guide')),
+            $guide->toHtml(),
+        ));
     }
 
     public static function isAvailable(): bool
@@ -161,11 +175,11 @@ final class BackgroundCompositionGuidance
         // throws rather than returning null, so only read a loaded attribute.
         $blueprintId = $state['blueprint_id'] ?? null;
 
-        if ($blueprintId === null && $record !== null && array_key_exists('blueprint_id', $record->getAttributes())) {
+        if ($blueprintId === null && $record instanceof Model && array_key_exists('blueprint_id', $record->getAttributes())) {
             $blueprintId = $record->getAttribute('blueprint_id');
         }
 
-        if ($record !== null && $record->relationLoaded('blueprint')) {
+        if ($record instanceof Model && $record->relationLoaded('blueprint')) {
             $loaded = $record->getRelation('blueprint');
 
             if ($loaded instanceof Blueprint && ($blueprintId === null || (is_scalar($blueprintId) && is_scalar($loaded->getKey()) && (string) $loaded->getKey() === (string) $blueprintId))) {

@@ -7,6 +7,7 @@ namespace Capell\LayoutBuilder\Actions\BulkChanges;
 use Capell\LayoutBuilder\Data\LayoutBulkWidgetOperationData;
 use Capell\LayoutBuilder\Data\LayoutBulkWidgetOperationResultData;
 use Capell\LayoutBuilder\Enums\LayoutBulkWidgetOperationType;
+use Capell\LayoutBuilder\Support\FreeWidgetNumber;
 use Lorisleiva\Actions\Concerns\AsFake;
 use Lorisleiva\Actions\Concerns\AsObject;
 
@@ -440,8 +441,9 @@ final class ApplyLayoutWidgetOperationToContainersAction
                 $seen[$widgetKey] = ($seen[$widgetKey] ?? 0) + 1;
                 $occurrence = is_numeric($widget['occurrence'] ?? null) ? (int) $widget['occurrence'] : $seen[$widgetKey];
 
-                if ($this->occurrenceCollisionExists($containers, $widgetKey, $occurrence, (string) $containerKey, (int) $index)) {
-                    $occurrence = $seen[$widgetKey];
+                // Only the widget that arrives gives way. One that stays keeps its number, and so its items.
+                if (is_string($widget[self::MOVE_ID] ?? null) && $this->occurrenceCollisionExists($containers, $widgetKey, $occurrence, (string) $containerKey, (int) $index)) {
+                    $occurrence = FreeWidgetNumber::after(array_merge(...array_map($this->widgets(...), array_values($containers))), $widgetKey);
                 }
 
                 $widget['container'] = (string) $containerKey;
@@ -541,7 +543,7 @@ final class ApplyLayoutWidgetOperationToContainersAction
             if (is_array($widget)) {
                 $normalised[] = array_filter(
                     $widget,
-                    static fn (int|string $key): bool => is_string($key),
+                    is_string(...),
                     ARRAY_FILTER_USE_KEY,
                 );
             }

@@ -42,7 +42,7 @@
 
     <h2 class="space-y-8">
         @if ($summary)
-            <span class="widget mb-1 text-2xl font-bold tracking-tight">
+            <span class="block mb-1 text-2xl font-bold tracking-tight">
                 {{ $summary }}
             </span>
         @endif

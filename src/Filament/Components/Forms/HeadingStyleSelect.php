@@ -13,6 +13,7 @@ class HeadingStyleSelect extends Select
         parent::setUp();
 
         $this->label(__('capell-layout-builder::form.heading_style'))
+            ->placeholder(__('capell-layout-builder::form.theme_default'))
             ->options(self::styleOptions())
             ->hidden(count(self::styleOptions()) < 2);
     }

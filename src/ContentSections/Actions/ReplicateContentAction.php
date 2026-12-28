@@ -7,6 +7,7 @@ namespace Capell\ContentSections\Actions;
 use Capell\ContentSections\Models\Section;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Lorisleiva\Actions\Concerns\AsFake;
 use Lorisleiva\Actions\Concerns\AsObject;
 
@@ -40,7 +41,9 @@ class ReplicateContentAction
         $model->fill($data);
 
         return DB::transaction(function () use ($model, $content, $translations, $suppliedTranslations): Section {
-            $replica = $model->replicate();
+            // The copy is a section of its own: the uuid is what says two rows are copies of one section.
+            $replica = $model->replicate(['uuid']);
+            $replica->uuid = (string) Str::uuid();
 
             $replica->created_at = CarbonImmutable::now();
             $replica->updated_at = CarbonImmutable::now();

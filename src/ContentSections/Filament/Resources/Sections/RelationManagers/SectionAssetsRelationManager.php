@@ -8,8 +8,10 @@ use Capell\Admin\Actions\GetAssetResourceUrlAction;
 use Capell\Admin\Filament\Components\Tables\Columns\MediaLibraryImageColumn;
 use Capell\Admin\Filament\Components\Tables\Columns\NameColumn;
 use Capell\Admin\Filament\Concerns\HasRelationManagerBadge;
+use Capell\ContentSections\Bridges\PublishingStudio\SectionWorkspaceBridge;
 use Capell\ContentSections\Filament\Concerns\HasAssetsRelationManager;
 use Capell\ContentSections\Models\Section;
+use Capell\ContentSections\Support\SectionReview;
 use Capell\Core\Data\AssetData;
 use Capell\Core\Facades\CapellCore;
 use Capell\Core\Models\AssetAttachment;
@@ -38,6 +40,20 @@ class SectionAssetsRelationManager extends RelationManager
     public static function getTitle(Model $ownerRecord, string $pageClass): string
     {
         return __('capell-admin::tab.assets');
+    }
+
+    /**
+     * Asked on every request, so a list opened before its draft went to review can no longer change what was sent, nor
+     * one opened before a page that shows the section went live.
+     */
+    #[Override]
+    public function isReadOnly(): bool
+    {
+        $section = $this->getOwnerRecord();
+
+        return parent::isReadOnly()
+            || ! SectionWorkspaceBridge::takesChanges($section)
+            || ($section instanceof Section && SectionReview::isNeeded(auth()->user(), $section));
     }
 
     #[Override]

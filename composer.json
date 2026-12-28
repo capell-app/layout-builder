@@ -12,9 +12,14 @@
     "license": "MIT",
     "require": {
         "php": "^8.4",
-        "capell-app/admin": "^1.0.96",
-        "capell-app/core": "^1.0.95",
-        "capell-app/frontend": "^1.0.79"
+        "capell-app/admin": "^1.0.100",
+        "capell-app/core": "^1.0.100",
+        "capell-app/frontend": "^1.0.81"
+    },
+    "conflict": {
+        "capell-app/access-gate": "<1.0.65",
+        "capell-app/ai-orchestrator": "<1.0.63",
+        "capell-app/publishing-studio": "<1.0.69"
     },
     "suggest": {
         "capell-app/ai-orchestrator": "Adds AI-assisted layout planning through AI Orchestrator.",

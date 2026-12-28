@@ -8,6 +8,8 @@ use Capell\LayoutBuilder\Data\LayoutBuilderStateData;
 use Capell\LayoutBuilder\Data\LayoutChangeData;
 use Capell\LayoutBuilder\Data\LayoutFragmentData;
 use Capell\LayoutBuilder\Data\LayoutMutationResultData;
+use Capell\LayoutBuilder\Support\FreeWidgetNumber;
+use Capell\LayoutBuilder\Support\LayoutWidgetData;
 use Illuminate\Support\Str;
 use Lorisleiva\Actions\Concerns\AsFake;
 use Lorisleiva\Actions\Concerns\AsObject;
@@ -49,7 +51,7 @@ final class PasteLayoutFragmentAction
         $containerKey = $this->availableContainerKey($containers, $fragment->sourceContainerKey);
 
         $usedAnchors = $this->usedAnchors($containers);
-        $containers[$containerKey] = $this->withUniqueAnchors($fragment->container, $usedAnchors);
+        $containers[$containerKey] = $this->withUniqueAnchors(LayoutWidgetData::containerAsNew($fragment->container), $usedAnchors);
 
         $assets = $state->assets;
         $assets[$containerKey] = $fragment->assets;
@@ -90,7 +92,9 @@ final class PasteLayoutFragmentAction
         $widgets = is_array($targetContainerData['widgets'] ?? null) ? $targetContainerData['widgets'] : [];
         $targetIndex = min(count($widgets), max(0, $targetIndex ?? count($widgets)));
         $usedAnchors = $this->usedAnchors($containers);
-        $widget = $this->withUniqueWidgetAnchor($fragment->widget, $usedAnchors);
+        $widget = LayoutWidgetData::asNew($fragment->widget);
+        $widget['occurrence'] = FreeWidgetNumber::arriving($widgets, LayoutWidgetData::key($widget) ?? '', LayoutWidgetData::occurrence($widget));
+        $widget = $this->withUniqueWidgetAnchor($widget, $usedAnchors);
 
         $targetContainerData['widgets'] = $this->insertSlot($widgets, $targetIndex, $widget);
         $containers[$targetContainerKey] = $targetContainerData;

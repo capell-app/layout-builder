@@ -14,5 +14,7 @@ final class WidgetPickerPreviewData extends Data
         public readonly string $icon,
         public readonly bool $disabled,
         public readonly string $description = '',
+        /** What finds the widget in a search, beside its name and description. */
+        public readonly string $words = '',
     ) {}
 }

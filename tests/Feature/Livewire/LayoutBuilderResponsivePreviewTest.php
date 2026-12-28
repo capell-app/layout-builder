@@ -131,9 +131,10 @@ it('renders responsive preview switching as an alpine interaction from the packa
         ->assertElementExists('.layout-builder-tree-collapse-button')
         ->assertElementExists('.layout-builder-inspector-panel')
         ->assertElementExists('#layout-builder-inspector-title')
-        ->assertElementExists('.layout-builder-inspector-actions-grid')
+        ->assertElementExists('[data-layout-builder-surface="inspector-more"]')
+        ->assertElementExists('[data-layout-builder-surface="inspector-summary"]')
         ->assertElementExists('[x-show="selectedPreviewAction()"]')
-        ->assertElementExists('[data-layout-builder-surface="inspector-backdrop"]')
+        ->assertDontSeeHtml('data-layout-builder-surface="inspector-backdrop"')
         ->assertElementExists('[data-layout-builder-surface="structure-drawer"]')
         ->assertElementExists('.layout-builder-tree-header-actions')
         ->assertElementExists('.layout-builder-tree-search-clear')
@@ -170,6 +171,8 @@ it('renders responsive preview switching as an alpine interaction from the packa
         editor.setActiveBreakpointPreview(breakpoint);
         breakpoints.push({breakpoint: host.dataset.activeBreakpoint, width: host.style.maxWidth, minimum: host.style.minWidth, stack: editor.shouldStackContainersForActiveBreakpoint(), canvasWidth: properties['--layout-builder-preview-max-width']});
     }
+    // Choosing a widget first asks whether the colours panel is open.
+    window.Alpine = {evaluate: () => ({themeRailOpen: false})};
     editor.selectPreviewNode('widget:main:0', trigger);
     const selected = editor.selectedNode;
     editor.handleEscape();
@@ -261,14 +264,8 @@ it('hydrates inspector metadata for selected containers and widgets from the pac
     Livewire::test(LayoutBuilder::class, ['layout' => $layout])
         ->assertSeeHtml('previewContainerActionsPayload')
         ->assertSeeHtml('previewWidgetActionsPayload')
-        ->assertSeeHtml('areaLabel')
-        ->assertSeeHtml('widgetCountLabel')
-        ->assertSeeHtml('colspanLabel')
-        ->assertSeeHtml('containerLabel')
-        ->assertSeeHtml('assetCountLabel')
-        ->assertSeeHtml(__('capell-layout-builder::generic.two_thirds'))
-        ->assertSeeHtml(trans_choice('capell-layout-builder::message.layout_tree_widget_count', 1, ['count' => 1]))
-        ->assertSeeHtml(trans_choice('capell-layout-builder::message.layout_tree_asset_count', 0, ['count' => 0]));
+        ->assertSeeHtml('takesContent')
+        ->assertSeeHtml(trans_choice('capell-layout-builder::message.inspector_area_summary', 1, ['count' => 1]));
 });
 
 it('can opt out of frontend container stacking in the admin preview from the package namespace', function (): void {
@@ -317,7 +314,8 @@ function responsiveEditorOutcomes(mixed $effects, string $scenario): array
         $source .= implode("\n", $matches[1]);
     }
 
-    $process = new Process([$node, '-e', 'global.window = {requestAnimationFrame: callback => callback(), setTimeout: callback => callback()}; global.document = {activeElement: null}; global.HTMLElement = class {}; ' . $source . "\n" . $scenario], dirname(__DIR__, 5));
+    // Through the input: one argument may hold 128 KB on Linux, and the editor's script is longer than that.
+    $process = new Process([$node, '-'], dirname(__DIR__, 5), input: 'global.window = {requestAnimationFrame: callback => callback(), setTimeout: callback => callback()}; global.document = {activeElement: null}; global.HTMLElement = class {}; ' . $source . "\n" . $scenario);
     $process->setTimeout(10)->run();
     expect($process->getExitCode())->toBe(0, $process->getErrorOutput());
 

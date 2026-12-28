@@ -7,7 +7,7 @@ namespace Capell\LayoutBuilder\Enums;
 use Capell\Core\Models\Blueprint;
 
 /**
- * The groups the Add widget picker shows. A widget blueprint may name its group with
+ * The kinds of widget, so that the Add widget window can put those that suit an area first. A widget blueprint may name its group with
  * admin.category; otherwise the built-in widget type decides, and anything else is Content.
  */
 enum WidgetPickerCategory: string
@@ -63,10 +63,5 @@ enum WidgetPickerCategory: string
             str_contains($area, 'main'), str_contains($area, 'content') => [self::Content],
             default => [],
         };
-    }
-
-    public function label(): string
-    {
-        return __('capell-layout-builder::table.widget_category_' . $this->value);
     }
 }

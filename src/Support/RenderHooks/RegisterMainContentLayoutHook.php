@@ -54,13 +54,13 @@ final class RegisterMainContentLayoutHook implements RenderHookExtensionInterfac
         // share the compiled cache with previews and later public renders.
         $output = $view->render();
 
-        $hiddenMainContainers = $this->hiddenMainContainers($containers);
-        if ($hiddenMainContainers === []) {
+        $withheldMainContainers = $this->withheldMainContainers($containers);
+        if ($withheldMainContainers === []) {
             return is_string($output) && trim($output) !== '' ? $output : '';
         }
 
-        // A layout prints a slot that no widget rendered, so a slot placed in a hidden container counts as handled.
-        if ($context->item->pageSlot && ! $context->item->slotRendered && $this->hasSlotWidget($hiddenMainContainers)) {
+        // A layout prints a slot that no widget rendered, so a slot that somebody hid counts as handled.
+        if ($context->item->pageSlot && ! $context->item->slotRendered && $this->hasSlotWidget($withheldMainContainers)) {
             $context->item->slotRendered = true;
         }
 
@@ -69,22 +69,23 @@ final class RegisterMainContentLayoutHook implements RenderHookExtensionInterfac
     }
 
     /**
+     * The hidden main containers, and the others that hide a widget, with only what is hidden in them.
+     *
      * @param  array<mixed, mixed>  $containers
      * @return array<string, array<string, mixed>>
      */
-    private function hiddenMainContainers(array $containers): array
+    private function withheldMainContainers(array $containers): array
     {
         $areas = resolve(LayoutAreaRegistry::class);
 
         return array_filter(
-            $this->validContainers($containers),
-            static fn (array $container): bool => LayoutContainerVisibility::isHidden($container)
-                && $areas->containerArea($container) === LayoutAreaRegistry::MAIN,
+            $this->validContainers(LayoutContainerVisibility::withheld($containers)),
+            static fn (array $container): bool => $areas->containerArea($container) === LayoutAreaRegistry::MAIN,
         );
     }
 
     /**
-     * Reads the saved layout, because a hidden container's widgets are never loaded for public output.
+     * Reads the saved layout, because hidden widgets are never loaded for public output.
      *
      * @param  array<string, array<string, mixed>>  $containers
      */

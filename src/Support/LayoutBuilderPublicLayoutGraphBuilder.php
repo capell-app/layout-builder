@@ -15,6 +15,6 @@ final class LayoutBuilderPublicLayoutGraphBuilder implements PublicLayoutGraphBu
 {
     public function build(Layout $layout, Page $page, Language $language): PublicLayoutGraphData
     {
-        return BuildPublicLayoutGraphAction::run($layout, $page, $language);
+        return BuildPublicLayoutGraphAction::run($layout, $page, $language, widgetsDrawTheirItems: true);
     }
 }

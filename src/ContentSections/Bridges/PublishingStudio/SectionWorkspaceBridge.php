@@ -4,21 +4,25 @@ declare(strict_types=1);
 
 namespace Capell\ContentSections\Bridges\PublishingStudio;
 
-use Capell\ContentSections\Actions\FinalizeSectionPublishAction;
 use Capell\ContentSections\Models\Section;
 use Capell\Core\Facades\CapellCore;
-use Capell\PublishingStudio\Actions\SaveRecordDraftAction;
 use Capell\PublishingStudio\Enums\WorkspaceStatusEnum;
 use Capell\PublishingStudio\Filament\Actions\PublishingRevisionsHeaderAction;
+use Capell\PublishingStudio\Filament\Resources\PublishingStudio\Actions\ApproveAction;
+use Capell\PublishingStudio\Filament\Resources\PublishingStudio\Actions\SubmitForApprovalAction;
 use Capell\PublishingStudio\Models\Workspace;
 use Capell\PublishingStudio\Publisher;
+use Capell\PublishingStudio\References\RecordReference;
+use Capell\PublishingStudio\References\RecordRule;
+use Capell\PublishingStudio\Settings\PublishingStudioSettings;
+use Capell\PublishingStudio\Support\WorkspaceAccess;
+use Capell\PublishingStudio\WorkspaceContextScope;
 use Capell\PublishingStudio\WorkspaceRegistry;
-use Closure;
+use Filament\Actions\Action;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Foundation\Application;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Foundation\Auth\User as AuthenticatedUser;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Schema;
 
@@ -37,7 +41,10 @@ final class SectionWorkspaceBridge
         WorkspaceRegistry::register(
             Section::class,
             cloneUsing: fn (Model $source, Workspace $workspace): Model => CloneSectionIntoWorkspaceAction::run($source, $workspace),
-            finalizeOnPublish: fn (Model $record): Model => FinalizeSectionPublishAction::run($record),
+            rule: RecordRule::replacesLive(
+                references: [RecordReference::treeParent('sections')],
+                copiedWithDraft: ['media.model_id', 'asset_attachments.related_id'],
+            ),
         );
     }
 
@@ -103,28 +110,106 @@ final class SectionWorkspaceBridge
     }
 
     /**
-     * @param  array<string, mixed>  $data
-     * @param  Closure(Section): void  $saveRelationships
-     * @return array{workspaceName: string, workspaceId: int, recordKey: mixed}|null
+     * Finds a section's draft by its own address, outside its workspace, for someone who may use that workspace, until
+     * it has been published or discarded.
+     *
+     * @param  Builder<Model>  $sections  the sections the person may reach
+     * @param  bool  $alreadyOpen  whether the draft is on the person's screen, where it stays when workspaces are switched off
      */
-    public static function saveDraft(Section $record, array $data, AuthenticatedUser $user, Closure $saveRelationships): ?array
+    public static function openDraftByKey(Builder $sections, int|string $key, ?Authenticatable $actor, bool $alreadyOpen = false): ?Model
     {
         if (! CapellCore::isPackageAvailable('capell-app/publishing-studio')) {
             return null;
         }
 
-        // Related copies are made while the form state is read, so they share the draft's transaction.
-        $result = DB::transaction(fn () => SaveRecordDraftAction::run(
-            record: $record,
-            data: $data,
-            user: $user,
-            saveRelationships: $saveRelationships,
-        ));
+        if (! CapellCore::isPackageInstalled('capell-app/publishing-studio')) {
+            return null;
+        }
 
-        return [
-            'workspaceName' => (string) $result->workspace->name,
-            'workspaceId' => (int) $result->workspace->id,
-            'recordKey' => $result->record->getKey(),
-        ];
+        // With workspaces switched off nobody can publish a draft, so there is nothing to carry on with.
+        if (! $alreadyOpen && ! PublishingStudioSettings::workspacesEnabled()) {
+            return null;
+        }
+
+        if (! $actor instanceof Authenticatable) {
+            return null;
+        }
+
+        $draft = $sections
+            ->withoutGlobalScope(WorkspaceContextScope::class)
+            ->whereKey($key)
+            ->where($sections->qualifyColumn('workspace_id'), '>', 0)
+            ->whereNull($sections->qualifyColumn('deleted_at'))
+            ->first();
+
+        $workspace = $draft instanceof Model ? self::workspaceFor($draft) : null;
+
+        return $workspace instanceof Workspace
+            && ($workspace->isEditable() || $workspace->status->isInApprovalPipeline())
+            && WorkspaceAccess::actorCanUseWorkspace($actor, $workspace) ? $draft : null;
+    }
+
+    /** False for a draft that has gone to review, been published or been discarded. */
+    public static function takesChanges(Model $record): bool
+    {
+        if (! CapellCore::isPackageAvailable('capell-app/publishing-studio')) {
+            return true;
+        }
+
+        $workspaceId = $record->getAttribute('workspace_id');
+        $workspace = is_numeric($workspaceId) && $workspaceId > 0 ? self::workspaceFor($record) : null;
+
+        return ! $workspace instanceof Workspace || $workspace->isEditable();
+    }
+
+    /**
+     * Publishing Studio's own buttons that take a draft to the point where it can be published.
+     *
+     * @return list<Action>
+     */
+    public static function approvalActions(?Model $workspace): array
+    {
+        if (! CapellCore::isPackageAvailable('capell-app/publishing-studio')) {
+            return [];
+        }
+
+        return $workspace instanceof Workspace
+            ? [SubmitForApprovalAction::make()->record($workspace), ApproveAction::make()->record($workspace)]
+            : [];
+    }
+
+    /** What happens next to a draft, and that someone else does it when this person cannot. */
+    public static function nextStep(?Model $workspace): ?string
+    {
+        if (! CapellCore::isPackageAvailable('capell-app/publishing-studio')) {
+            return null;
+        }
+
+        if (! $workspace instanceof Workspace) {
+            return null;
+        }
+
+        [$ability, $line, $button] = match ($workspace->status) {
+            WorkspaceStatusEnum::Open => ['submitForApproval', 'draft_open', 'capell-admin::workspace.actions.submit_for_approval'],
+            WorkspaceStatusEnum::InReview => ['approve', 'draft_in_review', ''],
+            WorkspaceStatusEnum::Approved, WorkspaceStatusEnum::Scheduled => ['publish', 'draft_approved', 'capell-layout-builder::sections.button.publish'],
+            default => [null, '', ''],
+        };
+
+        if ($ability === null) {
+            return null;
+        }
+
+        $lines = [(string) __('capell-layout-builder::sections.message.' . $line, [
+            'action' => (string) __($button),
+            'given' => $workspace->currentRoundApprovals()->count(),
+            'needed' => $workspace->requiredApprovalLevels(),
+        ])];
+
+        if (Gate::denies($ability, $workspace)) {
+            $lines[] = (string) __('capell-layout-builder::sections.message.draft_ask');
+        }
+
+        return implode(' ', $lines);
     }
 }

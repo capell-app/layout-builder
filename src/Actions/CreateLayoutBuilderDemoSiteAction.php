@@ -16,6 +16,7 @@ use Capell\LayoutBuilder\Bridges\Navigation\LayoutBuilderNavigationBridge;
 use Capell\LayoutBuilder\Data\DemoSitePlanData;
 use Capell\LayoutBuilder\Support\Creator\ContentCreator;
 use Capell\LayoutBuilder\Support\Creator\DemoCreator;
+use Capell\LayoutBuilder\Support\Creator\InstalledRecord;
 use Capell\LayoutBuilder\Support\Creator\TypeCreator;
 use Capell\LayoutBuilder\Support\Creator\WidgetCreator;
 use Exception;
@@ -75,7 +76,11 @@ class CreateLayoutBuilderDemoSiteAction
         $layout = $this->getHomeLayout();
         throw_unless($layout instanceof Layout, Exception::class, 'Unable to find homepage layout');
 
-        $page->update(['layout_id' => $layout->id]);
+        $mayArrange = InstalledRecord::mayArrangeHome($layout, ['main', 'faq-main', 'faq-col', 'secondary', 'ap-widgets', 'split-two']);
+
+        if ($page->getAttribute('layout_id') === null) {
+            $page->update(['layout_id' => $layout->id]);
+        }
 
         $containers = $layout->getAttribute('containers');
         $containers = is_array($containers) ? $containers : [];
@@ -85,9 +90,13 @@ class CreateLayoutBuilderDemoSiteAction
         $this->populateSecondaryContainer($containers, $languages, $page);
         $this->populateAPWidgetsContainer($containers);
         $this->populateSplitTwoContainer($containers, $languages);
-        $this->addSplitTwoBackgroundMedia($layout);
 
-        $layout->update(['containers' => $containers]);
+        if (! $mayArrange) {
+            return;
+        }
+
+        $this->addSplitTwoBackgroundMedia($layout);
+        InstalledRecord::record($layout->fill(['containers' => $containers]));
     }
 
     /**

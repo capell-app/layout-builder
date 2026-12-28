@@ -38,11 +38,6 @@ final class LayoutBuilderMutationHarness extends LayoutBuilder
         $this->insertContainerWidgetAtPosition($containerKey, $originalIndex, $position);
     }
 
-    public function normalizeContainerWidgetOccurrencesForTest(string $containerKey): void
-    {
-        $this->normalizeContainerWidgetOccurrences($containerKey);
-    }
-
     /**
      * @return array<array-key, mixed>
      */

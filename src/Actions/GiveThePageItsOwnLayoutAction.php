@@ -59,7 +59,7 @@ final class GiveThePageItsOwnLayoutAction
                 'layout_id' => $copy->getKey(),
                 'meta' => PageLayoutSplits::metaAfterSplit($lockedPage, $lockedLayout->id),
             ]);
-            PageLayoutSplits::moveAutosaves($lockedPage, $lockedLayout->id, $copy->id);
+            PageLayoutSplits::moveKeptForms($lockedPage, $lockedLayout->id, $copy->id);
 
             return $copy;
         });

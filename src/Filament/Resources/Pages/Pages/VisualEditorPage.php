@@ -8,22 +8,22 @@ use Capell\Admin\Enums\ResourceEnum;
 use Capell\Admin\Filament\Resources\Pages\PageResource;
 use Capell\Admin\Support\AdminSurfaceLookup;
 use Capell\Admin\Support\Pages\PageLayoutEditAccess;
-use Capell\Admin\Support\PageUrlPresenter;
-use Capell\Core\Actions\PublicRead\PageUrlIsPubliclyReadableAction;
+use Capell\Core\Contracts\Pageable;
 use Capell\Core\Enums\PageEditingMode;
 use Capell\Core\Models\Layout;
 use Capell\Core\Models\Page;
-use Capell\Core\Models\PageUrl;
+use Capell\Core\Models\PageDraft;
+use Capell\Core\Support\Publishing\PageReviewGuard;
 use Capell\LayoutBuilder\Enums\LivewireComponentsEnum;
-use Capell\LayoutBuilder\Filament\Resources\Pages\Pages\Concerns\PublishesFromTheVisualEditor;
+use Capell\LayoutBuilder\Support\EditorDraft\PageFormChanges;
 use Filament\Facades\Filament;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\Concerns\InteractsWithRecord;
 use Filament\Resources\Pages\Page as FilamentPage;
 use Illuminate\Contracts\Support\Htmlable;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Livewire\Attributes\Locked;
+use Livewire\Attributes\On;
 use Override;
 
 /**
@@ -37,7 +37,6 @@ use Override;
 class VisualEditorPage extends FilamentPage
 {
     use InteractsWithRecord;
-    use PublishesFromTheVisualEditor;
 
     public const string NAME = 'visual-editor';
 
@@ -80,7 +79,8 @@ class VisualEditorPage extends FilamentPage
     /**
      * Only someone who may edit the page opens its editor, and only when the page's
      * form offers its layout: a page type set to title and content has no layout
-     * editing. The builder then checks content and layout rights itself.
+     * editing. The builder then checks content and layout rights itself. A copy that waits
+     * in a workspace has no editor of its own: its layout and shared widgets are the live ones.
      *
      * @param  array<string, mixed>  $parameters
      */
@@ -90,27 +90,28 @@ class VisualEditorPage extends FilamentPage
         $record = $parameters['record'] ?? null;
 
         return $record instanceof Page
-            && PageEditingMode::forPage($record)->showsLayout()
-            && static::getResource()::canEdit($record);
+            && ! PageReviewGuard::isStagedCopy($record)
+            && self::mayEditLayoutPage($record);
     }
 
     /**
-     * Whether the page form offers the Visual editor button and the page outline: the
+     * Whether the page form offers the way into the visual editor and the page outline: the
      * page has a layout its site may use, the page's form offers its layout, the layout
      * has not switched the builder off, and the person may change the layout.
      */
     public static function offersEditorFor(?Model $page): bool
     {
-        if (! $page instanceof Page) {
-            return false;
-        }
+        return $page instanceof Page
+            && ! PageReviewGuard::isStagedCopy($page)
+            && self::mayChangeLayoutOf($page);
+    }
 
-        $layout = static::layoutFor($page);
-
-        return $layout instanceof Layout
-            && data_get($layout->admin ?? [], 'disable_layout_builder') !== true
-            && static::canAccess(['record' => $page])
-            && PageLayoutEditAccess::allows(Filament::auth()->user(), $page, $layout);
+    /** Whether the page is a copy waiting in a workspace, for somebody who is offered the editor once it is published. */
+    public static function waitsForEditor(Model|Pageable|null $page): bool
+    {
+        return $page instanceof Page
+            && PageReviewGuard::isStagedCopy($page)
+            && self::mayChangeLayoutOf($page);
     }
 
     /**
@@ -196,33 +197,27 @@ class VisualEditorPage extends FilamentPage
         return static::layoutFor($this->record);
     }
 
-    /**
-     * The page's public address, only while visitors can see it. A page with addresses in several languages gives the
-     * one in the site's own language, which is what the canvas shows.
-     */
-    public function publicPageUrl(): ?string
+    /** The builder saved, published or took the page down, and what stands around it follows. */
+    #[On('capell-layout-builder-page-saved')]
+    #[On('capell-layout-builder-page-draft-saved')]
+    public function showPageAsItIsNow(): void
     {
-        $state = $this->publishState();
+        $this->record->refresh();
+    }
 
-        if ($this->record->trashed() || ! $state->isLive() || $state->enabled === false) {
-            return null;
-        }
+    /** What goes live with the draft and this editor does not show: the changes the draft has from the page form. */
+    public function pageFormChangesLine(): ?string
+    {
+        // Somebody whose changes are held in a copy sees the live page, so they are told of no draft.
+        $draft = PageReviewGuard::requiresReview(Filament::auth()->user(), $this->record, includingStagedCopies: true) && PageReviewGuard::canStage($this->record)
+            ? null
+            : PageDraft::of($this->record);
+        $changes = $draft instanceof PageDraft ? PageFormChanges::in($draft, $this->record) : [];
+        $more = count($changes) - 6;
 
-        $siteLanguageId = $this->record->site?->language_id;
-
-        $pageUrl = $this->record->pageUrls()
-            ->where('site_id', $this->record->getAttribute('site_id'))
-            ->whereNull('type')
-            ->enabled()
-            ->whereHas('siteDomain', static fn (Builder $domain): Builder => $domain->where('status', true))
-            ->with('siteDomain')
-            ->orderBy('id')
-            ->get()
-            ->whereInstanceOf(PageUrl::class)
-            ->sortBy(static fn (PageUrl $url): int => $url->language_id === $siteLanguageId ? 0 : 1)
-            ->first(static fn (PageUrl $url): bool => PageUrlIsPubliclyReadableAction::run($url));
-
-        return PageUrlPresenter::fullUrl($pageUrl);
+        return $changes === [] ? null : (string) __('capell-layout-builder::message.draft_has_page_form', [
+            'changes' => implode(', ', array_slice($changes, 0, 6)) . ($more > 0 ? ' ' . trans_choice('capell-layout-builder::message.and_more', $more, ['count' => $more]) : ''),
+        ]);
     }
 
     public function backUrl(): string
@@ -253,6 +248,21 @@ class VisualEditorPage extends FilamentPage
     public function layoutBuilderComponent(): string
     {
         return LivewireComponentsEnum::LayoutBuilder->value;
+    }
+
+    private static function mayEditLayoutPage(Page $page): bool
+    {
+        return PageEditingMode::forPage($page)->showsLayout() && static::getResource()::canEdit($page);
+    }
+
+    private static function mayChangeLayoutOf(Page $page): bool
+    {
+        $layout = static::layoutFor($page);
+
+        return $layout instanceof Layout
+            && data_get($layout->admin ?? [], 'disable_layout_builder') !== true
+            && self::mayEditLayoutPage($page)
+            && PageLayoutEditAccess::allows(Filament::auth()->user(), $page, $layout);
     }
 
     /** One section key, of the length layouts store; the builder ignores a key the layout lacks. */

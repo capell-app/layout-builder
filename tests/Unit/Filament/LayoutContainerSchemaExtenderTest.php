@@ -126,7 +126,7 @@ it('adds active theme layout container fields and excludes other theme fields', 
         ->and($fieldNames)->not->toContain('menu_tone')
         ->and($themeSections)->toHaveCount(1)
         ->and($sectionHeadings)->toContain(
-            __('capell-layout-builder::generic.layout_and_appearance'),
+            __('capell-layout-builder::tab.spacing_and_width'),
             __('capell-layout-builder::generic.advanced'),
             __('capell-layout-builder::generic.theme_settings_heading', ['theme' => 'SaaS']),
         )

@@ -20,5 +20,6 @@ final class LayoutBuilderTreeWidgetData extends Data
         public bool $usesPageContent,
         public bool $isSelected,
         public bool $isMissing = false,
+        public bool $isHidden = false,
     ) {}
 }

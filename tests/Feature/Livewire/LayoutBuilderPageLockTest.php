@@ -27,7 +27,6 @@ it('saves a page layout only for whoever holds the page', function (bool $heldBy
     AcquireContentLockAction::run($page, $heldBySomeoneElse ? test()->createUser() : auth()->user());
 
     $component = Livewire::test(LayoutBuilder::class, ['layout' => $layout, 'page' => $page])
-        ->set('containers.main.meta', ['note' => 'changed'])
         ->set('layoutModified', true);
 
     $before = $layout->fresh()->containers;
@@ -178,7 +177,6 @@ it('tells the editor why a save failed instead of failing silently', function (s
     AcquireContentLockAction::run($page, test()->createUser());
 
     Livewire::test(LayoutBuilder::class, ['layout' => $layout, 'page' => $page])
-        ->set('containers.main.meta', ['note' => 'changed'])
         ->set('layoutModified', true)
         ->call($method, $afterPageSave)
         ->assertNotified(

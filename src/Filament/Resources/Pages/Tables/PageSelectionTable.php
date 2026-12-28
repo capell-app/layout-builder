@@ -9,10 +9,13 @@ use Capell\Admin\Filament\Components\Tables\Columns\Page\PageNameColumn;
 use Capell\Admin\Filament\Components\Tables\Columns\SiteColumn;
 use Capell\Admin\Filament\Contracts\TableConfigurator;
 use Capell\Core\Models\Page;
+use Capell\Core\Support\Permissions\SiteAccess;
+use Capell\LayoutBuilder\Support\Assets\PlaceableAssetScope;
 use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Foundation\Auth\User;
 use Override;
 
 class PageSelectionTable implements TableConfigurator
@@ -53,11 +56,21 @@ class PageSelectionTable implements TableConfigurator
                 $excludeIds = $arguments['excludeIds'] ?? [];
                 $pageId = $arguments['pageId'] ?? null;
                 $siteId = $arguments['siteId'] ?? null;
+                $user = auth()->user();
+                $access = SiteAccess::current();
 
-                return $query
+                if (! $user instanceof User || ! $user->can('viewAny', Page::class)) {
+                    return $query->whereRaw('1 = 0');
+                }
+
+                return PlaceableAssetScope::apply($access->scope($query), $siteId, $arguments['workspaceId'] ?? null)
+                    // A page type can be limited to some roles; the page policy lets only a super admin past that.
+                    ->unless($access->isGlobal(), fn (Builder $query): Builder => $query->whereIn(
+                        $query->getModel()->getQualifiedKeyName(),
+                        Page::query()->accessibleByUser($user)->select((new Page)->getQualifiedKeyName()),
+                    ))
                     ->when($excludeIds !== [], fn (Builder $query) => $query->whereNotIn('id', $excludeIds))
-                    ->when($pageId, fn (Builder $query) => $query->whereKeyNot($pageId))
-                    ->when($siteId, fn (Builder $query): Builder => $query->where('site_id', $siteId));
+                    ->when($pageId, fn (Builder $query) => $query->whereKeyNot($pageId));
             });
     }
 }

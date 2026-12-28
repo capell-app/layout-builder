@@ -4,21 +4,30 @@ declare(strict_types=1);
 
 use BezhanSalleh\FilamentShield\Facades\FilamentShield;
 use BezhanSalleh\FilamentShield\Support\Utils;
+use Capell\Admin\Actions\Pages\ResolveContentLockHolderNameAction;
+use Capell\Admin\Actions\Pages\ResolvePageEditorProviderAction;
 use Capell\Admin\Contracts\Pages\PageEditorProvider;
 use Capell\Admin\Enums\CapellPermission;
+use Capell\Admin\Enums\PageOpeningChoice;
 use Capell\Admin\Filament\Resources\Pages\PageResource;
-use Capell\Admin\Filament\Resources\Pages\Pages\EditPage;
+use Capell\Admin\Support\Pages\PageOpeningPreference;
+use Capell\Core\Actions\ContentLocks\AcquireContentLockAction;
+use Capell\Core\Enums\PublishVisibilityStateEnum;
 use Capell\Core\Models\Layout;
 use Capell\Core\Models\Page;
+use Capell\Core\Models\PageDraft;
 use Capell\Core\Models\Site;
+use Capell\Core\Models\Translation;
 use Capell\Core\Support\Publishing\PageReviewGuard;
 use Capell\Core\Support\Publishing\PublishSentinel;
-use Capell\LayoutBuilder\Filament\Extenders\VisualEditorPageHeaderActionExtender;
 use Capell\LayoutBuilder\Filament\Resources\Pages\Pages\VisualEditorPage;
+use Capell\LayoutBuilder\Livewire\Filament\LayoutBuilder;
 use Capell\LayoutBuilder\Support\Admin\VisualEditorPageEditorProvider;
+use Capell\LayoutBuilder\Support\CapellLayoutManager;
 use Capell\Tests\Fixtures\Models\User;
 use Capell\Tests\Support\Concerns\CreatesAdminUser;
 use Illuminate\Support\Facades\Gate;
+use Livewire\Features\SupportTesting\Testable;
 
 use function Pest\Laravel\get;
 use function Pest\Livewire\livewire;
@@ -111,9 +120,8 @@ it('opens the layout builder full screen, without the admin sidebar or top bar, 
         ->assertSee('data-layout-builder-surface="fullscreen-editor"', escape: false)
         ->assertSee('data-layout-builder-surface="visual-editor"', escape: false)
         ->assertSee(PageResource::getUrl('edit', ['record' => $page]), escape: false)
-        ->assertSeeText(__('capell-layout-builder::button.back_to_page'))
+        ->assertSeeText(__('capell-layout-builder::button.page_details'))
         ->assertSeeText('Spring workshop')
-        ->assertSeeText('Uses layout Workshop layout')
         ->assertDontSee('fi-sidebar', escape: false)
         ->assertDontSee('fi-topbar', escape: false);
 });
@@ -125,9 +133,9 @@ it('says once that the layout is shared, and offers one way to give this page it
 
     $html = livewire(VisualEditorPage::class, ['record' => $page->getRouteKey()])->html();
 
-    // The builder's own note names the sharing; the bar does not repeat it.
-    expect(substr_count($html, 'Shared with 1 other page'))->toBe(1)
-        ->and($html)->not->toContain('(shared with 1 other page)')
+    // The bar says it under the page's name; More has the answers and does not repeat it.
+    expect(substr_count(strip_tags($html), 'Also changes 1 other page'))->toBe(1)
+        ->and($html)->not->toContain('hared with 1 other page')
         ->and(substr_count($html, 'wire:click="mountAction(\'useLayoutOnThisPageOnly\''))->toBe(1);
 });
 
@@ -193,32 +201,54 @@ it('offers a Visual editor link beside the layout name in the page editor', func
         ->assertSee(VisualEditorPage::getUrl(['record' => $page]), escape: false);
 });
 
-it('offers Visual editor in the page editor More menu, opening the full-screen editor', function (): void {
+it('lets each person choose in the menu behind the arrow to open every page in the page form, with Page details still going there', function (): void {
     $this->actingAsAdmin();
     [$page] = visualEditorPageWithLayout();
+    resolve(PageOpeningPreference::class)->choose(auth()->user(), PageOpeningChoice::Editor);
 
-    livewire(EditPage::class, ['record' => $page->getRouteKey()])
-        ->assertActionVisible(VisualEditorPageHeaderActionExtender::ACTION)
-        ->assertActionHasUrl(VisualEditorPageHeaderActionExtender::ACTION, VisualEditorPage::getUrl(['record' => $page]));
+    $editor = livewire(VisualEditorPage::class, ['record' => $page->getRouteKey()])
+        ->assertSeeHtml('data-layout-builder-action="open-pages-in-form"')
+        ->assertSeeText('Always open pages in the page form');
+
+    // Page details goes to the form, whatever was chosen.
+    $screen = $editor->instance();
+    assert($screen instanceof VisualEditorPage);
+    expect($screen->backUrl())->toBe(PageResource::getUrl('edit', ['record' => $page]));
+
+    $bar = livewire(LayoutBuilder::class, ['siteId' => $page->site_id, 'layoutId' => $page->layout_id, 'pageId' => $page->getKey(), 'pageClass' => Page::class, 'fullScreen' => true])
+        ->callAction('openPagesInForm')
+        ->assertNotified(__('capell-layout-builder::message.pages_open_in_form'))
+        ->assertSeeHtml('aria-checked="true"');
+    expect(resolve(PageOpeningPreference::class)->of(auth()->user()))->toBe(PageOpeningChoice::Form);
+
+    $bar->callAction('openPagesInForm');
+    expect(resolve(PageOpeningPreference::class)->of(auth()->user()))->toBeNull();
 });
 
-it('leaves the Visual editor button out when the page has no layout it may use', function (): void {
+it('opens a page in the page form, whatever was chosen, when its layout is not one the person may use', function (): void {
     $this->actingAsAdmin();
     $page = visualEditorPageOnAnotherSitesLayout();
+    resolve(PageOpeningPreference::class)->choose(auth()->user(), PageOpeningChoice::Editor);
 
-    livewire(EditPage::class, ['record' => $page->getRouteKey()])
-        ->assertActionHidden(VisualEditorPageHeaderActionExtender::ACTION);
+    expect(ResolvePageEditorProviderAction::run($page)['url'])->toBe(PageResource::getUrl('edit', ['record' => $page]));
+});
+
+it('leaves the way into the visual editor out when the page has no layout it may use', function (): void {
+    $this->actingAsAdmin();
+    $page = visualEditorPageOnAnotherSitesLayout();
 
     get(PageResource::getUrl('edit', ['record' => $page]))
         ->assertOk()
         ->assertDontSee(VisualEditorPage::getUrl(['record' => $page]), escape: false);
 });
 
-function visualEditorPublishStateIsLive(mixed $editor): bool
+/** The buttons of the bar are the builder's own. */
+function visualEditorBuilder(Page $page): Testable
 {
-    throw_unless($editor instanceof VisualEditorPage, RuntimeException::class, 'Expected the visual editor page.');
+    CapellLayoutManager::clearContainerWidgets();
+    app()->forgetScopedInstances();
 
-    return $editor->publishState()->isLive();
+    return livewire(LayoutBuilder::class, ['siteId' => $page->site_id, 'layoutId' => $page->refresh()->layout_id, 'pageId' => $page->getKey(), 'pageClass' => Page::class, 'fullScreen' => true]);
 }
 
 it('publishes a draft page from the top bar, and takes a live page down again', function (): void {
@@ -227,31 +257,32 @@ it('publishes a draft page from the top bar, and takes a live page down again', 
     [$page] = visualEditorPageWithLayout();
     $page->forceFill(['visible_from' => PublishSentinel::draftValue(), 'visible_until' => null])->saveQuietly();
 
-    $editor = livewire(VisualEditorPage::class, ['record' => $page->getRouteKey()])
-        ->assertActionVisible('publishPage')
-        ->assertActionHidden('unpublishPage')
-        ->callAction('publishPage');
+    $editor = visualEditorBuilder($page)->assertActionVisible('publishPage')->assertActionHidden('unpublishPage')->callAction('publishPage');
+    expect($page->refresh()->publishVisibilityState())->toBe(PublishVisibilityStateEnum::published);
 
-    expect($page->refresh()->isDraftSentinel())->toBeFalse()
-        ->and(visualEditorPublishStateIsLive($editor->instance()))->toBeTrue();
-
-    $editor->assertActionHidden('publishPage')->callAction('unpublishPage');
-
-    expect(visualEditorPublishStateIsLive($editor->instance()))->toBeFalse();
+    $editor->assertActionHidden('publishPage')->assertActionVisible('savePage')->callAction('unpublishPage');
+    expect($page->refresh()->publishVisibilityState())->toBe(PublishVisibilityStateEnum::draft);
 });
 
-it('will not publish while the layout has unsaved changes', function (): void {
-    // Bug caught: an editor moves widgets, presses Publish, and visitors get the older layout.
+it('quotes the advice setup wrote before a page that still shows it goes live', function (string $action): void {
+    // Bug caught: Publish in the editor puts "Give the best way to reach you first" in front of visitors without a word.
     $this->actingAsAdmin();
     [$page] = visualEditorPageWithLayout();
     $page->forceFill(['visible_from' => PublishSentinel::draftValue(), 'visible_until' => null])->saveQuietly();
+    $advice = '<p>Give the best way to reach you first, whether that is a phone number or a form.</p>';
+    Translation::factory()->translatable($page)->createOne(['content' => $advice]);
+    $site = Site::query()->findOrFail($page->site_id);
+    $site->forceFill(['meta' => [...$site->meta ?? [], 'guided_setup' => [
+        'page_uuids' => [$page->uuid],
+        'spec' => ['pages' => [['slug' => 'contact', 'sections' => [['content' => $advice]]]]],
+    ]]])->save();
 
-    livewire(VisualEditorPage::class, ['record' => $page->getRouteKey()])
-        ->dispatch('capell-layout-builder-authoring-dirty')
-        ->assertActionDisabled('publishPage')
-        ->dispatch('capell-layout-builder-authoring-saved')
-        ->assertActionEnabled('publishPage');
-});
+    visualEditorBuilder($page)
+        ->callAction($action, $action === 'schedulePage' ? ['goes_live_on' => now()->addWeek()->toDateTimeString()] : [])
+        ->assertActionMounted('answerSaveQuestion')
+        ->assertMountedActionModalSee('Give the best way to reach you first');
+    expect($page->refresh()->isDraftSentinel())->toBeTrue();
+})->with(['Publish' => 'publishPage', 'Schedule' => 'schedulePage']);
 
 it('offers no publish actions to someone who may edit the page but not publish it', function (): void {
     // Bug caught: page edit access alone puts a draft in front of visitors from the editor.
@@ -277,7 +308,7 @@ it('offers no publish actions to someone who may edit the page but not publish i
     resolve(PermissionRegistrar::class)->setPermissionsTeamId($page->site_id);
     $this->actingAs($editor);
 
-    livewire(VisualEditorPage::class, ['record' => $page->getRouteKey()])
+    visualEditorBuilder($page)
         ->assertActionHidden('publishPage')
         ->assertActionHidden('schedulePage')
         ->assertActionHidden('unpublishPage');
@@ -317,7 +348,50 @@ it('offers Send for review instead of Publish to someone whose changes go to rev
     $page->forceFill(['visible_from' => now()->subDay(), 'visible_until' => null])->saveQuietly();
     $this->actingAs($editor);
 
-    livewire(VisualEditorPage::class, ['record' => $page->getRouteKey()])
+    $html = visualEditorBuilder($page)
         ->assertSee(__('capell-admin::button.send_for_review'))
-        ->assertDontSee("mountAction('unpublishPage'", escape: false);
+        ->assertDontSee("mountAction('unpublishPage'", escape: false)
+        ->html();
+
+    // Bug caught: beside the button stood an arrow that held the same link a second time.
+    expect(substr_count($html, "wire:click=\"mountAction('sendPageForReview'"))->toBe(1);
+
+    // Bug caught: without a package that takes reviews, the button led to a page form that cannot send anything.
+    app()->forgetInstance(PageReviewGuard::HANDLER);
+    visualEditorBuilder($page)
+        ->assertDontSee(__('capell-admin::button.send_for_review'))
+        ->assertActionHidden('publishPage');
 });
+
+it('names who is editing the page in the question before it is published, scheduled or taken down', function (string $action, bool $live): void {
+    // Bug caught: the bar's own buttons work while somebody else has the page open, and nothing said so before the page changed for visitors.
+    $this->actingAsAdmin();
+    [$held] = visualEditorPageWithLayout();
+    [$free] = visualEditorPageWithLayout('Summer workshop', 'Summer layout');
+
+    $visibleFrom = $live ? now()->subDay() : PublishSentinel::draftValue();
+    $held->forceFill(['visible_from' => $visibleFrom, 'visible_until' => null])->saveQuietly();
+    $free->forceFill(['visible_from' => $visibleFrom, 'visible_until' => null])->saveQuietly();
+
+    $colleague = test()->createUser();
+    throw_unless($colleague instanceof User, RuntimeException::class, 'Expected the fixture user.');
+    $warning = __('capell-layout-builder::message.publication_while_held', ['name' => ResolveContentLockHolderNameAction::run($colleague)]);
+    AcquireContentLockAction::run($held, $colleague);
+
+    $press = static fn (Page $page): Testable => match ($action) {
+        'unpublishPage' => visualEditorBuilder($page)->mountAction($action),
+        'schedulePage' => visualEditorBuilder($page)->callAction($action, ['goes_live_on' => now()->addWeek()->toDateTimeString()]),
+        default => visualEditorBuilder($page)->callAction($action),
+    };
+
+    $press($held)->assertMountedActionModalSee($warning);
+    expect(PageDraft::query()->count())->toBe(0);
+
+    $action === 'unpublishPage'
+        ? $press($free)->assertMountedActionModalDontSee($warning)
+        : $press($free)->assertActionNotMounted('answerSaveQuestion');
+})->with([
+    'publish' => ['publishPage', false],
+    'schedule' => ['schedulePage', false],
+    'unpublish' => ['unpublishPage', true],
+]);

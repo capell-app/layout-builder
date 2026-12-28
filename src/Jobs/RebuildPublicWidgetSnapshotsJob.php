@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\Log;
 use Throwable;
 
 /**
- * Rebuilds the interaction snapshots of every page on one site, or on one layout. A theme switch or layout save can
+ * Rebuilds the interaction snapshots of every page on one site or one layout, or of one page. A theme switch or layout save can
  * cover many pages, so this runs off the request and is deduplicated until it starts: a second request for the same scope while one is
  * waiting is dropped, because the waiting job reads the pages when it runs. A request made while one is running is kept,
  * because the running job may already have read the pages.
@@ -30,7 +30,7 @@ final class RebuildPublicWidgetSnapshotsJob implements ShouldBeUniqueUntilProces
     /** @var list<int> */
     public array $backoff = [10, 60];
 
-    /** @param 'site_id'|'layout_id' $column */
+    /** @param 'id'|'site_id'|'layout_id' $column */
     public function __construct(
         public readonly string $column,
         public readonly int $value,

@@ -60,6 +60,7 @@ it('stops the layout builder changing the layout of a page visitors see for an e
         'visible_until' => null,
     ]);
     $widget = Widget::factory()->create();
+    $stored = $widget->refresh()->getAttributes();
 
     Permission::findOrCreate(CapellPermission::PublishPage->name());
     $permissions = [
@@ -90,7 +91,8 @@ it('stops the layout builder changing the layout of a page visitors see for an e
     ])
         ->assertSuccessful()
         ->call('addWidgetsToContainer', 'main', [$widget->getKey()])
-        ->assertForbidden();
+        ->assertNotified(__('capell-layout-builder::message.changes_need_review'))
+        ->assertSet('containers.main.widgets', []);
 
     // The inspector panel saves widget fields without a slide-over action in front of it, so it checks for itself.
     foreach ([['openInspectorWidget', ['main', 0]], ['saveInspectorWidget', []], ['saveCanvasWidgetHeading', ['main', 0, 1, 'Unreviewed heading']]] as [$method, $arguments]) {
@@ -101,8 +103,9 @@ it('stops the layout builder changing the layout of a page visitors see for an e
             'pageClass' => Page::class,
         ])
             ->call($method, ...$arguments)
-            ->assertForbidden();
+            ->assertNotified(__('capell-layout-builder::message.changes_need_review'));
     }
 
-    expect(data_get($layout->refresh()->containers, 'main.widgets'))->toBe([]);
+    expect(data_get($layout->refresh()->containers, 'main.widgets'))->toBe([])
+        ->and($widget->refresh()->getAttributes())->toBe($stored);
 });

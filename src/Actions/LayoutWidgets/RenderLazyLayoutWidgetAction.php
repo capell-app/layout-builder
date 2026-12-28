@@ -10,6 +10,7 @@ use Capell\Frontend\Exceptions\WidgetLibraryException;
 use Capell\Frontend\Support\Render\PublicViewQueryGuard;
 use Capell\LayoutBuilder\Actions\WidgetExtensions\BuildPublicWidgetPayloadsAction;
 use Capell\LayoutBuilder\Actions\WidgetSnapshots\ResolvePublicWidgetSnapshotAction;
+use Capell\LayoutBuilder\Support\PageLanguage;
 use Capell\LayoutBuilder\Support\WidgetExtensions\WidgetExtensionRegistry;
 use Capell\LayoutBuilder\Support\WidgetSnapshots\WidgetSnapshotResourceIds;
 use Lorisleiva\Actions\Concerns\AsFake;
@@ -38,16 +39,18 @@ class RenderLazyLayoutWidgetAction
             }
             $widgetData = $resolved['widget'];
             $renderContext = $resolved['context'];
-            $widgetPayloads = $this->payloadBuilder->buildForSources([$widgetData], $renderContext);
+            $html = PageLanguage::draw($renderContext->language, function () use ($widgetData, $renderContext): mixed {
+                $widgetPayloads = $this->payloadBuilder->buildForSources([$widgetData], $renderContext);
 
-            $html = $this->queryGuard->guard($renderContext, fn (): string => view(
-                'capell-layout-builder::components.layout-widgets.interaction-target',
-                [
-                    'widgetData' => $widgetData,
-                    'widgetPayloads' => $widgetPayloads,
-                    'context' => [],
-                ],
-            )->render());
+                return $this->queryGuard->guard($renderContext, fn (): string => view(
+                    'capell-layout-builder::components.layout-widgets.interaction-target',
+                    [
+                        'widgetData' => $widgetData,
+                        'widgetPayloads' => $widgetPayloads,
+                        'context' => [],
+                    ],
+                )->render());
+            });
             throw_unless(is_string($html), WidgetLibraryException::class, 'Lazy widget view did not render HTML.');
 
             $definition = $this->registry->definition($resolved['snapshot']->widget_key);

@@ -5,14 +5,17 @@ declare(strict_types=1);
 namespace Capell\LayoutBuilder\Support\Themes;
 
 use Capell\Admin\Actions\PersistMissingSettingsDefaultsAction;
+use Capell\Admin\Actions\Themes\ResolveChosenThemeLookAction;
 use Capell\Core\Models\Site;
 use Capell\Core\Models\Theme;
 use Capell\Core\ThemeStudio\Actions\ResolveThemeRuntimeAction;
 use Capell\Core\ThemeStudio\Assets\ThemeTokenRenderer;
-use Capell\Core\ThemeStudio\Assets\ThemeTokenStore;
+use Capell\Core\ThemeStudio\Assets\ThemeTokenValidator;
 use Capell\Core\ThemeStudio\Data\BrandProfileData;
 use Capell\Core\ThemeStudio\Settings\ThemeStudioSettings;
 use Capell\Core\ThemeStudio\Theme\ThemeRegistry;
+use Capell\LayoutBuilder\Contracts\ThemePreviewCssContributor;
+use Illuminate\Support\Arr;
 
 /**
  * The theme values the visual editor's rail edits, as the public page resolves them: the shared defaults, then the
@@ -29,14 +32,18 @@ final readonly class EditorThemeProfile
 
     public function __construct(
         private ThemeRegistry $themes,
-        private ThemeTokenStore $tokens,
     ) {}
 
     public function current(?Theme $theme, ?Site $site): BrandProfileData
     {
         $settings = resolve(ThemeStudioSettings::class);
+        $overrides = $settings->themeOverrides;
 
-        return $this->resolve($settings, $settings->themeOverrides, $theme, $site);
+        if ($theme instanceof Theme) {
+            $overrides[$theme->key] = $this->savedFor($settings, $theme);
+        }
+
+        return $this->resolve($settings, $overrides, $theme, $site);
     }
 
     /**
@@ -79,11 +86,62 @@ final readonly class EditorThemeProfile
     }
 
     /**
-     * @return array<int, string>
+     * The CSS the theme itself writes from these values. It belongs after everything in the page's head, as the theme's own does.
      */
-    public function issues(BrandProfileData $profile): array
+    public function ownThemeCss(BrandProfileData $profile, ?Theme $theme, ?Site $site): string
     {
-        return $this->tokens->issues($profile);
+        if (! $this->usesTheme($theme)) {
+            return '';
+        }
+
+        $values = array_filter($this->storedFor($profile, $theme, $site), is_string(...));
+        $css = '';
+
+        /** @var ThemePreviewCssContributor $contributor */
+        foreach (app()->tagged(ThemePreviewCssContributor::TAG) as $contributor) {
+            $css .= $contributor->themePreviewCss($theme, $site, $values);
+        }
+
+        return $css;
+    }
+
+    /**
+     * The colours that are hard to read on the background.
+     *
+     * @return list<string>
+     */
+    public function unreadable(BrandProfileData $profile): array
+    {
+        $colours = $this->values($profile);
+
+        return array_values(array_filter(
+            array_diff(self::COLOURS, ['surfaceColor']),
+            static fn (string $key): bool => new ThemeTokenValidator()->contrastIssues($colours[$key], $profile->surfaceColor) !== [],
+        ));
+    }
+
+    /**
+     * The same grey, only as much stronger as it takes to be read on the background. Null when no strength is enough.
+     */
+    public function readableGrey(BrandProfileData $profile): ?string
+    {
+        $validator = new ThemeTokenValidator;
+        $grey = ltrim($profile->neutralColor, '#');
+        $grey = strlen($grey) === 3 ? (string) preg_replace('/(.)/', '$1$1', $grey) : $grey;
+        $end = $validator->contrastIssues('#000000', $profile->surfaceColor) === [] ? 0 : 255;
+
+        for ($step = 1; $step <= 20; $step++) {
+            $candidate = '#' . implode('', array_map(
+                static fn (string $part): string => sprintf('%02x', (int) round(hexdec($part) + ($end - hexdec($part)) * $step / 20)),
+                str_split($grey, 2),
+            ));
+
+            if ($validator->contrastIssues($candidate, $profile->surfaceColor) === []) {
+                return $candidate;
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -95,9 +153,9 @@ final readonly class EditorThemeProfile
         PersistMissingSettingsDefaultsAction::run(ThemeStudioSettings::class);
 
         $settings = resolve(ThemeStudioSettings::class);
-        $values = array_diff_key($this->values($profile), $this->decidedElsewhere($theme, $site));
 
         if (! $this->usesTheme($theme)) {
+            $values = array_diff_key($this->values($profile), $this->decidedElsewhere($theme, $site));
             /** @var array<string, string> $brandProfile */
             $brandProfile = BrandProfileData::from($settings->brandProfile)->merge($values)->toArray();
             $settings->brandProfile = $brandProfile;
@@ -106,13 +164,9 @@ final readonly class EditorThemeProfile
             return;
         }
 
-        $overrides = $settings->themeOverrides;
-        $saved = is_array($overrides[$theme->key] ?? null) ? $overrides[$theme->key] : [];
-        $kept = array_diff_key($saved, $values);
-        $inherited = $this->values($this->resolve($settings, [...$overrides, $theme->key => $kept], $theme, $site));
-
-        $settings->themeOverrides = array_filter([...$overrides, $theme->key => [...$kept, ...array_diff_assoc($values, $inherited)]]);
+        $settings->themeOverrides = array_filter([...$settings->themeOverrides, $theme->key => $this->storedFor($profile, $theme, $site)]);
         $settings->save();
+        $this->clearRecordColours($theme);
     }
 
     /**
@@ -130,6 +184,45 @@ final readonly class EditorThemeProfile
             'headingScale' => $profile->headingScale,
             'cardDensity' => $profile->cardDensity,
             'overlayTreatment' => $profile->overlayTreatment,
+        ];
+    }
+
+    /**
+     * What a save of these values stores for the theme: only what differs from its preset, so the rest still follows it.
+     *
+     * @return array<string, mixed>
+     */
+    private function storedFor(BrandProfileData $profile, Theme $theme, ?Site $site): array
+    {
+        $settings = resolve(ThemeStudioSettings::class);
+        $values = array_diff_key($this->values($profile), $this->decidedElsewhere($theme, $site));
+        $saved = $this->savedFor($settings, $theme);
+        $kept = array_diff_key($saved, $values);
+        $inherited = $this->values($this->resolve($settings, [...$settings->themeOverrides, $theme->key => $kept], $theme, $site));
+        // Foundation's own settings stand between its preset and a chosen colour. One that nobody touched stays stored,
+        // also when the preset has the same, or the page would turn to the colour in those settings.
+        $untouched = $this->showsRecordColours($theme)
+            ? array_intersect_assoc(array_intersect_key($values, array_flip(self::COLOURS)), array_filter($saved, is_string(...)))
+            : [];
+
+        return [...$kept, ...array_diff_assoc($values, $inherited), ...$untouched];
+    }
+
+    /**
+     * What is stored for the theme. The colours that a Foundation site has on its theme record count as well, below
+     * those saved here.
+     *
+     * @return array<string, mixed>
+     */
+    private function savedFor(ThemeStudioSettings $settings, Theme $theme): array
+    {
+        $overrides = $settings->themeOverrides;
+
+        return [
+            ...($this->showsRecordColours($theme)
+                ? array_intersect_key(ResolveChosenThemeLookAction::run($theme), array_flip(self::COLOURS))
+                : []),
+            ...(is_array($overrides[$theme->key] ?? null) ? $overrides[$theme->key] : []),
         ];
     }
 
@@ -159,6 +252,36 @@ final readonly class EditorThemeProfile
             brand: $settings->brandProfile(),
             themeOverrides: $overrides,
         )->brand;
+    }
+
+    /**
+     * Whether visitors see colours that the form in Themes once kept on the theme record. Only Foundation shows them.
+     */
+    private function showsRecordColours(Theme $theme): bool
+    {
+        return $this->themes->has($theme->key) && ResolveChosenThemeLookAction::siteReadsTheRecord($theme);
+    }
+
+    /**
+     * The colours just saved hold every one the record had, also those that a site's branding covers, so the record's
+     * own are of no more use. Left there, one would come back as soon as somebody returns that colour to the preset.
+     */
+    private function clearRecordColours(Theme $theme): void
+    {
+        if (! $this->showsRecordColours($theme)) {
+            return;
+        }
+
+        $meta = $theme->meta ?? [];
+
+        foreach (ResolveChosenThemeLookAction::COLOURS as $key => $part) {
+            Arr::forget($meta, 'editor.' . $part . '.' . $key);
+        }
+
+        if ($meta !== ($theme->meta ?? [])) {
+            $theme->meta = $meta;
+            $theme->save();
+        }
     }
 
     /**

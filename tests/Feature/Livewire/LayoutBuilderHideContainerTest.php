@@ -47,7 +47,7 @@ it('hides a container from visitors, marks it Hidden in the tree and on the canv
     expect(trim($rendered->element($treeRow . '//*[@data-layout-builder-hidden-marker]')->textContent))->toBe('Hidden')
         ->and($rendered->count($panel . '//*[@data-layout-builder-tree-item="main"]//*[@data-layout-builder-hidden-marker]'))->toBe(0)
         ->and($rendered->count($canvasPromo . '//*[@data-clb-preview-hidden-marker][normalize-space()="Hidden"]'))->toBe(1)
-        ->and($rendered->count($canvasPromo . '//button[@data-clb-preview-action="toggle-hidden"][@aria-label="Show container"]'))->toBe(1);
+        ->and($rendered->count($canvasPromo . '//button[@data-clb-preview-action="toggle-hidden"][@aria-label="Show this area"]'))->toBe(1);
 
     $component->call('saveLayout');
 
@@ -56,7 +56,7 @@ it('hides a container from visitors, marks it Hidden in the tree and on the canv
         ->and(data_get($layout->containers, 'main.meta.hidden'))->toBeNull();
 });
 
-it('brings a hidden container back with undo, and with Show container', function (): void {
+it('brings a hidden container back with undo, and with Show this area', function (): void {
     test()->actingAsAdmin();
     $layout = hideContainerLayout();
 
@@ -199,7 +199,8 @@ it('refuses to hide a container kept in step with a linked preset', function ():
     expect(fn (): mixed => $component->call('toggleContainerHidden', 'promo'))
         ->toThrow(LogicException::class, 'Detach the linked preset before changing this container.')
         ->and($component->get('containers.promo.meta.hidden'))->toBeNull()
-        // The canvas offers Hide on the detached container only.
+        // The canvas offers Hide on the detached container only: once in its bar, once in the menu a narrow area shows instead.
         ->and($rendered->count($canvasToggle('Promo')))->toBe(0)
-        ->and($rendered->count($canvasToggle('Main')))->toBe(1);
+        ->and($rendered->count($canvasToggle('Main') . '[@role="menuitem"]'))->toBe(1)
+        ->and($rendered->count($canvasToggle('Main') . '[not(@role="menuitem")]'))->toBe(1);
 });

@@ -2,6 +2,9 @@
 
 declare(strict_types=1);
 
+use Capell\LayoutBuilder\Actions\ResolvePublicWidgetAssetsAction;
+use Capell\LayoutBuilder\Models\Widget;
+use Capell\LayoutBuilder\Support\Loader\LayoutLoader;
 use Symfony\Component\Finder\Finder;
 
 it('only depends on the layout-builder package through public contracts', function (): void {
@@ -25,9 +28,15 @@ it('only depends on the layout-builder package through public contracts', functi
     }
 
     expect($violations)->toEqualCanonicalizing([
+        // Asks for a page's address by the same rule as every widget, also on a site without a domain.
+        'packages/layout-builder/src/ContentSections/Actions/BuildSectionAssetRenderDataAction.php',
         'packages/layout-builder/src/ContentSections/Actions/BuildSectionUsageSummaryAction.php',
         'packages/layout-builder/src/ContentSections/Actions/Fragments/RenderPublicSectionFragmentAction.php',
+        // Saves drafts through the same bridge as the item form, so the two cannot come to treat live words differently.
+        'packages/layout-builder/src/ContentSections/Filament/Resources/Sections/Pages/EditSection.php',
         'packages/layout-builder/src/ContentSections/Filament/Resources/Sections/Tables/SectionsTable.php',
+        // The one place the sections ask who may change what published pages show, by the rule layouts and widgets follow.
+        'packages/layout-builder/src/ContentSections/Support/SectionReview.php',
         'packages/layout-builder/src/ContentSections/Support/SectionUsageScope.php',
         'packages/layout-builder/src/ContentSections/Support/SectionPublicLayoutWidgetPayloadContributor.php',
     ]);
@@ -35,10 +44,10 @@ it('only depends on the layout-builder package through public contracts', functi
 
 it('distinguishes public contracts from implementation imports and inline references', function (): void {
     expect(contentSectionsLayoutBuilderImplementationReferences('use Capell\\LayoutBuilder\\Contracts\\PublicLayoutAssetMembership;'))->toBe([])
-        ->and(contentSectionsLayoutBuilderImplementationReferences('use Capell\\LayoutBuilder\\Models\\Widget;'))->toBe(['Capell\\LayoutBuilder\\Models\\Widget'])
+        ->and(contentSectionsLayoutBuilderImplementationReferences('use Capell\\LayoutBuilder\\Models\\Widget;'))->toBe([Widget::class])
         ->and(contentSectionsLayoutBuilderImplementationReferences('use Capell\\LayoutBuilder as Builder;'))->toBe(['Capell\\LayoutBuilder'])
-        ->and(contentSectionsLayoutBuilderImplementationReferences('resolve(\\Capell\\LayoutBuilder\\Support\\Loader\\LayoutLoader::class)'))->toBe(['Capell\\LayoutBuilder\\Support\\Loader\\LayoutLoader'])
-        ->and(contentSectionsLayoutBuilderImplementationReferences('Capell\\LayoutBuilder\\Actions\\ResolvePublicWidgetAssetsAction::run()'))->toBe(['Capell\\LayoutBuilder\\Actions\\ResolvePublicWidgetAssetsAction']);
+        ->and(contentSectionsLayoutBuilderImplementationReferences('resolve(' . LayoutLoader::class . '::class)'))->toBe([LayoutLoader::class])
+        ->and(contentSectionsLayoutBuilderImplementationReferences(ResolvePublicWidgetAssetsAction::class . '::run()'))->toBe([ResolvePublicWidgetAssetsAction::class]);
 });
 
 /** @return list<string> */

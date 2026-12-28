@@ -22,6 +22,11 @@ final class HomeLayoutInterceptor implements LayoutInterceptorInterface
             return;
         }
 
+        // This also runs for a layout that is there already, and what an editor put on it stays.
+        if (is_array($layout->containers) && $layout->containers !== []) {
+            return;
+        }
+
         $layout->update([
             'containers' => [],
         ]);

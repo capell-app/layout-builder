@@ -158,7 +158,8 @@ class DefaultSectionConfigurator implements ConfiguratorInterface
     /**
      * The shared WordPress-style publish panel, pinned to the top of the section
      * editor sidebar. Edit only — on create/option there is no record to act on
-     * yet, so the slim inline publish-date field covers that case.
+     * yet, so the slim inline publish-date field covers that case. A draft has none:
+     * the panel acts on visibility dates, which show nobody a draft.
      *
      * @return array<int, Livewire>
      */
@@ -166,7 +167,7 @@ class DefaultSectionConfigurator implements ConfiguratorInterface
     {
         $record = $configurator->getRecord();
 
-        if ($configurator->getOperation() !== 'edit' || ! $record instanceof SectionModel) {
+        if ($configurator->getOperation() !== 'edit' || ! $record instanceof SectionModel || $record->workspace_id > 0) {
             return [];
         }
 

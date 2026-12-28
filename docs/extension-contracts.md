@@ -81,6 +81,38 @@ final class ExampleWidgetAssetSchemaExtenderImplementation implements \Capell\La
 app()->bind(\Capell\LayoutBuilder\Contracts\Extenders\WidgetAssetSchemaExtender::class, ExampleWidgetAssetSchemaExtenderImplementation::class);
 ```
 
+Use this when your widget's view reads its words from `meta`. The fields take the place of the title and text that every other widget has. Tag the class in your provider's `register()`.
+
+<!-- example: contract Capell\LayoutBuilder\Contracts\Extenders\WidgetContentExtender -->
+
+```php
+<?php
+declare(strict_types=1);
+final class ExampleWidgetContentExtenderImplementation implements \Capell\LayoutBuilder\Contracts\Extenders\WidgetContentExtender
+{
+    /**
+     * @return list<\Filament\Schemas\Components\Component>
+     */
+    public function contentComponents(\Filament\Schemas\Schema $schema, string $component): array
+    {
+        return $component === 'acme.opening-times'
+            ? [\Filament\Forms\Components\TextInput::make('meta.heading')->label(__('acme::widgets.heading'))]
+            : [];
+    }
+}
+
+app()->tag([ExampleWidgetContentExtenderImplementation::class], \Capell\LayoutBuilder\Contracts\Extenders\WidgetContentExtender::TAG);
+```
+
+Give the fields in the order of the page, and leave at most six in sight. The rest goes in a part that is closed at first and says in one line what it holds:
+
+- `WidgetPart::look(...)` for how the widget is drawn: its style, its colours, a small line that only belongs to a style. In the visual editor it joins the panel's one **Look** group.
+- `WidgetPart::group($name, $fields, $when)` for a part that only some styles or pages use. It is there while `$when` is true, or while it holds something that somebody typed. `WidgetPart::belowHomePage()` is such a condition, for a link to the page above.
+- `WidgetPart::onlyWhen($field, $when)` for one field, by the same rule.
+- `WidgetPicture::make($upload, description: [...], more: [...], address: 'meta.image')` for a picture.
+
+A widget that uses `WidgetPart` has a field for all that it draws, so the panel leaves out the general picture and buttons unless they hold something. Does its view draw the general picture? Then add `WidgetPart::drawsGeneralPicture()`. Check your form in a test with the visual editor open on it: `expect(WidgetFormRules::broken($editor->instance()))->toBe([]);`.
+
 <!-- example: contract Capell\LayoutBuilder\Contracts\Extenders\WidgetSchemaExtender -->
 
 ```php
@@ -255,6 +287,31 @@ final class ExamplePublicLayoutWidgetPayloadResolverImplementation implements \C
 app()->bind(\Capell\LayoutBuilder\Contracts\PublicLayoutWidgetPayloadResolver::class, ExamplePublicLayoutWidgetPayloadResolverImplementation::class);
 ```
 
+For a theme that writes CSS of its own from the colours of the visual editor's Theme panel. The editor asks it for that CSS while somebody chooses a colour, so the page on the canvas looks as it will after **Save theme**. A theme that only reads the `--theme-*` variables needs none of this.
+
+<!-- example: contract Capell\LayoutBuilder\Contracts\ThemePreviewCssContributor -->
+
+```php
+<?php
+declare(strict_types=1);
+final class ExampleThemePreviewCssContributor implements \Capell\LayoutBuilder\Contracts\ThemePreviewCssContributor
+{
+    /**
+     * @param  array<string, string>  $values  what a save would store for this theme, such as ['accentColor' => '#aa3311']
+     */
+    public function themePreviewCss(\Capell\Core\Models\Theme $theme, ?\Capell\Core\Models\Site $site, array $values): string
+    {
+        if ($theme->key !== 'example-theme' || ! isset($values['accentColor'])) {
+            return '';
+        }
+
+        return ':root { --example-button: ' . $values['accentColor'] . '; }';
+    }
+}
+
+app()->tag(ExampleThemePreviewCssContributor::class, \Capell\LayoutBuilder\Contracts\ThemePreviewCssContributor::TAG);
+```
+
 <!-- example: contract Capell\LayoutBuilder\Contracts\WidgetAssetReferenceRepointer -->
 
 ```php
@@ -420,6 +477,11 @@ final class ExampleLayoutEditorState implements \Capell\LayoutBuilder\Contracts\
     {
         $this->containers ??= [];
     }
+
+    public function getSite(): ?\Capell\Core\Models\Site
+    {
+        return $this->layout->site;
+    }
 }
 
 app()->bind(\Capell\LayoutBuilder\Contracts\LayoutEditorState::class, ExampleLayoutEditorState::class);
@@ -436,3 +498,15 @@ use Capell\BlockLibrary\Actions\SanitizeBlockHtmlAction;
 
 $safeHtml = SanitizeBlockHtmlAction::run('<p onclick="alert(1)">Opening hours</p>');
 ```
+
+## Widgets that show the page's own text
+
+If your widget's view prints the text of the page it stands on, such as `$page->translation->content`, name its component in your provider's `boot()`:
+
+```php
+use Capell\LayoutBuilder\Support\PublicPageText\PageTextWidgetRegistry;
+
+resolve(PageTextWidgetRegistry::class)->register('acme.article-body');
+```
+
+Site search, feeds, `llms.txt`, Markdown copies, the headless API and the automatic description hold a page's own text only while a visible widget shows it. Capell cannot read that from a view, so a widget you do not name counts as showing something else, and the text of its pages is missing there. A view you register for `capell.widget.page.content`, and a component of your own on the widget with the key `page-content`, need nothing.

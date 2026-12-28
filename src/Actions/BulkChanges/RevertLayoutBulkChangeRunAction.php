@@ -10,8 +10,7 @@ use Capell\LayoutBuilder\Enums\LayoutBulkChangeResultStatus;
 use Capell\LayoutBuilder\Enums\LayoutBulkChangeRunStatus;
 use Capell\LayoutBuilder\Models\LayoutBulkChangeResult;
 use Capell\LayoutBuilder\Models\LayoutBulkChangeRun;
-use Capell\LayoutBuilder\Models\Widget;
-use Capell\LayoutBuilder\Models\WidgetAsset;
+use Capell\LayoutBuilder\Support\LayoutWidgetData;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use LogicException;
@@ -58,7 +57,7 @@ final class RevertLayoutBulkChangeRunAction
 
                     $current = is_array($layout->containers) ? $layout->containers : [];
 
-                    if (PreviewLayoutBulkChangeAction::hashContainers($current) !== $result->proposed_container_hash) {
+                    if (PreviewLayoutBulkChangeAction::hashContainers($current) !== PreviewLayoutBulkChangeAction::hashContainers($result->proposed_containers ?? [])) {
                         $drifted++;
                         $result->update([
                             'status' => LayoutBulkChangeResultStatus::RevertDrifted,
@@ -68,9 +67,7 @@ final class RevertLayoutBulkChangeRunAction
                         return;
                     }
 
-                    $this->restoreMovedPageScopedAssets($layout, $result);
-
-                    $layout->containers = $result->original_containers ?? [];
+                    $layout->setAttribute('containers', LayoutWidgetData::withMovedOrigins($result->original_containers ?? [], array_flip($this->movedPositions($result))));
                     $layout->save();
 
                     $reverted++;
@@ -95,74 +92,5 @@ final class RevertLayoutBulkChangeRunAction
 
             return $summary;
         });
-    }
-
-    private function restoreMovedPageScopedAssets(Layout $layout, LayoutBulkChangeResult $result): void
-    {
-        $changes = $result->changes ?? [];
-        $assetMoves = $this->arrayList($changes['asset_moves'] ?? []);
-
-        if ($assetMoves === []) {
-            return;
-        }
-
-        $pageIdsByType = $this->pageIdsByTypeForLayout($layout);
-
-        foreach ($assetMoves as $assetMove) {
-            $widget = Widget::query()->where('key', $this->stringValue($assetMove['widget_key'] ?? null))->first();
-
-            if (! $widget instanceof Widget) {
-                continue;
-            }
-
-            foreach ($pageIdsByType as $pageType => $pageIds) {
-                foreach (array_chunk($pageIds, $this->assetChunkSize()) as $pageIdChunk) {
-                    WidgetAsset::query()
-                        ->where('widget_id', $widget->id)
-                        ->where('container', $this->stringValue($assetMove['to_container'] ?? null))
-                        ->where('occurrence', $this->integerValue($assetMove['to_occurrence'] ?? null, 1))
-                        ->where('pageable_type', $pageType)
-                        ->whereIn('pageable_id', $pageIdChunk)
-                        ->update([
-                            'container' => $this->stringValue($assetMove['from_container'] ?? null),
-                            'occurrence' => $this->integerValue($assetMove['from_occurrence'] ?? null, 1),
-                        ]);
-                }
-            }
-        }
-    }
-
-    /**
-     * @return list<array<string, mixed>>
-     */
-    private function arrayList(mixed $value): array
-    {
-        if (! is_array($value)) {
-            return [];
-        }
-
-        $items = [];
-
-        foreach ($value as $item) {
-            if (is_array($item)) {
-                $items[] = array_filter(
-                    $item,
-                    static fn (int|string $key): bool => is_string($key),
-                    ARRAY_FILTER_USE_KEY,
-                );
-            }
-        }
-
-        return $items;
-    }
-
-    private function stringValue(mixed $value): string
-    {
-        return is_string($value) || is_numeric($value) ? (string) $value : '';
-    }
-
-    private function integerValue(mixed $value, int $fallback): int
-    {
-        return is_numeric($value) ? (int) $value : $fallback;
     }
 }

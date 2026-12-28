@@ -35,6 +35,8 @@ use Capell\ContentSections\Support\SectionPublicLayoutWidgetPayloadContributor;
 use Capell\ContentSections\Support\SectionRegistry;
 use Capell\Core\Actions\RegisterBlazeOptimizedViewsAction;
 use Capell\Core\Data\AssetData;
+use Capell\Core\Data\RenderableDefinitionData;
+use Capell\Core\Enums\RenderableTypeEnum;
 use Capell\Core\Events\InstalledRuntimeRefreshed;
 use Capell\Core\Facades\CapellCore;
 use Capell\Core\Models\AssetAttachment;
@@ -43,6 +45,7 @@ use Capell\Core\Models\Media;
 use Capell\Core\Models\Site;
 use Capell\Core\Models\Translation;
 use Capell\Core\Support\Packages\AbstractPackageServiceProvider;
+use Capell\Core\Support\Renderables\RenderableRegistry;
 use Capell\Frontend\Contracts\AssetsRegistryInterface;
 use Capell\Frontend\Contracts\Fragments\PublicFragmentUrlResolver;
 use Capell\Frontend\Contracts\FrontendComponentRegistryInterface;
@@ -334,6 +337,13 @@ final class ContentSectionsServiceProvider extends AbstractPackageServiceProvide
                 ),
             );
         });
+
+        // The registry above only names the component; this is what lets a theme draw it.
+        $this->app->make(RenderableRegistry::class)->register(new RenderableDefinitionData(
+            key: $sectionAsset->getComponent(),
+            type: RenderableTypeEnum::Asset,
+            blade: $sectionAsset->getComponent(),
+        ));
 
         return $this;
     }

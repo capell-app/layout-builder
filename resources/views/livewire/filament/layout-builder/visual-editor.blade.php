@@ -11,6 +11,7 @@
         ->all();
     $editorPageLabel = (string) (data_get($this->page, 'title') ?: data_get($this->page, 'name') ?: $this->layout->name);
     $reorderIsLocked = $this->reorderIsLocked();
+    $pageWordsUrl = $this->pageWordsUrl();
     $previewContainerActions = [];
     $previewWidgetActions = [];
 
@@ -22,34 +23,28 @@
         $containerIsHidden = LayoutContainerVisibility::isHidden($container);
         $containerIsLinked = $this->containerIsLinkedToPreset($treeContainer->key);
 
-        $containerColspanLabel = match ($containerColspan) {
-            12 => __('capell-layout-builder::generic.full_width'),
-            9 => __('capell-layout-builder::generic.three_quarters'),
-            8 => __('capell-layout-builder::generic.two_thirds'),
-            6 => __('capell-layout-builder::generic.half_width'),
-            4 => __('capell-layout-builder::generic.third_width'),
-            3 => __('capell-layout-builder::generic.quarter_width'),
-            default => __('capell-layout-builder::message.container_columns', ['columns' => $containerColspan]),
-        };
-
         $previewContainerActions[$treeContainer->nodeId] = [
             'type' => 'container',
             'domId' => 'layout-container-' . substr(hash('sha256', (string) $treeContainer->key), 0, 16),
             'containerKey' => $treeContainer->key,
             'label' => $treeContainer->label,
             'area' => $containerArea,
-            'areaLabel' => $this->layoutAreaLabel($containerArea),
+            'summary' => trim(
+                trans_choice('capell-layout-builder::message.inspector_area_summary', $treeContainer->widgetCount, ['count' => $treeContainer->widgetCount])
+                . ' '
+                . ($containerIsHidden ? __('capell-layout-builder::message.container_hidden_from_visitors') : ''),
+            ),
             'widgetCount' => $treeContainer->widgetCount,
-            'widgetCountLabel' => trans_choice('capell-layout-builder::message.layout_tree_widget_count', $treeContainer->widgetCount, ['count' => $treeContainer->widgetCount]),
+            // The theme draws this area from what the layout keeps for it, so it is not an empty place on the page.
+            'isDrawnByTheme' => filled($containerMeta['navigation'] ?? null) || filled($containerMeta['footer'] ?? null),
             'colspan' => $containerColspan,
-            'colspanLabel' => __('capell-layout-builder::message.container_colspan_value', ['columns' => $containerColspan, 'label' => $containerColspanLabel]),
             'position' => $containerPosition,
             'canEditLayout' => $this->canEditLayout(),
             'isHidden' => $containerIsHidden,
+            'isShown' => ! $containerIsHidden,
             'isLinkedToPreset' => $containerIsLinked,
             'isReorderLocked' => $reorderIsLocked,
             'canToggleHidden' => $this->canEditLayout() && ! $containerIsLinked,
-            'visibilityLabel' => $containerIsHidden ? __('capell-layout-builder::message.container_hidden_from_visitors') : null,
         ];
 
         foreach ($treeContainer->widgets as $treeWidget) {
@@ -60,9 +55,9 @@
                     'containerKey' => $treeWidget->containerKey,
                     'widgetIndex' => $treeWidget->widgetIndex,
                     'label' => $treeWidget->label,
-                    'containerLabel' => $treeContainer->label,
-                    'areaLabel' => $previewContainerActions[$treeContainer->nodeId]['areaLabel'],
                     'isMissing' => true,
+                    'summary' => __('capell-layout-builder::message.inspector_missing_summary'),
+                    'isLinkedToPreset' => $containerIsLinked,
                     'canEditContent' => false,
                     'canEditLayout' => $this->canEditLayout(),
                 ];
@@ -72,7 +67,9 @@
 
             $widget = $this->getContainerWidget($treeWidget->containerKey, $treeWidget->widgetIndex);
             $hasPageAssets = $this->hasPageAssets($treeWidget->containerKey, $treeWidget->widgetIndex);
-            $assetTypes = collect($this->getWidgetAssetTypes($widget))
+            $takesContent = $this->widgetTakesContent($widget, $treeWidget->assetCount);
+            $canChangeItemList = $this->inPageContext() && $this->widgetTakesContent($widget, 0) && $treeWidget->assetCount > 0;
+            $assetTypes = collect($takesContent ? $this->getWidgetAssetTypes($widget) : [])
                 ->map(static fn (string $assetType): array => [
                     'type' => $assetType,
                     'label' => CapellCore::getAsset($assetType)->getLabel(),
@@ -84,27 +81,25 @@
 
             $previewWidgetActions[$treeWidget->nodeId] = [
                 'type' => 'widget',
-                'domId' => 'layout-widget-' . hash('xxh128', $this->layout->getKey() . ':' . $treeWidget->containerKey . ':' . $treeWidget->widgetIndex),
+                'domId' => $this->canvasWidgetDomId($treeWidget->containerKey, $treeWidget->widgetIndex),
                 'nodeId' => $treeWidget->nodeId,
                 'containerKey' => $treeWidget->containerKey,
                 'widgetIndex' => $treeWidget->widgetIndex,
+                'widgetId' => $widget->id,
                 'label' => $treeWidget->label,
-                'containerLabel' => $treeContainer->label,
-                'areaLabel' => $previewContainerActions[$treeContainer->nodeId]['areaLabel'],
-                'typeLabel' => $treeWidget->typeLabel,
-                'assetCount' => $treeWidget->assetCount,
-                'assetCountLabel' => trans_choice('capell-layout-builder::message.layout_tree_asset_count', $treeWidget->assetCount, ['count' => $treeWidget->assetCount]),
-                'usesPageContent' => $treeWidget->usesPageContent,
+                'summary' => $treeWidget->isHidden ? __('capell-layout-builder::message.widget_hidden_from_visitors') : $this->widgetSummary($widget),
+                'wordsUrl' => $treeWidget->usesPageContent ? $pageWordsUrl : null,
+                'takesContent' => $takesContent && $assetTypes !== [],
                 'assetTypes' => $assetTypes,
+                'isLinkedToPreset' => $containerIsLinked,
                 'canEditContent' => $this->canEditContent(),
                 'canEditLayout' => $this->canEditLayout(),
                 'hasLayoutSettings' => (bool) $this->getContainerWidgetConfigurator($treeWidget->containerKey, $treeWidget->widgetIndex),
-                'canTogglePageAssets' => $this->inPageContext() && $assetTypes !== [],
-                'toggleAssetsLabel' => __(
-                    $hasPageAssets
-                        ? 'capell-layout-builder::button.convert_widget_assets'
-                        : 'capell-layout-builder::button.convert_page_assets',
-                ),
+                'canGivePageItsOwnItems' => $canChangeItemList && ! $hasPageAssets,
+                'canUseSharedItems' => $canChangeItemList && $hasPageAssets,
+                'isHidden' => $treeWidget->isHidden,
+                'isShown' => ! $treeWidget->isHidden,
+                'canToggleHidden' => $this->canEditLayout() && ! $containerIsLinked,
             ];
         }
     }
@@ -113,9 +108,11 @@
 {{-- format-ignore-start --}}
 @script
     <script data-navigate-once>
+        @include('capell-layout-builder::livewire.filament.layout-builder.visual-editor.scripts.assistant')
+
         window.capellLayoutBuilderVisualEditor = (config = {}) => ({
             treeOpen: false,
-            treeCollapsed: false,
+            treeCollapsed: true,
             compactPanels: false,
             treeReturnFocus: null,
             inspectorReturnFocus: null,
@@ -130,12 +127,17 @@
             previewStatus: config.previewStatus || 'stale',
             previewSignature: config.previewSignature || '',
             canvasViewStorageKey: config.canvasViewStorageKey || 'capell-layout-builder:canvas-view',
+            structureStorageKey: config.structureStorageKey || 'capell-layout-builder:structure',
             canvasView: 'rows',
             editorRoot: null,
             hasCanvasFrame: Boolean(config.hasCanvasFrame),
             init() {
                 this.editorRoot = this.$el;
                 this.canvasView = this.readCanvasView();
+                this.treeCollapsed = !this.readStructureOpen();
+                this.activeBreakpoint = this.readBreakpoint();
+                // This component also starts again after a request, with the selection the server remembers.
+                this.leaveRoomForOtherPanels();
                 this.previewMenuCloseHandler = () => this.closePreviewMenus();
                 this.beforeUnloadHandler = (event) => {
                     if (window.capellLayoutBuilderLeaveConfirmed || !this.hasUnsavedLayoutChanges()) return;
@@ -155,6 +157,8 @@
                 document.addEventListener('livewire:navigate', this.livewireNavigateHandler);
                 document.addEventListener('click', this.previewMenuCloseHandler);
                 this.installRequestFailureHook();
+                this.followSavePresses();
+                this.followInspectorUploads();
                 this.syncPanelLayout();
                 this.previewResizeObserver = new ResizeObserver(() => this.syncPanelLayout());
                 this.previewResizeObserver.observe(this.$el);
@@ -164,8 +168,10 @@
             },
             destroy() {
                 this.previewResizeObserver?.disconnect();
+                this.inspectorUploadListeners?.abort();
                 window.removeEventListener('pageshow', this.pageShowHandler);
                 if (typeof this.removeRequestFailureHook === 'function') this.removeRequestFailureHook();
+                if (typeof this.removeSavePressHook === 'function') this.removeSavePressHook();
                 window.removeEventListener('beforeunload', this.beforeUnloadHandler);
                 document.removeEventListener('livewire:navigate', this.livewireNavigateHandler);
                 document.removeEventListener('click', this.previewMenuCloseHandler);
@@ -173,16 +179,24 @@
             syncPanelLayout() {
                 const compactPanels = this.$el.offsetWidth <= 1152;
 
-                if (compactPanels && !this.compactPanels) {
+                // A drawer is not opened over the page on arrival. The component also starts again after a request,
+                // and then the selection stands; the root element remembers that it has been measured.
+                const root = this.$root ?? this.$el;
+
+                if (compactPanels && !this.compactPanels && !root.clbPanelsMeasured) {
                     this.selectedNode = null;
                     this.markSelectedPreviewNode();
                     this.markSelectedTreeNode();
                 }
 
                 this.compactPanels = compactPanels;
+                root.clbPanelsMeasured = true;
             },
             handleEscape() {
-                if (this.closePreviewMenus()) return;
+                // Escape closes an open window and nothing behind it.
+                if (document.querySelector?.('.fi-modal-open')) return;
+
+                if (this.closePreviewMenus() || this.closeInspectorMenus()) return;
 
                 if (this.$refs.themeRail?.contains(document.activeElement)) {
                     this.closeThemeRail();
@@ -203,7 +217,7 @@
                 }
             },
             hasUnsavedLayoutChanges() {
-                return Boolean(this.$wire.layoutModified) || this.hasUnsavedThemeChanges();
+                return Boolean(this.$wire.layoutModified) || this.hasUnsavedThemeChanges() || this.hasUnsavedInspectorText();
             },
             handleGlobalShortcut(event) {
                 if (!event || event.defaultPrevented || event.isComposing) return;
@@ -218,8 +232,11 @@
 
                 if (modifier && key === 's') {
                     event.preventDefault();
-                    if (this.$wire.layoutModified) {
-                        this.$wire.$call('saveLayout', true);
+                    if (this.$wire.fullScreen) {
+                        this.saveFromKeyboard();
+                    } else if (this.$wire.layoutModified || this.hasUnsavedInspectorText()) {
+                        // As the toolbar's Save: what is typed in the panel goes along.
+                        this.$wire.$call('saveOutsideThePageDraft');
                     }
                     return;
                 }
@@ -231,13 +248,13 @@
 
                 if (modifier && (key === 'y' || (event.shiftKey && key === 'z'))) {
                     event.preventDefault();
-                    this.$wire.$call('redoLayoutMutation');
+                    if (this.confirmLosingInspectorText()) this.$wire.$call('redoLayoutMutation');
                     return;
                 }
 
                 if (modifier && !event.shiftKey && key === 'z') {
                     event.preventDefault();
-                    this.$wire.$call('undoLayoutMutation');
+                    if (this.confirmLosingInspectorText()) this.$wire.$call('undoLayoutMutation');
                     return;
                 }
 
@@ -249,8 +266,8 @@
                     const input = this.$refs.treeSearchInput;
                     if (!input) return;
                     event.preventDefault();
-                    if (this.treeCollapsed) this.treeCollapsed = false;
-                    if (this.compactPanels && !this.treeOpen) this.openTree(this.$refs.treeToggle);
+                    if (this.treeCollapsed) this.toggleTreeCollapsed();
+                    if (this.compactPanels && !this.treeOpen) this.openTree(this.toolbarButton(this.$refs.treeToggle));
                     this.$nextTick(() => {
                         input.focus();
                         input.select?.();
@@ -283,6 +300,8 @@
             @include('capell-layout-builder::livewire.filament.layout-builder.visual-editor.scripts.request-failures')
             @include('capell-layout-builder::livewire.filament.layout-builder.visual-editor.scripts.tree')
             @include('capell-layout-builder::livewire.filament.layout-builder.visual-editor.scripts.inspector')
+            @include('capell-layout-builder::livewire.filament.layout-builder.visual-editor.scripts.uploads')
+            @include('capell-layout-builder::livewire.filament.layout-builder.visual-editor.scripts.live')
         });
     </script>
 @endscript

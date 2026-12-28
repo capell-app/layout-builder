@@ -23,6 +23,9 @@ class SettingsSchema
     /** @var list<string> */
     public const array CREATE_OPERATIONS = ['create', 'createOption', 'replicate'];
 
+    /** Marks the fields that say which widget this is and when it shows, not what it looks like or holds. */
+    public const string IDENTITY = 'widget-identity';
+
     /**
      * @param  array<int, Component | Action | ActionGroup | string | Htmlable>  $components
      * @return array<int, Component | Action | ActionGroup | string | Htmlable>
@@ -33,6 +36,7 @@ class SettingsSchema
             // On create the Name and Blueprint fields sit at the top of the form
             // (CreateDetailsSchema), so the sidebar does not repeat them.
             NameInput::make('name')
+                ->meta(self::IDENTITY, true)
                 ->required()
                 ->hiddenOn(self::CREATE_OPERATIONS)
                 ->afterStateUpdatedJs(function (string $operation): string {
@@ -44,6 +48,7 @@ class SettingsSchema
                 }),
 
             TextInput::make('key')
+                ->meta(self::IDENTITY, true)
                 ->label(__('capell-admin::form.key'))
                 ->placeholder(__('capell-admin::generic.key_placeholder'))
                 ->alphaDash()
@@ -56,6 +61,7 @@ class SettingsSchema
                 ),
 
             TypeSelect::make('blueprint_id')
+                ->meta(self::IDENTITY, true)
                 ->hiddenOn(self::CREATE_OPERATIONS)
                 ->withRelation()
                 ->when(
@@ -72,6 +78,7 @@ class SettingsSchema
             Grid::make()
                 ->columns(['default' => 1, 'md' => 2, '2xl' => 1])
                 ->hiddenOn('edit')
+                ->meta(self::IDENTITY, true)
                 ->schema([
                     Grid::make()
                         ->columnSpan(1)

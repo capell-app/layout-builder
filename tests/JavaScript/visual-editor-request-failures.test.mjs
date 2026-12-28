@@ -24,6 +24,7 @@ const requestFailures = {
 
 function scope() {
     const sent = []
+    const freed = []
     class FakeNotification {
         constructor() {
             this.data = {}
@@ -80,7 +81,15 @@ function scope() {
     }
     const members = new Function('window', `return {${source}}`)(window)
 
-    return { sent, scope: { ...members, actionLabels: { requestFailures } } }
+    return {
+        sent,
+        freed,
+        scope: {
+            ...members,
+            actionLabels: { requestFailures },
+            endSavePress: () => freed.push(true),
+        },
+    }
 }
 
 for (const [status, title] of [
@@ -92,7 +101,7 @@ for (const [status, title] of [
     [404, 'Rejected'],
 ]) {
     test(`a ${status} response is explained and keeps the edit on screen`, () => {
-        const { sent, scope: editor } = scope()
+        const { sent, freed, scope: editor } = scope()
         let prevented = false
 
         editor.handleRequestFailure({
@@ -104,6 +113,8 @@ for (const [status, title] of [
         assert.equal(sent[0].title, title)
         assert.equal(sent[0].persistent, true)
         assert.equal(prevented, true)
+        // The buttons that save can be pressed again.
+        assert.equal(freed.length, 1)
     })
 }
 

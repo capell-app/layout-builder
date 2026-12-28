@@ -14,6 +14,13 @@ use Capell\Core\Enums\BlueprintGroupEnum;
 use Capell\Core\Facades\CapellCore;
 use Capell\Core\Models\Page;
 use Capell\LayoutBuilder\Contracts\Extenders\WidgetAssetSchemaExtender;
+use Capell\LayoutBuilder\Livewire\Filament\LayoutBuilder;
+use Capell\LayoutBuilder\Models\Widget;
+use Capell\LayoutBuilder\Models\WidgetAsset;
+use Capell\LayoutBuilder\Support\Assets\AssetVisibility;
+use Capell\LayoutBuilder\Support\Assets\PlaceableAssets;
+use Capell\LayoutBuilder\Support\Assets\PlaceableAssetScope;
+use Closure;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Forms\Components\Hidden;
@@ -28,6 +35,7 @@ use Filament\Support\Enums\Width;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\HtmlString;
@@ -40,7 +48,8 @@ class AssetsRepeater extends Repeater
     {
         parent::setUp();
 
-        $this->relationship()
+        // An item the person may not see is left out here, and the form only deletes items it was given.
+        $this->relationship(modifyRecordsUsing: self::onlyVisibleRecords(...))
             ->orderColumn('order')
             ->defaultItems(1)
             ->table([
@@ -67,7 +76,16 @@ class AssetsRepeater extends Repeater
                     ->url(function (array $arguments, Repeater $component): ?string {
                         $itemData = $component->getRawItemState($arguments['item']);
 
-                        return GetAssetResourceUrlAction::run($itemData['asset_type'], $itemData['asset_id']);
+                        $type = $itemData['asset_type'] ?? null;
+
+                        if (! is_string($type)) {
+                            return null;
+                        }
+
+                        // A page's address depends on the page itself, so its number is not enough.
+                        $asset = CapellCore::getAsset($type)->model::withTrashed()->find($itemData['asset_id'] ?? null);
+
+                        return $asset instanceof Model ? GetAssetResourceUrlAction::run($type, $asset) : null;
                     }),
             ])
             ->registerActions([
@@ -119,6 +137,7 @@ class AssetsRepeater extends Repeater
             $select
                 ->label(__('capell-layout-builder::form.select_add_asset_type'))
                 ->required()
+                ->rule(self::placeableItemRule(...))
                 ->searchable()
                 ->relationship(
                     'asset',
@@ -156,7 +175,7 @@ class AssetsRepeater extends Repeater
                     }
 
                     $siteName = $record->site?->name;
-                    $label = is_string($siteName) && $siteName !== '' ? $siteName . ' &raquo; ' : '';
+                    $label = is_string($siteName) && $siteName !== '' ? $siteName . ' » ' : '';
 
                     if ($record instanceof Page) {
                         $ancestors = $record->ancestors()->get();
@@ -164,8 +183,8 @@ class AssetsRepeater extends Repeater
                         if ($ancestors->isNotEmpty()) {
                             $label .= $ancestors->pluck('name')
                                 ->map(fn (string $name): string => Str::limit($name, 30))
-                                ->implode(' &raquo; ')
-                                . ' &raquo; ';
+                                ->implode(' » ')
+                                . ' » ';
                         }
                     }
 
@@ -222,11 +241,11 @@ class AssetsRepeater extends Repeater
             CapellCore::getAssets()
                 ->sortBy('name')
                 ->map(
-                    fn (AssetData $asset): Action => $component->getAddAssetAction()
+                    // Only arguments given by calling the action are sent back with the click.
+                    fn (AssetData $asset): Action => ($component->getAddAssetAction()
                         ->schemaComponent($component)
                         ->label($asset->getLabel())
-                        ->icon($asset->getIcon())
-                        ->arguments(['asset_type' => $asset->getKey()]),
+                        ->icon($asset->getIcon()))(['asset_type' => $asset->getKey()]),
                 )
                 ->all(),
         )
@@ -239,11 +258,32 @@ class AssetsRepeater extends Repeater
     }
 
     /**
+     * @param  Collection<array-key, Model>  $records
+     * @return Collection<array-key, Model>
+     */
+    protected static function onlyVisibleRecords(Collection $records): Collection
+    {
+        return $records->loadMissing('asset')->filter(function (Model $record): bool {
+            $asset = $record->getRelationValue('asset');
+
+            return ! $asset instanceof Model || AssetVisibility::allows($asset);
+        });
+    }
+
+    /**
      * @param  Builder<Model>  $query
      * @return Builder<Model>
      */
-    protected static function modifyAssetQuery(Builder $query, Get $get): Builder
+    protected static function modifyAssetQuery(Builder $query, Get $get, mixed $livewire = null): Builder
     {
+        $builder = $livewire instanceof LayoutBuilder ? $livewire : null;
+        PlaceableAssetScope::apply($query, $builder?->getSite()?->id, $builder?->getCurrentWorkspaceId());
+
+        // A page cannot show itself, so the list does not offer it.
+        if ($builder?->page instanceof Model && $builder->page->getMorphClass() === $get('asset_type')) {
+            $query->whereKeyNot($builder->page->getKey());
+        }
+
         if ($get('asset_type') !== 'page') {
             return $query;
         }
@@ -276,6 +316,44 @@ class AssetsRepeater extends Repeater
         return $query
             ->where('group', '!=', BlueprintGroupEnum::System->value)
             ->orWhereNull('group');
+    }
+
+    /**
+     * The browser can send any id. An item that is stored here already may stay; every other one must be allowed here.
+     */
+    private static function placeableItemRule(Get $get, mixed $livewire, ?Model $record): Closure
+    {
+        return static function (string $attribute, mixed $value, Closure $fail) use ($get, $livewire, $record): void {
+            $type = $get('asset_type');
+            $type = is_string($type) ? $type : '';
+
+            $stored = $record instanceof WidgetAsset ? $record : null;
+
+            if ($stored?->asset_type === $type && is_scalar($value) && (string) $stored->asset_id === (string) $value) {
+                return;
+            }
+
+            $builder = $livewire instanceof LayoutBuilder ? $livewire : null;
+            $widget = $stored->widget ?? ($record instanceof Widget ? $record : null);
+
+            if ($builder instanceof LayoutBuilder && $widget instanceof Widget && $stored?->asset_type !== $type && ! in_array($type, $builder->getWidgetAssetTypes($widget), true)) {
+                $fail(__('capell-layout-builder::message.item_cannot_be_used'));
+
+                return;
+            }
+
+            $accepted = PlaceableAssets::accepted(
+                $type,
+                [$value],
+                $builder?->getSite()?->id,
+                $builder?->getCurrentWorkspaceId(),
+                $builder?->page instanceof Model ? $builder->page : null,
+            );
+
+            if ($accepted === []) {
+                $fail(__('capell-layout-builder::message.item_cannot_be_used'));
+            }
+        };
     }
 
     private static function assetType(Get $get): string

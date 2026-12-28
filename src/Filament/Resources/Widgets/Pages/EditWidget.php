@@ -17,10 +17,12 @@ use Capell\LayoutBuilder\Enums\ResourceEnum;
 use Capell\LayoutBuilder\Filament\Actions\CreateWidgetAction;
 use Capell\LayoutBuilder\Filament\Resources\Layouts\Tables\LayoutsTable;
 use Capell\LayoutBuilder\Models\Widget;
+use Capell\LayoutBuilder\Support\PublicPageText\PageTextWidgetKeys;
 use Carbon\CarbonInterface;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\ForceDeleteAction;
 use Filament\Actions\RestoreAction;
+use Filament\Notifications\Notification;
 use Filament\Resources\Pages\EditRecord;
 use Filament\Resources\Resource;
 use Illuminate\Contracts\Support\Htmlable;
@@ -37,6 +39,9 @@ class EditWidget extends EditRecord
     use HasConfigurableFormActionPosition;
     use HasExtensibleRecordHeading;
     use HasPrimaryHeaderAction;
+
+    /** The key under which layouts show the page's text by this widget, before it is saved. */
+    private ?string $pageTextKey = null;
 
     /** @return class-string<resource> */
     #[Override]
@@ -120,8 +125,23 @@ class EditWidget extends EditRecord
         return $data;
     }
 
+    protected function beforeSave(): void
+    {
+        $key = $this->record->getOriginal('key');
+        $this->pageTextKey = is_string($key) && $this->printsPageText($key) ? $key : null;
+    }
+
     protected function afterSave(): void
     {
+        if ($this->pageTextKey !== null && ! $this->printsPageText($this->pageTextKey)) {
+            Notification::make()
+                ->warning()
+                ->title(__('capell-layout-builder::message.widget_page_text_gone_title'))
+                ->body(__('capell-layout-builder::message.widget_page_text_gone_body'))
+                ->persistent()
+                ->send();
+        }
+
         if ($this->record->isDirty('updated_at') && $this->record->updated_at instanceof CarbonInterface) {
             $this->dispatch(
                 'model-updated',
@@ -226,6 +246,14 @@ class EditWidget extends EditRecord
             ->value($attribute);
 
         return $updated_at === null || $this->record->updated_at > $updated_at;
+    }
+
+    private function printsPageText(string $key): bool
+    {
+        $widgets = resolve(PageTextWidgetKeys::class);
+        $widgets->forget();
+
+        return $widgets->printsPageText($key);
     }
 
     private function deletionImpactDescription(Widget $record): string

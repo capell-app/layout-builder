@@ -76,7 +76,7 @@ function backgroundGuidanceFields(array $components, array $state = [], ?Widget 
 
 function backgroundGuidanceHtml(Field $field): string
 {
-    $schema = $field->getChildSchema(Field::ABOVE_CONTENT_SCHEMA_KEY);
+    $schema = $field->getChildSchema(Field::BELOW_ERROR_MESSAGE_SCHEMA_KEY);
 
     if (! $schema instanceof Schema) {
         return '';
@@ -106,7 +106,9 @@ it('shows the blueprint guide on a new widget background upload using live bluep
 
     expect($fields)->toHaveCount(1)
         ->and(BackgroundCompositionGuidance::resolveKey($fields[0]))->toBe('hero-wide')
-        ->and(backgroundGuidanceHtml($fields[0]))->toContain('Keep the left third quiet for hero-wide');
+        ->and(backgroundGuidanceHtml($fields[0]))->toContain('Keep the left third quiet for hero-wide')
+        // Closed, under the picker: the guide must not push the upload box down the panel.
+        ->toStartWith('<details data-composition-size-guide><summary');
 });
 
 it('shows the guide when editing a widget whose blueprint relation is loaded', function (): void {

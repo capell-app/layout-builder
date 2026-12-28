@@ -9,10 +9,15 @@ use Capell\BlockLibrary\Actions\SeparateClonedBuilderBlockMediaAction;
 use Capell\Core\Models\Language;
 use Capell\Core\Models\Media;
 use Capell\Core\Models\Page;
+use Capell\Core\Models\PageDraft;
 use Capell\Core\Models\Translation;
+use Capell\LayoutBuilder\Support\EditorDraft\EditorDraftWorld;
 use Capell\Tests\Support\SchemaStateHarness;
 use Filament\Schemas\Schema;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 
 const PRUNE_KEEP_KEY = '11111111-1111-4111-8111-111111111111';
 const PRUNE_DROP_KEY = '22222222-2222-4222-8222-222222222222';
@@ -59,6 +64,69 @@ it('treats team blocks as references and removes everything once the builder blo
     $translation->update(['content' => [['type' => 'content', 'data' => ['content' => '']]]]);
     expect(PruneUnreferencedBuilderBlockMediaAction::run($translation))->toBe(1)
         ->and(builderBlockCollections($translation))->toBe([]);
+});
+
+it('keeps the file of a picture that only a draft took out, because visitors still see it', function (): void {
+    // Bug caught: saving a draft in the visual editor deleted the file, and undoing the transaction brought back only the row.
+    $translation = translationWithBuilderMedia([['type' => 'logos', 'data' => ['media_key' => PRUNE_DROP_KEY]]], PRUNE_DROP_KEY);
+    $picture = $translation->mediaOwner()->getMedia('builder-block-' . PRUNE_DROP_KEY)->sole();
+    assert($picture instanceof Media);
+    $page = Page::query()->findOrFail($translation->translatable_id);
+    $world = resolve(EditorDraftWorld::class);
+
+    $world->enter($page, (int) $page->layout_id, null);
+    $translation->update(['content' => [['type' => 'content', 'data' => ['content' => '']]]]);
+    expect(PruneUnreferencedBuilderBlockMediaAction::run($translation, ['builder-block-' . PRUNE_DROP_KEY]))->toBe(1)
+        ->and(builderBlockCollections($translation))->toBe([]);
+    $world->abandon();
+
+    expect(builderBlockCollections($translation))->toBe(['builder-block-' . PRUNE_DROP_KEY])
+        ->and(Storage::disk($picture->disk)->exists($picture->getPathRelativeToRoot()))->toBeTrue();
+});
+
+it('deletes the file of a picture when the save that took it out is certain, and not when it is undone', function (): void {
+    // Bug caught: a publish that was refused half-way put the row back, and visitors saw a broken picture.
+    $translation = translationWithBuilderMedia([['type' => 'logos', 'data' => ['media_key' => PRUNE_DROP_KEY]]], PRUNE_DROP_KEY);
+    $picture = $translation->mediaOwner()->getMedia('builder-block-' . PRUNE_DROP_KEY)->sole();
+    assert($picture instanceof Media);
+    $save = static function () use ($translation): void {
+        Translation::query()->findOrFail($translation->id)->update(['content' => [['type' => 'content', 'data' => ['content' => '']]]]);
+        PruneUnreferencedBuilderBlockMediaAction::run(Translation::query()->findOrFail($translation->id), ['builder-block-' . PRUNE_DROP_KEY]);
+    };
+
+    DB::beginTransaction();
+    $save();
+    expect(builderBlockCollections($translation))->toBe([]);
+    DB::rollBack();
+    expect(builderBlockCollections($translation))->toBe(['builder-block-' . PRUNE_DROP_KEY])
+        ->and(Storage::disk($picture->disk)->exists($picture->getPathRelativeToRoot()))->toBeTrue();
+
+    DB::transaction($save);
+    expect(Media::withTrashed()->find($picture->id))->toBeNull()
+        ->and(Storage::disk($picture->disk)->exists($picture->getPathRelativeToRoot()))->toBeFalse();
+});
+
+it('keeps a picture that the draft of a page still shows', function (): void {
+    // Bug caught: a colleague took the block off the live page, and the draft that had it went live without the picture.
+    $blocks = [['type' => 'logos', 'data' => ['media_key' => PRUNE_DROP_KEY]]];
+    $translation = translationWithBuilderMedia($blocks, PRUNE_DROP_KEY);
+    $page = Page::query()->findOrFail($translation->translatable_id);
+    $draft = PageDraft::query()->create([
+        'site_id' => $page->site_id,
+        'record_type' => $page->getMorphClass(),
+        'record_id' => $page->id,
+        'revision' => (string) Str::uuid(),
+        'parts' => ['form' => ['content' => $blocks]],
+        'saved_at' => now(),
+    ]);
+    $translation->update(['content' => [['type' => 'content', 'data' => ['content' => '']]]]);
+
+    expect(PruneUnreferencedBuilderBlockMediaAction::run($translation, ['builder-block-' . PRUNE_DROP_KEY]))->toBe(0)
+        ->and(builderBlockCollections($translation))->toBe(['builder-block-' . PRUNE_DROP_KEY]);
+
+    $draft->delete();
+
+    expect(PruneUnreferencedBuilderBlockMediaAction::run($translation, ['builder-block-' . PRUNE_DROP_KEY]))->toBe(1);
 });
 
 it('never touches other collections or another owner\'s media', function (): void {

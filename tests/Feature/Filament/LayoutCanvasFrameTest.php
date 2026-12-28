@@ -49,7 +49,7 @@ function canvasFrameUrlFor(Page $page, int|string $userId): string
     $token = $drafts->newToken();
     $drafts->put($token, $userId, $page->id, (int) $page->layout_id, [
         'main' => ['widgets' => []],
-        'unsaved' => ['widgets' => [], 'meta' => ['hidden' => true]],
+        'unsaved' => ['widgets' => [['widget_key' => 'kept-in-place', 'occurrence' => 1, 'meta' => ['hidden' => true]]], 'meta' => ['hidden' => true]],
     ], []);
 
     return route('capell-layout-builder.canvas', ['token' => $token]);
@@ -68,6 +68,7 @@ function fakeCanvasRenderer(): ArrayObject
         public function render(Theme $theme, Site $site, Page $page, ?Language $language = null, ?SiteDomain $siteDomain = null): Response
         {
             $this->seen['sections'] = array_keys($page->layout->containers ?? []);
+            $this->seen['widgets'] = data_get($page->layout, 'containers.unsaved.widgets');
             $this->seen['scopeWasActive'] = resolve(LayoutCanvasRenderScope::class)->isActive();
 
             return new Response('themed page');
@@ -90,6 +91,8 @@ it('renders the unsaved layout through the theme for the editor who holds it, un
 
     expect($response->headers->get('Cache-Control'))->toContain('no-store')->toContain('private')
         ->and($renderer['sections'])->toBe(['main', 'unsaved'])
+        // The theme draws a hidden widget too, or it could not be shown again and those after it would have another place.
+        ->and($renderer['widgets'])->toBe([['widget_key' => 'kept-in-place', 'occurrence' => 1, 'meta' => []]])
         ->and($renderer['scopeWasActive'])->toBeTrue()
         ->and(resolve(LayoutCanvasRenderScope::class)->isActive())->toBeFalse()
         ->and(array_keys($layout->refresh()->containers ?? []))->toBe(['main']);

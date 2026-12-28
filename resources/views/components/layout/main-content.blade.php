@@ -63,7 +63,7 @@
             'htmlClass' => $htmlClass,
             'pageSlot' => $hasSlotWidget ? $context->pageSlot : null,
             'previousColspan' => $previousColspan,
-            'recoveryHookContext' => $containerHasPageContent ? $context : null,
+            'recoveryHookContext' => $context,
         ])
 
         @php

@@ -1,27 +1,80 @@
-{{-- The selected widget's fields, for the visual editor's right-hand inspector. --}}
+{{-- The selected widget's words and settings, for the visual editor's right-hand inspector. --}}
 @if ($this->inspectorWidgetId !== null)
-    <form
-        class="layout-builder-inspector-card layout-builder-inspector-fields"
-        wire:key="layout-builder-inspector-fields-{{ $this->inspectorWidgetId }}"
-        wire:submit="saveInspectorWidget"
-        novalidate
-        data-layout-builder-surface="inspector-fields"
-    >
-        {{ $this->inspectorWidgetForm }}
-
-        <p class="layout-builder-inspector-note">
-            {{ __('capell-layout-builder::message.edit_widget_linked') }}
-        </p>
-
-        <div>
-            <x-filament::button
-                type="submit"
-                size="sm"
-                wire:loading.attr="disabled"
-                wire:target="saveInspectorWidget"
+    @if ($this->inspectorAssetIndex !== null)
+        @if ($this->inspectorAssetLabels !== [])
+            <div
+                class="layout-builder-inspector-items"
+                role="group"
+                aria-label="{{ __('capell-layout-builder::generic.inspector_items') }}"
             >
-                {{ __('capell-layout-builder::button.save_changes') }}
+                @foreach ($this->inspectorAssetLabels as $assetIndex => $assetLabel)
+                    <button
+                        type="button"
+                        class="layout-builder-inspector-item"
+                        wire:key="layout-builder-inspector-item-{{ $assetIndex }}"
+                        x-on:click="showInspectorItem({{ $assetIndex }})"
+                        aria-pressed="{{ $assetIndex === $this->inspectorAssetIndex ? 'true' : 'false' }}"
+                        title="{{ __('capell-layout-builder::button.tip_inspector_item', ['item' => $assetLabel]) }}"
+                    >
+                        {{ $assetLabel }}
+                    </button>
+                @endforeach
+            </div>
+        @endif
+
+        <form
+            id="layout-builder-inspector-words"
+            class="layout-builder-inspector-fields"
+            wire:key="layout-builder-inspector-words-{{ $this->inspectorWidgetId }}-{{ $this->inspectorAssetKey }}"
+            x-on:submit.prevent="$wire.fullScreen || saveInspectorPanel()"
+            novalidate
+            data-layout-builder-surface="inspector-words"
+        >
+            {{ $this->inspectorWordsForm }}
+        </form>
+    @endif
+
+    @if ($this->inspectorWidgetData !== null)
+        <form
+            id="layout-builder-inspector-fields"
+            class="layout-builder-inspector-fields"
+            wire:key="layout-builder-inspector-fields-{{ $this->inspectorWidgetId }}"
+            x-on:submit.prevent="$wire.fullScreen || saveInspectorPanel()"
+            novalidate
+            data-layout-builder-surface="inspector-fields"
+        >
+            {{ $this->inspectorWidgetForm }}
+        </form>
+    @endif
+
+    @if ($this->inspectorKindIsGone())
+        <div
+            class="layout-builder-inspector-note"
+            role="status"
+        >
+            <p>
+                {{ __('capell-layout-builder::message.inspector_kind_is_gone') }}
+            </p>
+
+            <x-filament::button
+                size="sm"
+                color="danger"
+                icon="heroicon-m-trash"
+                data-layout-builder-action="remove-widget-of-removed-package"
+                x-show="selectedPreviewAction()?.canEditLayout"
+                x-on:click="runSelectedPreviewAction('removeWidget', $event.currentTarget)"
+            >
+                {{ __('capell-layout-builder::button.remove') }}
             </x-filament::button>
         </div>
-    </form>
+    @endif
+
+    @if ($this->inspectorSettingsAreOutOfReach())
+        <p
+            class="layout-builder-inspector-note"
+            data-layout-builder-surface="inspector-settings-out-of-reach"
+        >
+            {{ $this->inspectorSettingsOutOfReachReason() }}
+        </p>
+    @endif
 @endif

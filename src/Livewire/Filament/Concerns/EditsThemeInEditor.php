@@ -14,6 +14,8 @@ use Capell\Core\Events\FrontendSurrogateKeysInvalidated;
 use Capell\Core\Models\Page;
 use Capell\Core\Models\Site;
 use Capell\Core\Models\Theme;
+use Capell\Core\ThemeStudio\Data\BrandProfileData;
+use Capell\LayoutBuilder\Support\EditorDraft\EditorDraftWorld;
 use Capell\LayoutBuilder\Support\Themes\EditorThemeProfile;
 use Filament\Actions\Action;
 use Filament\Forms\Components\ColorPicker;
@@ -43,6 +45,10 @@ trait EditsThemeInEditor
     #[Locked]
     public bool $themeSavedHere = false;
 
+    /** The theme and its values as the rail was filled. It holds all of them, so a save over newer ones would undo those. */
+    #[Locked]
+    public ?string $themeOpenedOn = null;
+
     public function themeSettingsAction(): Action
     {
         return Action::make('themeSettings')
@@ -53,9 +59,13 @@ trait EditsThemeInEditor
             ->button()
             ->visible(fn (): bool => SettingsPage::canAccess())
             ->disabled(fn (): bool => $this->pageIsHeldBySomeoneElse)
+            ->tooltip(fn (): string => $this->pageIsHeldBySomeoneElse
+                ? (string) __('capell-layout-builder::button.tip_theme_locked')
+                : (string) __('capell-layout-builder::button.tip_theme'))
             ->extraAttributes(fn (): array => [
                 'aria-expanded' => $this->themeRailOpen ? 'true' : 'false',
                 'data-layout-builder-action' => 'theme',
+                'title' => __('capell-layout-builder::button.theme'),
             ])
             ->action(fn () => $this->openThemeRail());
     }
@@ -72,6 +82,7 @@ trait EditsThemeInEditor
         // Filament built this form at the start of the request, while the rail was closed and it had no fields.
         $this->cacheSchema('themeForm');
         $this->themeForm->fill($this->savedThemeValues());
+        $this->themeOpenedOn = $this->printOfTheSavedTheme();
     }
 
     public function closeThemeRail(): void
@@ -89,13 +100,6 @@ trait EditsThemeInEditor
             return $schema->components([]);
         }
 
-        $colours = [
-            'primaryColor' => __('capell-admin::form.theme_studio_primary_color'),
-            'accentColor' => __('capell-admin::form.theme_studio_accent_color'),
-            'neutralColor' => __('capell-admin::form.theme_studio_neutral_color'),
-            'surfaceColor' => __('capell-admin::form.theme_studio_surface_color'),
-            'foregroundColor' => __('capell-admin::form.theme_studio_foreground_color'),
-        ];
         $choices = [
             'radius' => [__('capell-admin::form.theme_studio_radius'), ThemeStudioRadiusEnum::class],
             'headingScale' => [__('capell-admin::form.theme_studio_heading_scale'), ThemeStudioHeadingScaleEnum::class],
@@ -104,7 +108,7 @@ trait EditsThemeInEditor
         ];
         $fields = [];
 
-        foreach ($colours as $key => $label) {
+        foreach (self::themeColourLabels() as $key => $label) {
             $fields[] = ColorPicker::make($key)
                 ->label($label)
                 ->regex(EditorThemeProfile::COLOUR_PATTERN)
@@ -145,28 +149,62 @@ trait EditsThemeInEditor
             return;
         }
 
-        $themes = resolve(EditorThemeProfile::class);
-        $theme = $this->editorTheme();
-        $site = $this->editorSite();
-        $profile = $themes->withUnsaved($this->plainThemeValues($this->themeForm->getState()), $theme, $site);
-        $issues = $themes->issues($profile);
-
-        if ($issues !== []) {
-            $this->refuseThemeSave(implode(PHP_EOL, $issues));
+        if ($this->themeOpenedOn !== $this->printOfTheSavedTheme()) {
+            $this->refuseThemeSave(__('capell-layout-builder::message.theme_changed_meanwhile'));
 
             return;
         }
 
-        $themes->save($profile, $theme, $site);
+        $themes = resolve(EditorThemeProfile::class);
+        $theme = $this->editorTheme();
+        $site = $this->editorSite();
+        $profile = $themes->withUnsaved($this->plainThemeValues($this->themeForm->getState()), $theme, $site);
+        $saved = $this->savedThemeValues();
+        $values = $themes->values($profile);
+        $backgroundChanged = strcasecmp($values['surfaceColor'], $saved['surfaceColor']) !== 0;
+        $hardToRead = $themes->unreadable($profile);
+        // A colour that was already there does not stop somebody from saving something else.
+        $unreadable = array_values(array_filter(
+            $hardToRead,
+            static fn (string $key): bool => $backgroundChanged || strcasecmp($values[$key], $saved[$key]) !== 0,
+        ));
+        $notes = $this->unreadableColourNotes(array_diff($hardToRead, $unreadable));
+        $grey = null;
+
+        // A grey nobody touched does not stand in the way of a new background.
+        if (in_array('neutralColor', $unreadable, true) && ! $this->themeValueWasChanged('neutralColor')) {
+            $unreadable = array_values(array_diff($unreadable, ['neutralColor']));
+            $grey = isset($themes->decidedElsewhere($theme, $site)['neutralColor']) ? null : $themes->readableGrey($profile);
+        }
+
+        if ($unreadable !== []) {
+            $this->refuseThemeSave(implode(PHP_EOL, $this->unreadableColourNotes($unreadable)));
+
+            return;
+        }
+
+        if ($grey !== null) {
+            $profile = $profile->merge(['neutralColor' => $grey]);
+            $this->themeData = [...$this->themeData ?? [], 'neutralColor' => $grey];
+            $notes[] = (string) __('capell-layout-builder::message.theme_grey_made_readable', ['colour' => self::themeColourLabels()['neutralColor']]);
+        }
+
+        // The theme is the whole site's, so it is not in the draft of one page.
+        resolve(EditorDraftWorld::class)->outside(static fn () => $themes->save($profile, $theme, $site));
         $this->themeSavedHere = true;
-        unset($this->themePreviewCss, $this->themeModified);
+        $this->themeOpenedOn = $this->printOfTheSavedTheme();
+        unset($this->themePreviewCss, $this->themeOwnPreviewCss, $this->themeModified);
 
         event(new FrontendSurrogateKeysInvalidated(array_values(Site::query()
             ->pluck('id')
             ->map(static fn (mixed $siteId): string => 'site-' . (is_scalar($siteId) ? $siteId : ''))
             ->all())));
 
-        Notification::make()->title(__('capell-layout-builder::message.theme_saved'))->success()->send();
+        Notification::make()
+            ->title(__('capell-layout-builder::message.theme_saved'))
+            ->body($notes === [] ? null : implode(PHP_EOL, $notes))
+            ->status($notes === [] || $grey !== null ? 'success' : 'warning')
+            ->send();
     }
 
     /**
@@ -176,13 +214,20 @@ trait EditsThemeInEditor
     #[Computed]
     public function themePreviewCss(): string
     {
-        if ((! $this->themeRailOpen && ! $this->themeSavedHere) || ! SettingsPage::canAccess()) {
-            return '';
-        }
+        $profile = $this->themeOnTheCanvas();
 
-        $themes = resolve(EditorThemeProfile::class);
+        return $profile instanceof BrandProfileData ? resolve(EditorThemeProfile::class)->css($profile) : '';
+    }
 
-        return $themes->css($themes->withUnsaved($this->plainThemeValues($this->themeData ?? []), $this->editorTheme(), $this->editorSite()));
+    /** What the theme itself writes from the same values. */
+    #[Computed]
+    public function themeOwnPreviewCss(): string
+    {
+        $profile = $this->themeOnTheCanvas();
+
+        return $profile instanceof BrandProfileData
+            ? resolve(EditorThemeProfile::class)->ownThemeCss($profile, $this->editorTheme(), $this->editorSite())
+            : '';
     }
 
     #[Computed]
@@ -190,6 +235,33 @@ trait EditsThemeInEditor
     {
         return $this->themeRailOpen
             && array_diff_assoc($this->savedThemeValues(), $this->plainThemeValues($this->themeData ?? [])) !== [];
+    }
+
+    /** @return array<string, string> */
+    private static function themeColourLabels(): array
+    {
+        return [
+            'primaryColor' => (string) __('capell-admin::form.theme_studio_primary_color'),
+            'accentColor' => (string) __('capell-admin::form.theme_studio_accent_color'),
+            'neutralColor' => (string) __('capell-admin::form.theme_studio_neutral_color'),
+            'surfaceColor' => (string) __('capell-admin::form.theme_studio_surface_color'),
+            'foregroundColor' => (string) __('capell-admin::form.theme_studio_foreground_color'),
+        ];
+    }
+
+    /** The values the canvas shows, or null when the page there has them already. */
+    private function themeOnTheCanvas(): ?BrandProfileData
+    {
+        if ((! $this->themeRailOpen && ! $this->themeSavedHere) || ! SettingsPage::canAccess()) {
+            return null;
+        }
+
+        return resolve(EditorThemeProfile::class)->withUnsaved($this->plainThemeValues($this->themeData ?? []), $this->editorTheme(), $this->editorSite());
+    }
+
+    private function themeValueWasChanged(string $key): bool
+    {
+        return ($this->savedThemeValues()[$key] ?? null) !== ($this->plainThemeValues($this->themeData ?? [])[$key] ?? null);
     }
 
     /**
@@ -202,6 +274,11 @@ trait EditsThemeInEditor
         return $themes->values($themes->current($this->editorTheme(), $this->editorSite()));
     }
 
+    private function printOfTheSavedTheme(): string
+    {
+        return hash('xxh128', json_encode([$this->editorTheme()?->key, $this->savedThemeValues()], JSON_THROW_ON_ERROR));
+    }
+
     /**
      * @param  array<array-key, mixed>  $values
      * @return array<array-key, string>
@@ -212,6 +289,18 @@ trait EditsThemeInEditor
             array_map(static fn (mixed $value): mixed => $value instanceof BackedEnum ? $value->value : $value, $values),
             is_string(...),
         );
+    }
+
+    /**
+     * @param  array<int, string>  $keys
+     * @return list<string>
+     */
+    private function unreadableColourNotes(array $keys): array
+    {
+        return array_values(array_map(
+            static fn (string $key): string => (string) __('capell-layout-builder::message.theme_colour_unreadable', ['colour' => self::themeColourLabels()[$key]]),
+            $keys,
+        ));
     }
 
     private function refuseThemeSave(string $reason): void

@@ -57,6 +57,12 @@ final class BuilderBlockDiscovery
         return $this;
     }
 
+    /** Finds the blocks and puts their classes in the registry, without building any of them. */
+    public function discover(): void
+    {
+        $this->ensureBlocksDiscovered();
+    }
+
     /**
      * @return list<Block>
      */

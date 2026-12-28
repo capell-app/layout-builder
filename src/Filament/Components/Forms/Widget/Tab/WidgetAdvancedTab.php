@@ -15,6 +15,16 @@ use Filament\Support\Icons\Heroicon;
  */
 final class WidgetAdvancedTab
 {
+    /** Names what a folded tab holds, for a layout that shows the parts without tabs. */
+    public const string PART = 'widget-form-part';
+
+    public const string STYLE = 'style';
+
+    public const string ADVANCED = 'advanced';
+
+    /** Fields for a hero, which most widgets never use. */
+    public const string HERO = 'hero';
+
     /**
      * Folds the Advanced parts of an already built tab set.
      */
@@ -59,6 +69,7 @@ final class WidgetAdvancedTab
         if ($styleSections !== []) {
             $kept[] = Tab::make(__('capell-layout-builder::tab.style'))
                 ->icon(Heroicon::OutlinedSwatch)
+                ->meta(self::PART, self::STYLE)
                 ->schema($styleSections);
         }
 
@@ -70,6 +81,7 @@ final class WidgetAdvancedTab
             ...$kept,
             Tab::make(__('capell-layout-builder::tab.advanced'))
                 ->icon(Heroicon::OutlinedAdjustmentsHorizontal)
+                ->meta(self::PART, self::ADVANCED)
                 ->schema($sections),
         ];
     }

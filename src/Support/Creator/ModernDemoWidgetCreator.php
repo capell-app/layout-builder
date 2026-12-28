@@ -31,7 +31,7 @@ abstract class ModernDemoWidgetCreator extends StandardDemoWidgetCreator
         ]);
 
         foreach (Site::getDefault()->languages ?? [] as $language) {
-            $widget->translations()->updateOrCreate(
+            $widget->translations()->firstOrCreate(
                 ['language_id' => $language->id],
                 ['title' => 'Why Capell Fits This Workflow'],
             );
@@ -91,7 +91,7 @@ abstract class ModernDemoWidgetCreator extends StandardDemoWidgetCreator
         ]);
 
         foreach (Site::getDefault()->languages ?? [] as $language) {
-            $widget->translations()->updateOrCreate(
+            $widget->translations()->firstOrCreate(
                 ['language_id' => $language->id],
                 ['title' => 'Our Team'],
             );
@@ -175,7 +175,7 @@ abstract class ModernDemoWidgetCreator extends StandardDemoWidgetCreator
         ]);
 
         foreach (Site::getDefault()->languages ?? [] as $language) {
-            $widget->translations()->updateOrCreate(
+            $widget->translations()->firstOrCreate(
                 ['language_id' => $language->id],
                 ['title' => 'Simple, Transparent Pricing'],
             );
@@ -266,7 +266,7 @@ abstract class ModernDemoWidgetCreator extends StandardDemoWidgetCreator
         ]);
 
         foreach (Site::getDefault()->languages ?? [] as $language) {
-            $widget->translations()->updateOrCreate(
+            $widget->translations()->firstOrCreate(
                 ['language_id' => $language->id],
                 ['title' => 'What Customers Say'],
             );
@@ -325,7 +325,7 @@ abstract class ModernDemoWidgetCreator extends StandardDemoWidgetCreator
         ]);
 
         foreach (Site::getDefault()->languages ?? [] as $language) {
-            $widget->translations()->updateOrCreate(
+            $widget->translations()->firstOrCreate(
                 ['language_id' => $language->id],
                 ['title' => 'Frequently Asked Questions'],
             );
@@ -383,7 +383,7 @@ abstract class ModernDemoWidgetCreator extends StandardDemoWidgetCreator
         ]);
 
         foreach (Site::getDefault()->languages ?? [] as $language) {
-            $widget->translations()->updateOrCreate(
+            $widget->translations()->firstOrCreate(
                 ['language_id' => $language->id],
                 ['title' => 'By The Numbers'],
             );
@@ -440,7 +440,7 @@ abstract class ModernDemoWidgetCreator extends StandardDemoWidgetCreator
         ]);
 
         foreach (Site::getDefault()->languages ?? [] as $language) {
-            $widget->translations()->updateOrCreate(
+            $widget->translations()->firstOrCreate(
                 ['language_id' => $language->id],
                 ['title' => 'How It Works'],
             );
@@ -496,7 +496,7 @@ abstract class ModernDemoWidgetCreator extends StandardDemoWidgetCreator
         ]);
 
         foreach (Site::getDefault()->languages ?? [] as $language) {
-            $widget->translations()->updateOrCreate(
+            $widget->translations()->firstOrCreate(
                 ['language_id' => $language->id],
                 ['title' => 'Our Process'],
             );
@@ -554,7 +554,7 @@ abstract class ModernDemoWidgetCreator extends StandardDemoWidgetCreator
         ]);
 
         foreach (Site::getDefault()->languages ?? [] as $language) {
-            $widget->translations()->updateOrCreate(
+            $widget->translations()->firstOrCreate(
                 ['language_id' => $language->id],
                 ['title' => 'Our Work'],
             );

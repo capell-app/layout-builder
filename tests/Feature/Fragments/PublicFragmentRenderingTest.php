@@ -23,7 +23,9 @@ use Capell\LayoutBuilder\Contracts\PublicLayoutWidgetPayloadContributor;
 use Capell\LayoutBuilder\Data\PublicFragmentRenderResultData;
 use Capell\LayoutBuilder\Enums\PublicFragmentRenderOutcome;
 use Capell\LayoutBuilder\Models\Widget;
+use Capell\LayoutBuilder\Tests\Support\ClosedPageRule;
 use Carbon\CarbonImmutable;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Log;
 use Psr\Log\LogLevel;
@@ -33,6 +35,15 @@ it('renders a valid owner-aware public widget fragment reference', function (): 
 
     expect(RenderPublicFragmentAction::run($fixture['reference']))
         ->toBe('<section class="fragment-card">Public fragment</section>');
+});
+
+it('draws a fragment in the language of its page, and leaves the application in its own', function (): void {
+    $fixture = publicFragmentFixture('<section>Words in {locale}</section>');
+    $before = app()->getLocale();
+    $locale = $fixture['language']->locale;
+
+    expect(RenderPublicFragmentAction::run($fixture['reference']))->toBe('<section>Words in ' . $locale . '</section>')
+        ->and(app()->getLocale())->toBe($before)->not->toBe($locale);
 });
 
 it('turns an unexpected codec failure into one structured safe failure', function (): void {
@@ -128,6 +139,22 @@ it('exposes only the named owner route with cache headers after authorization', 
         ->assertHeader('ETag')
         ->assertHeader('X-Robots-Tag', 'noindex')
         ->assertSee('Route fragment', false);
+});
+
+it('serves a fragment of a page that is closed to strangers only to a visitor who may read the page', function (): void {
+    $fixture = publicFragmentFixture('<section>Members fragment</section>');
+    $url = publicFragmentUrl($fixture['reference']);
+    ClosedPageRule::close($fixture['page']);
+
+    $this->get($url)->assertNotFound()->assertContent('');
+
+    app()->bind('capell.access-gate.visitor-may-read-page', static fn (): Closure => static fn (Request $request, string $url, string $pageableType, int|string $pageableId): bool => $pageableId === $fixture['page']->getKey());
+    $this->get($url)->assertOk()
+        ->assertSee('Members fragment', false)
+        ->assertHeader('Cache-Control', 'no-store, private');
+
+    app()->bind('capell.access-gate.visitor-may-read-page', static fn (): Closure => static fn (): never => throw new RuntimeException('The rule cannot be read.'));
+    $this->get($url)->assertNotFound()->assertContent('');
 });
 
 it('revokes references when public page eligibility changes', function (Closure $mutate): void {
@@ -397,7 +424,7 @@ function publicFragmentFixture(string $html): array
 
         public function html(Widget $widget, Page $page, Language $language, string $containerKey, int $occurrence): string
         {
-            return $this->html;
+            return str_replace('{locale}', app()->getLocale(), $this->html);
         }
     });
     app()->tag('test.public-fragment-payload-contributor', PublicLayoutWidgetPayloadContributor::TAG);

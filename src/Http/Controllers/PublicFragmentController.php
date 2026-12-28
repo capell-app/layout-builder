@@ -29,6 +29,13 @@ final class PublicFragmentController
             return response('', Response::HTTP_INTERNAL_SERVER_ERROR);
         }
 
+        if ($result->forThisVisitorOnly) {
+            return response($html)
+                ->header('Content-Type', 'text/html; charset=UTF-8')
+                ->header('Cache-Control', 'private, no-store')
+                ->header('X-Robots-Tag', 'noindex');
+        }
+
         // Revalidate on every request: a fragment whose page was gated after publication must not outlive a shared cache copy.
         return PublicReadProjectionHeaders::apply(
             response($html)

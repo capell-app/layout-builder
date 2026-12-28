@@ -6,6 +6,7 @@ namespace Capell\LayoutBuilder\Models;
 
 use Capell\Core\Concerns\HasCapellTable;
 use Capell\Core\Models\Layout;
+use Capell\LayoutBuilder\Casts\OrderedAreas;
 use Capell\LayoutBuilder\Enums\LayoutBulkChangeResultStatus;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -65,8 +66,8 @@ class LayoutBulkChangeResult extends Model
         return [
             'status' => LayoutBulkChangeResultStatus::class,
             'page_count' => 'integer',
-            'original_containers' => 'array',
-            'proposed_containers' => 'array',
+            'original_containers' => OrderedAreas::class,
+            'proposed_containers' => OrderedAreas::class,
             'changes' => 'array',
             'warnings' => 'array',
             'applied_at' => 'immutable_datetime',

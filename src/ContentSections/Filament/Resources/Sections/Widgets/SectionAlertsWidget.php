@@ -8,6 +8,7 @@ use Capell\Admin\Data\MessageData;
 use Capell\Admin\Enums\AlertTypeEnum;
 use Capell\Admin\Filament\Concerns\HasBlankPlaceholder;
 use Capell\ContentSections\Models\Section;
+use Capell\ContentSections\Support\SectionReview;
 use Capell\Core\Enums\PublishStatusEnum;
 use Filament\Actions\Concerns\InteractsWithActions;
 use Filament\Actions\Contracts\HasActions;
@@ -64,6 +65,14 @@ class SectionAlertsWidget extends Widget implements HasActions, HasForms
                 ),
                 type: AlertTypeEnum::Warning,
                 icon: 'heroicon-m-exclamation-triangle',
+            ));
+        }
+
+        if (SectionReview::isNeeded(auth()->user(), $record)) {
+            $alerts->put('needs-publish-right', new MessageData(
+                message: SectionReview::reason(),
+                type: AlertTypeEnum::Warning,
+                icon: 'heroicon-o-lock-closed',
             ));
         }
 

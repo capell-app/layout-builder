@@ -49,7 +49,7 @@ function editorFormComponents(Testable $editor): array
     return $instance->getSchema('form')?->getFlatComponents(withHidden: true) ?? [];
 }
 
-/** The key of the Add hero / Hero options line in the first language, within the form schema. */
+/** The key of the line where the hero text would be, in the first language, within the form schema. */
 function heroLineKey(Testable $editor): string
 {
     foreach (editorFormComponents($editor) as $component) {
@@ -59,6 +59,18 @@ function heroLineKey(Testable $editor): string
     }
 
     throw new RuntimeException('The page editor has no hero line.');
+}
+
+/** The key of the hero text box in the first language, within the form schema. */
+function heroTextKey(Testable $editor): string
+{
+    foreach (editorFormComponents($editor) as $component) {
+        if ($component instanceof RichEditor && $component->getName() === 'hero') {
+            return Str::after((string) $component->getKey(), 'form.');
+        }
+    }
+
+    throw new RuntimeException('The page editor has no hero text editor.');
 }
 
 function heroAction(string $name, string $key): TestAction
@@ -81,7 +93,7 @@ function editorTabLabels(Testable $editor): array
     return $labels;
 }
 
-it('has no Hero tab, offers Add hero on the Content tab and keeps the hero text hidden while the page has no hero', function (): void {
+it('has no Hero tab, offers Add a hero where the text would be and keeps the hero text hidden while the page has no hero', function (): void {
     $page = heroPageWithText(['show_hero' => false, 'hero_style' => 'immersive']);
 
     $editor = Livewire::test(EditPage::class, ['record' => $page->getRouteKey()]);
@@ -108,7 +120,8 @@ it('adds the hero from the Content tab, shows its text and saves the choice', fu
     $editor->callAction(heroAction('addHero', $line))
         ->assertSchemaStateSet(['meta.show_hero' => true])
         ->assertSeeText(__('capell-layout-builder::hero.form.page_hero.text'))
-        ->assertActionVisible(heroAction('heroOptions', $line))
+        // Hero options stand on the label line of the text, so the line of its own is gone.
+        ->assertActionVisible(heroAction('heroOptions', heroTextKey($editor)))
         ->call('save')
         ->assertHasNoFormErrors();
 
@@ -119,7 +132,7 @@ it('changes the hero options and removes the hero from Hero options', function (
     $page = heroPageWithText(['show_hero' => true]);
 
     $editor = Livewire::test(EditPage::class, ['record' => $page->getRouteKey()]);
-    $options = heroAction('heroOptions', heroLineKey($editor));
+    $options = heroAction('heroOptions', heroTextKey($editor));
 
     $editor->callAction($options, ['show_hero' => true, 'hero_style' => 'compact', 'hero_asset_source' => 'element', 'hero_height' => '60vh', 'header_over_hero' => true])
         ->assertHasNoActionErrors()
@@ -134,6 +147,21 @@ it('changes the hero options and removes the hero from Hero options', function (
         ->assertHasNoFormErrors();
 
     expect($page->refresh()->meta)->toMatchArray(['show_hero' => false, 'hero_style' => 'compact']);
+});
+
+it('puts Hero options on the label line of the hero text, with no line of its own', function (): void {
+    $page = heroPageWithText(['show_hero' => true]);
+
+    $editor = Livewire::test(EditPage::class, ['record' => $page->getRouteKey()]);
+    $line = collect(editorFormComponents($editor))
+        ->first(static fn (mixed $component): bool => $component instanceof Actions && str_ends_with((string) $component->getKey(), 'hero-line'));
+    assert($line instanceof Actions);
+
+    expect($line->isVisible())->toBeFalse()
+        ->and(substr_count($editor->html(), (string) __('capell-layout-builder::hero.form.page_hero.options')))->toBe(1);
+
+    $editor->assertActionVisible(heroAction('heroOptions', heroTextKey($editor)))
+        ->assertSeeInOrder([__('capell-layout-builder::hero.form.page_hero.text'), __('capell-layout-builder::hero.form.page_hero.options')]);
 });
 
 it('shows an older page as having a hero and stores nothing until someone switches it off', function (): void {

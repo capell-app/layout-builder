@@ -36,9 +36,9 @@ The Add widget picker shows uploaded/generated images or package-declared previe
 
 Use **Content first** for widget content and assets without rearranging the page. Use **Layout first** to add, remove, move, resize, or configure containers and widget occurrences. Before changing a shared Layout, follow the pages-using-this-layout link and review the full impact.
 
-Changes remain unsaved until **Save layout** succeeds. Undo and redo cover the current unsaved mutation history and are cleared after a successful save or reload. Saving is blocked when a Layout references an unknown widget; responsive-width diagnostics are warnings. If another editor saved the Layout after you opened it, your save is rejected and the builder reloads the current record. Reapply the intended change to the refreshed Layout instead of assuming your earlier state was stored.
+Changes remain unsaved until **Save layout** succeeds. In the full-screen visual editor **Save** puts what you typed and the layout live together, and **Save as draft** keeps them until you publish. Undo and redo cover the current unsaved mutation history and are cleared after a successful save or reload. Saving is blocked when a Layout references an unknown widget; responsive-width diagnostics are warnings. If another editor saved the Layout after you opened it, your save is rejected and the builder reloads the current record. Reapply the intended change to the refreshed Layout instead of assuming your earlier state was stored.
 
-Widget status and Visible from/Visible until dates are evaluated when public widget records are loaded; they do not need a publishing scheduler. A disabled, future, expired, inaccessible, untranslated, or empty widget may therefore be absent even though its key is still present in the Layout. Verify the exact Site, language, page, and theme after saving.
+Widget status and Visible from/Visible until dates are evaluated when public widget records are loaded; the page itself does not need a scheduler to follow them. Stored list pages and stored copies of a page's text, such as Markdown copies and `llms.txt`, need the site's scheduler to follow a date: without it they can keep the old text for up to an hour. A disabled, future, expired, inaccessible, untranslated, or empty widget may therefore be absent even though its key is still present in the Layout. Verify the exact Site, language, page, and theme after saving.
 
 ## Presets and linked updates
 
@@ -62,7 +62,7 @@ Public rendering preloads enabled, in-window widgets and passes a restricted pay
 
 Public fragment responses require revalidation on every request, omit session cookies, and are marked `noindex`. This ensures changes to page access are checked before a fragment is served.
 
-Keep the Laravel scheduler running. It prunes expired/revoked public widget snapshots at 02:30 and terminal bulk-change runs daily, using overlap and single-server locks. Without it, normal page rendering continues but obsolete operational records accumulate.
+Keep the Laravel scheduler running. It prunes expired/revoked public widget snapshots at 02:30 and terminal bulk-change runs daily, using overlap and single-server locks. Without it, pages still follow their widgets' dates, but stored list pages and stored copies of page text can be up to an hour behind, and obsolete operational records accumulate.
 
 Widget translations, layout/preset JSON, media relationships, user stamps, and activity history live in normal application storage; only public interaction snapshot payloads are encrypted by this package. Layout Builder does not register a Privacy Centre exporter or eraser, so do not place subject-request data in generic widget fields without an owning export, retention, and erasure process.
 

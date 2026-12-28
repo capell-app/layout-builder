@@ -31,7 +31,11 @@ final readonly class RebuildPublicWidgetSnapshotsAction
         private WidgetSnapshotFingerprint $fingerprint,
     ) {}
 
-    /** @return array<string, PublicWidgetSnapshot> */
+    /**
+     * @return array<string, PublicWidgetSnapshot>
+     *
+     * @throws QueryException when one could not be stored; the others are
+     */
     public function handle(FrontendRenderContextData $context): array
     {
         if (! CapellCore::isPackageInstalled(LayoutBuilderServiceProvider::$packageName)) {
@@ -57,6 +61,7 @@ final readonly class RebuildPublicWidgetSnapshotsAction
             + max(0, $this->configuredSeconds('stale_while_revalidate_seconds', 3600));
         $expiresAt = now()->addSeconds($retentionSeconds);
         $snapshots = [];
+        $missed = null;
 
         foreach ($this->walker->fromContext($context) as $discovered) {
             $fingerprint = $this->fingerprint->make(
@@ -100,6 +105,7 @@ final readonly class RebuildPublicWidgetSnapshotsAction
                 'expires_at' => null,
             ];
             $snapshot = null;
+            $fault = null;
 
             for ($attempt = 1; $attempt <= self::MAX_CURRENT_CREATE_ATTEMPTS; $attempt++) {
                 try {
@@ -165,7 +171,8 @@ final readonly class RebuildPublicWidgetSnapshotsAction
                     });
 
                     break;
-                } catch (QueryException) {
+                } catch (QueryException $queryException) {
+                    $fault = $queryException;
                     $winner = PublicWidgetSnapshot::query()->where('current_key', $currentKey)->first();
                     if ($winner instanceof PublicWidgetSnapshot
                         && hash_equals($winner->context_fingerprint, $fingerprint)) {
@@ -181,6 +188,7 @@ final readonly class RebuildPublicWidgetSnapshotsAction
                     'widget_key' => $discovered->definition->key,
                     'attempts' => self::MAX_CURRENT_CREATE_ATTEMPTS,
                 ]);
+                $missed ??= $fault;
 
                 continue;
             }
@@ -201,6 +209,11 @@ final readonly class RebuildPublicWidgetSnapshotsAction
             ->whereNull('revoked_at')
             ->when($currentSnapshotIds !== [], fn ($query) => $query->whereNotIn('id', $currentSnapshotIds))
             ->update(['current_key' => null, 'superseded_at' => now(), 'expires_at' => $expiresAt]);
+
+        // Without its snapshot a button is missing from the page, so whoever asked has to know and try again.
+        if ($missed instanceof QueryException) {
+            throw $missed;
+        }
 
         return $snapshots;
     }

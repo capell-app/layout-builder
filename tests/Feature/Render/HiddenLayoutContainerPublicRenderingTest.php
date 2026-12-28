@@ -41,6 +41,7 @@ use Capell\LayoutBuilder\Tests\Fixtures\LayoutBuilderRuntimePreloadWidget;
 use Capell\LayoutBuilder\Tests\Fixtures\WidgetExtensions\ExampleWidgetExtensionDefinition;
 use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\Blade;
+use Illuminate\Support\Facades\Context;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\View;
 use Livewire\Livewire;
@@ -118,16 +119,44 @@ function publicPageWithOwnContent(string $themeKey, array $containers): string
     return (string) get($pageUrl->full_url)->assertOk()->getContent();
 }
 
-it('shows nothing of the page when its only main container is hidden', function (string $themeKey): void {
+it('leaves one hidden widget out of the public page, with nothing that says it is there', function (): void {
+    [$pageUrl] = layoutNativeThemeCreatePage('default', 'Hidden widget');
+    $page = Page::query()->where('meta->theme_demo->surface', 'homepage')->firstOrFail();
+    $layout = $page->layout ?? throw new LogicException('Expected a layout.');
+    $widget = Widget::factory()->create(['key' => 'hidden-widget-probe', 'component' => 'prepared-test-widget']);
+    $place = static fn (int $occurrence, bool $hidden): array => ['widget_key' => $widget->key, 'occurrence' => $occurrence, 'meta' => ['hidden' => $hidden]];
+    $layout->forceFill(['containers' => [
+        'main' => ['widgets' => [$place(1, false), $place(2, true), $place(3, false)]],
+        'promo' => ['meta' => ['html_class' => 'emptied-promo-shell'], 'widgets' => [$place(1, true)]],
+    ]])->save();
+    CapellLayoutManager::clearContainerWidgets();
+
+    $html = (string) get($pageUrl->full_url)->assertOk()->getContent();
+
+    expect($html)->toContain('Third-party widget main:1')
+        ->toContain('Third-party widget main:3')
+        ->not->toContain('Third-party widget main:2')
+        ->not->toContain('Third-party widget promo:1')
+        // A section with nothing left in it leaves no empty band.
+        ->not->toContain('emptied-promo-shell')
+        ->not->toContain('hidden-widget-probe')
+        ->not->toContain('data-clb');
+});
+
+it('shows nothing of the page when everything in its only main container is hidden', function (string $themeKey, bool $wholeContainer): void {
+    $hidden = ['meta' => ['hidden' => true]];
     $html = publicPageWithOwnContent($themeKey, [
-        'main' => ['meta' => ['hidden' => true], 'widgets' => [['widget_key' => 'page-content', 'occurrence' => 1]]],
+        'main' => [
+            ...($wholeContainer ? $hidden : []),
+            'widgets' => [['widget_key' => 'page-content', 'occurrence' => 1, ...($wholeContainer ? [] : $hidden)]],
+        ],
     ]);
     preg_match('/<main\b.*?<\/main>/s', $html, $main);
 
     expect($main[0] ?? '')->not->toBe('')
         ->not->toContain('Wording that is still being checked.')
         ->not->toContain('Opening soon');
-})->with(['default', 'blog', 'business', 'knowledge', 'platform']);
+})->with(['default', 'blog', 'business', 'knowledge', 'platform'])->with(['the container' => true, 'its one widget' => false]);
 
 it('still shows the content of a page without main containers', function (array $containers): void {
     expect(publicPageWithOwnContent('default', $containers))->toContain('Wording that is still being checked.');
@@ -146,11 +175,11 @@ it('gives the default Core layout no page content to print for a hidden main con
     expect(trim($data->contentHtml))->toBe('');
 });
 
-it('counts the page slot as handled only when the slot itself is in a hidden container', function (string $widgetKey, bool $handled): void {
+it('counts the page slot as handled only when the slot itself is hidden', function (string $widgetKey, bool $wholeContainer, bool $handled): void {
     resolve(WidgetCreator::class)->pageSlotWidget();
     Widget::factory()->create(['key' => 'opening-hours', 'meta' => null]);
     $layout = Layout::factory()->create(['containers' => [
-        'main' => ['meta' => ['hidden' => true], 'widgets' => [['widget_key' => $widgetKey, 'occurrence' => 1]]],
+        'main' => ['meta' => ['hidden' => $wholeContainer], 'widgets' => [['widget_key' => $widgetKey, 'occurrence' => 1, 'meta' => ['hidden' => ! $wholeContainer]]]],
     ]]);
     $data = new MainContentRenderHookData(layout: $layout, page: Page::factory()->layout($layout)->create(), pageSlot: 'Listing');
 
@@ -159,8 +188,10 @@ it('counts the page slot as handled only when the slot itself is in a hidden con
     expect(trim($output))->toBe('')
         ->and($data->slotRendered)->toBe($handled);
 })->with([
-    'the slot' => ['page-slot', true],
-    'another widget' => ['opening-hours', false],
+    'the slot in a hidden container' => ['page-slot', true, true],
+    'the slot by itself' => ['page-slot', false, true],
+    'another widget in a hidden container' => ['opening-hours', true, false],
+    'another widget by itself' => ['opening-hours', false, false],
 ]);
 
 it('skips a widget with an unregistered renderable, logs it and renders the rest of the public page', function (): void {
@@ -180,6 +211,9 @@ it('skips a widget with an unregistered renderable, logs it and renders the rest
             $warnings[] = [$log->context['widget_key'], $log->context['reason']];
         }
     });
+
+    // A visit is a request of its own; saving the layout above has already drawn the widget once.
+    Context::flush();
 
     $html = (string) get($pageUrl->full_url)->assertOk()->getContent();
 
@@ -206,12 +240,33 @@ it('leaves a hidden container and its widgets out of the public layout graph', f
         ->and($graph->containers[0]->widgets)->toHaveCount(1);
 });
 
-it('answers a fragment request for a widget in a hidden container with a 404', function (): void {
+it('leaves one hidden widget out of the public layout graph', function (): void {
+    $language = Language::factory()->create(['status' => true]);
+    $site = Site::factory()->language($language)->withTranslations($language)->create(['status' => true]);
+    Widget::factory()->create(['key' => 'shown-in-graph', 'status' => true]);
+    Widget::factory()->create(['key' => 'hidden-in-graph', 'status' => true]);
+    $layout = Layout::factory()->site($site)->create(['containers' => ['main' => ['widgets' => [
+        ['widget_key' => 'hidden-in-graph', 'occurrence' => 1, 'meta' => ['hidden' => true]],
+        ['widget_key' => 'shown-in-graph', 'occurrence' => 1],
+    ]]]]);
+    $page = Page::factory()->site($site)->layout($layout)->withTranslations($language)->create();
+
+    $graph = BuildPublicLayoutGraphAction::run($layout, $page, $language);
+
+    expect($graph->containers[0]->widgets)->toHaveCount(1)
+        ->and(json_encode($graph->toArray(), JSON_THROW_ON_ERROR))->toContain('shown-in-graph')->not->toContain('hidden-in-graph');
+});
+
+it('answers a fragment request for a hidden widget with a 404', function (bool $wholeContainer): void {
     $language = Language::factory()->create(['status' => true]);
     $site = Site::factory()->language($language)->withTranslations($language)->create(['status' => true]);
     $widget = Widget::factory()->create(['key' => 'hidden-fragment-widget', 'status' => true]);
     TranslationFactory::new()->translatable($widget)->language($language)->create(['title' => 'Hidden fragment widget']);
-    $layout = Layout::factory()->site($site)->create(['status' => true, 'containers' => hiddenContainerLayout($widget->key)]);
+    $containers = hiddenContainerLayout($widget->key);
+    if (! $wholeContainer) {
+        $containers['promo'] = ['widgets' => [['widget_key' => $widget->key, 'occurrence' => 1, 'meta' => ['hidden' => true]]]];
+    }
+    $layout = Layout::factory()->site($site)->create(['status' => true, 'containers' => $containers]);
     $page = Page::factory()->site($site)->layout($layout)->withTranslations($language)->create([
         'visible_from' => now()->subDay(),
         'visible_until' => null,
@@ -249,7 +304,7 @@ it('answers a fragment request for a widget in a hidden container with a 404', f
 
     get($url('main'))->assertOk()->assertSee('Fragment from main', false);
     get($url('promo'))->assertNotFound()->assertDontSee('Fragment from promo', false);
-});
+})->with(['with its container' => true, 'by itself' => false]);
 
 it('asks for no Livewire runtime when the only Livewire widget is in a hidden container', function (): void {
     Livewire::component('hidden-container-livewire-widget', LayoutBuilderRuntimePreloadWidget::class);

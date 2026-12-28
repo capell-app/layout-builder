@@ -78,15 +78,20 @@ final class LayoutBuilderPublicLayoutRenderPreparer implements PublicLayoutRende
                 }
 
                 CapellLayoutManager::storeContainerWidget((string) $containerKey, $widgetKey, $widget, $occurrence);
-                $renderContext = ResolvePublicWidgetRenderContextAction::run(
-                    layout: $context->layout,
-                    containerKey: (string) $containerKey,
-                    widgetIndex: $widgetIndex,
-                    widget: $widget,
-                    widgetData: $widgetData,
-                    type: $widget->getMetaComponentType(),
-                    hasPreparedHtml: $data->preparedWidgetHtml((string) $containerKey, $widgetKey, $occurrence) !== null,
-                );
+                try {
+                    $renderContext = ResolvePublicWidgetRenderContextAction::run(
+                        layout: $context->layout,
+                        containerKey: (string) $containerKey,
+                        widgetIndex: $widgetIndex,
+                        widget: $widget,
+                        widgetData: $widgetData,
+                        type: $widget->getMetaComponentType(),
+                        hasPreparedHtml: $data->preparedWidgetHtml((string) $containerKey, $widgetKey, $occurrence) !== null,
+                    );
+                } catch (Throwable) {
+                    // It fails again when it is drawn, where only this widget is left out and the fault is reported.
+                    continue;
+                }
 
                 if (! $this->available($widget, $context)) {
                     $renderContext = new PublicWidgetRenderContextData(

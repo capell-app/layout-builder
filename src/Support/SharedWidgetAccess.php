@@ -12,11 +12,18 @@ use Illuminate\Contracts\Auth\Authenticatable;
 
 /**
  * A widget and its shared assets are one row set for the whole installation, rendered by every layout that
- * names the widget's key. Access to one layout is therefore not enough to change them.
+ * names the widget's key. Access to one layout is therefore not enough to change them, and neither is a page of one's own
+ * while published pages show the widget too (see {@see LayoutReviewGuard}).
  */
 final class SharedWidgetAccess
 {
     public static function canChange(?Authenticatable $actor, Widget $widget): bool
+    {
+        return self::reachesOnlyOwnSites($actor, $widget) && ! LayoutReviewGuard::widgetRequiresReview($actor, $widget);
+    }
+
+    /** Whether every site that shows the widget is one this person works on. */
+    public static function reachesOnlyOwnSites(?Authenticatable $actor, Widget $widget): bool
     {
         if (! $actor instanceof Authenticatable) {
             return false;
