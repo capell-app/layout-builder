@@ -2,14 +2,15 @@
 
 @php
     $logos = is_array($meta['logos'] ?? null) ? $meta['logos'] : [];
-    $columns = (string) ($meta['columns'] ?? '4');
+    // A section that was a comparison still holds its list of columns under this name.
+    $columns = is_scalar($meta['columns'] ?? null) ? (string) $meta['columns'] : '4';
 @endphp
 
 @include('capell-block-library::blocks.tokens')
 
 <section {{ $attributes->merge(['class' => 'section section-logos']) }}>
     @if ($title || $summary)
-        <header class="mb-8 text-center">
+        <header class="mb-8">
             @if ($title)
                 <h2
                     class="text-3xl font-[family-name:var(--capell-block-font-display,inherit)] font-bold"
@@ -19,7 +20,7 @@
             @endif
 
             @if ($summary)
-                <div class="mx-auto mt-3 max-w-3xl text-lg opacity-80">
+                <div class="mt-3 max-w-3xl text-lg opacity-80">
                     @safeBlockHtml($summary)
                 </div>
             @endif

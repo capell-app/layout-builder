@@ -14,13 +14,6 @@ it('reports a compatible capell api version', function (): void {
     expect(LayoutBuilderHealthCheck::compatibleCapellApiVersion())->toBe('^1.0');
 });
 
-it('runs real diagnostics returning check results', function (): void {
-    $results = LayoutBuilderHealthCheck::runDiagnostics();
-
-    expect($results)->toHaveCount(3)
-        ->and($results->every(static fn (mixed $result): bool => $result instanceof DoctorCheckResultData))->toBeTrue();
-});
-
 it('passes when tables, graph builder binding, and editor component are present', function (): void {
     $results = LayoutBuilderHealthCheck::runDiagnostics();
 

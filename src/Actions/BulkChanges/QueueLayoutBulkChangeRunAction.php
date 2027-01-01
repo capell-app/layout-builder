@@ -23,7 +23,7 @@ final class QueueLayoutBulkChangeRunAction
 
     public function handle(LayoutBulkChangeRun $run, ?int $actorId = null): LayoutBulkChangeRun
     {
-        throw_if($run->status === LayoutBulkChangeRunStatus::Blocked, LogicException::class, 'This bulk layout change is blocked by preview warnings and cannot be queued.');
+        throw_if($run->status === LayoutBulkChangeRunStatus::Blocked, LogicException::class, __('capell-layout-builder::message.bulk_change_blocked'));
 
         $run->forceFill([
             'status' => LayoutBulkChangeRunStatus::Queued,

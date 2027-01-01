@@ -40,14 +40,14 @@ class CTASectionWidgetConfigurator extends DefaultWidgetConfigurator
                     ->schema([
                         TextInput::make('primary_button_text')
                             ->label(__('capell-layout-builder::form.primary_button_text'))
-                            ->placeholder('Get Started'),
+                            ->placeholder(__('capell-layout-builder::form.primary_button_example')),
                         TextInput::make('primary_button_url')
                             ->label(__('capell-layout-builder::form.primary_button_url'))
                             ->placeholder('/signup')
                             ->url(),
                         TextInput::make('secondary_button_text')
                             ->label(__('capell-layout-builder::form.secondary_button_text'))
-                            ->placeholder('Learn More'),
+                            ->placeholder(__('capell-layout-builder::form.secondary_button_example')),
                         TextInput::make('secondary_button_url')
                             ->label(__('capell-layout-builder::form.secondary_button_url'))
                             ->placeholder('/docs')

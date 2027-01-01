@@ -2,13 +2,21 @@
 
 declare(strict_types=1);
 
+use Capell\ContentSections\Filament\Components\Forms\ActionsRepeater as SectionActionsRepeater;
 use Capell\Core\Models\Page;
+use Capell\Core\Models\Site;
 use Capell\LayoutBuilder\Enums\ActionLinkEnum;
 use Capell\LayoutBuilder\Filament\Components\Forms\ActionsRepeater;
+use Capell\Tests\Fixtures\Models\User;
+use Capell\Tests\Support\Concerns\CreatesAdminUser;
 use Capell\Tests\Support\SchemaStateHarness;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\ToggleButtons;
 use Filament\Schemas\Schema;
+use Spatie\Permission\Models\Permission;
+use Spatie\Permission\Models\Role;
+
+uses(CreatesAdminUser::class);
 
 it('clears incompatible destinations when an editor changes the widget action type', function (): void {
     $page = Page::factory()->create(['name' => 'Delivery terms']);
@@ -45,3 +53,29 @@ it('clears incompatible destinations when an editor changes the widget action ty
     $type->state(ActionLinkEnum::Page)->callAfterStateUpdated();
     expect(data_get($repeater->getRawState(), $key . '.video_url'))->toBeNull();
 });
+
+it('names the page that a button opens, from the pages a person may see', function (string $form): void {
+    $site = Site::factory()->create();
+    $page = Page::factory()->site($site)->create(['name' => 'Delivery terms']);
+    $elsewhere = Page::factory()->create(['name' => 'Other site']);
+    $role = Role::findOrCreate('site-editor');
+    Permission::findOrCreate('View:Page');
+    $role->givePermissionTo('View:Page');
+    $person = test()->createUser();
+    assert($person instanceof User);
+    $person->assignRoleForSite($site, $role->name);
+    test()->actingAs($person);
+    $repeater = $form::make('actions');
+    $row = static fn (string $type, mixed $id): array => ['type' => ActionLinkEnum::Page->value, 'pageable_type' => $type, 'pageable_id' => $id];
+    Schema::make(new SchemaStateHarness)->statePath('data')->components([$repeater])->fill(['actions' => [
+        $row($page->getMorphClass(), $page->getKey()),
+        $row($page->getMorphClass(), $elsewhere->getKey()),
+        $row(Site::class, $site->getKey()),
+    ]]);
+
+    $labels = array_map(static fn (int|string $key): string => (string) $repeater->getItemLabel((string) $key), array_keys($repeater->getChildSchemas()));
+
+    expect($labels[0])->toContain('Delivery terms')
+        ->and($labels[1])->not->toContain('Other site')
+        ->and($labels[2])->not->toContain($site->name);
+})->with([ActionsRepeater::class, SectionActionsRepeater::class]);

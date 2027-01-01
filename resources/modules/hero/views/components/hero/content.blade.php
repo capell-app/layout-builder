@@ -3,6 +3,7 @@
 @props([
     'color',
     'content_class' => 'hero-content prose w-full max-w-[min(62rem,100%)]',
+    'heading' => null,
     'headingSize' => 'h1',
     'linkClass' => 'text-link hover:text-primary focus:text-primary font-medium focus:underline',
     'size' => 'md',
@@ -33,6 +34,7 @@
         <{{ $headingSize }}
             @class([
                 'hero-heading text-balance',
+                'hero-heading--long' => mb_strlen(trim(strip_tags((string) $title))) > 36,
                 'text-2xl md:text-4xl' => $size === 'sm',
                 'text-3xl md:text-5xl' => $size === 'md',
                 'text-4xl md:text-5xl' => $size === 'lg',
@@ -44,10 +46,10 @@
                     href="{{ $url }}"
                     wire:navigate
                 >
-                    {{ $title }}
+                    {{ $heading ?? $title }}
                 </a>
             @else
-                {{ $title }}
+                {{ $heading ?? $title }}
             @endif
         </{{ $headingSize }}>
     @endif

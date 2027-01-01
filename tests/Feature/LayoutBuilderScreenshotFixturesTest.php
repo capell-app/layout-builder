@@ -372,10 +372,10 @@ final class LayoutBuilderScreenshotFixturesTest extends LayoutBuilderTestCase
             ->get('/screenshot-fixtures/layout-builder-admin-editor')
             ->assertRedirect('/admin/pages/' . $key . '/visual-editor');
 
-        // The page form lists the layout's containers and their widgets; the builder opens in the visual editor.
+        // The page form holds the editor too, and loads it when its tab is opened.
         $this->get('/admin/pages/' . $key . '/edit')
             ->assertOk()
-            ->assertSee('data-layout-builder-surface="page-outline"', false)
+            ->assertSee('capell-layout-builder::filament.layout-builder', false)
             ->assertDontSee('data-layout-builder-surface="visual-editor"', false);
 
         $this->get('/admin/pages/' . $key . '/visual-editor')

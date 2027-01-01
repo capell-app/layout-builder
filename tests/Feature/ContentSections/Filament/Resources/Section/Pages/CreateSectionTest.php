@@ -2,18 +2,24 @@
 
 declare(strict_types=1);
 
+use Capell\ContentSections\Actions\BuildSectionCreateFormDataAction;
 use Capell\ContentSections\Database\Factories\ContentBlueprintFactory;
 use Capell\ContentSections\Filament\Resources\Sections\Pages\CreateSection;
 use Capell\ContentSections\Models\Section;
+use Capell\Core\Contracts\Permissions\UserAccess;
 use Capell\Core\Models\Blueprint;
 use Capell\Core\Models\Language;
 use Capell\Core\Models\Site;
 use Capell\Core\Models\Translation;
+use Capell\Tests\Fixtures\Models\User;
 use Capell\Tests\Support\Concerns\CreatesAdminUser;
+use Filament\Forms\Components\Select;
 use Illuminate\Support\Str;
 
 use function Pest\Laravel\assertDatabaseHas;
 use function Pest\Livewire\livewire;
+
+use Spatie\Permission\Models\Role;
 
 uses(CreatesAdminUser::class)
     ->group('content');
@@ -62,6 +68,19 @@ it('can create', function (string $type): void {
     ]);
 })
     ->with(['default', 'with deleted site']);
+
+it('starts a new section in the languages of a site the person works on', function (): void {
+    // Catches: somebody who works on the German site only gets fields for the languages of the default site.
+    [$english, $german] = Language::factory()->count(2)->create();
+    Site::factory()->state(['language_id' => $english->id, 'default' => true])->withTranslations($english)->create();
+    $germanSite = Site::factory()->state(['language_id' => $german->id, 'default' => false])->withTranslations($german)->create();
+    $editor = User::factory()->createOne();
+    resolve(UserAccess::class)->assignOnSite($editor, $germanSite, Role::findOrCreate('section-editor', 'web'));
+    test()->actingAs($editor);
+    (new ContentBlueprintFactory)->default()->create();
+
+    expect(data_get(array_values((array) BuildSectionCreateFormDataAction::run()['translations']), '*.language_id'))->toBe([$german->id]);
+});
 
 test('create with translations', function (string $mode): void {
     $languages = Language::factory()->count(3)->create(['name' => "Cote d'Ivoire"]);
@@ -131,8 +150,10 @@ test('can search parent results', function (): void {
     $configurator = $instance->getSchema($instance->getDefaultTestingSchemaName());
     $component = $configurator->getComponent('parent_id');
 
-    $livewire->call('callSchemaComponentMethod', $component->getKey(), $parent->name)
-        ->assertSuccessful();
+    throw_unless($component instanceof Select, RuntimeException::class, 'Expected a parent field to choose from.');
+
+    expect(array_keys($component->getSearchResults($parent->name)))->toBe([$parent->getKey()])
+        ->and($component->getSearchResults('Nothing has this name'))->toBe([]);
 });
 
 test('text sent by a browser is stored the way the editor writes it', function (): void {

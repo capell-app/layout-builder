@@ -69,6 +69,34 @@ enum WidgetComponentEnum: string
         };
     }
 
+    /**
+     * The fields every widget can have that this one shows on the page.
+     *
+     * @return list<WidgetGeneralFieldEnum>
+     */
+    public function draws(): array
+    {
+        return match ($this) {
+            self::Default, self::BannerImage => [WidgetGeneralFieldEnum::Words, WidgetGeneralFieldEnum::Buttons, WidgetGeneralFieldEnum::Picture],
+            self::AnnouncementBar => [WidgetGeneralFieldEnum::Words, WidgetGeneralFieldEnum::Buttons],
+            self::Hero, self::AssetFeatures, self::ApHeroBanner, self::ApImageGallery => [WidgetGeneralFieldEnum::Words, WidgetGeneralFieldEnum::Picture],
+            self::AssetBanner, self::NavigationTabs, self::PageBreadcrumbs, self::PageContent, self::PageSlot => [],
+            default => [WidgetGeneralFieldEnum::Words],
+        };
+    }
+
+    /** Where what the widget shows comes from. */
+    public function source(): WidgetSourceEnum
+    {
+        return match ($this) {
+            self::PageBreadcrumbs, self::PageChildren, self::PageLatest, self::PageSiblings => WidgetSourceEnum::Automatic,
+            self::PageContent, self::PageSlot => WidgetSourceEnum::Page,
+            self::Navigation, self::NavigationTabs, self::Pages, self::Assets, self::AssetAccordion, self::AssetBanner,
+            self::AssetCarousel, self::AssetFeatures, self::AssetMedia, self::AssetTestimonials, self::AssetWidget => WidgetSourceEnum::Chosen,
+            default => WidgetSourceEnum::Written,
+        };
+    }
+
     /** One plain sentence on what the widget shows, for someone who has never used it. */
     public function summary(): ?string
     {

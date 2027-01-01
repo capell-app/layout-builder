@@ -89,8 +89,8 @@ $attachmentsList = static fn (Section $draft): Testable => Livewire::test(Sectio
 ])->assertOk();
 
 /** The draft takes a copy of the live section's two attachments with it. */
-$draftWithAttachments = static function () use ($draftWith): Section {
-    $site = Site::factory()->create();
+$draftWithAttachments = static function (?Site $site = null) use ($draftWith): Section {
+    $site ??= Site::factory()->create();
     $section = ItemForm::section($site);
     AssetAttachment::factory()->related($section)->count(2)->create();
     ItemForm::actAs(test()->createUser(), $site, [['update', 'Section']]);
@@ -112,8 +112,10 @@ $confirmWindow = static function (Testable $list, string $action, Page $page): v
 };
 
 it('changes the attachments of a draft that is still open', function (string $action, int $left) use ($draftWithAttachments, $attachmentsList, $attachmentsOf, $openWindow, $confirmWindow): void {
-    $page = Page::factory()->create();
-    $draft = $draftWithAttachments();
+    $site = Site::factory()->create();
+    // Only what belongs to the sites of the person can be attached.
+    $page = Page::factory()->site($site)->create();
+    $draft = $draftWithAttachments($site);
     $list = $attachmentsList($draft);
 
     $openWindow($list, $action, $draft);
@@ -123,8 +125,10 @@ it('changes the attachments of a draft that is still open', function (string $ac
 })->with(['bulk delete' => ['delete', 0], 'add' => ['create', 3]]);
 
 it('leaves the attachments of a draft alone once it has gone to review, on a list opened before', function (string $action, bool $windowWasOpen, WorkspaceStatusEnum $status) use ($draftWithAttachments, $attachmentsList, $attachmentsOf, $openWindow, $confirmWindow, $moveTo): void {
-    $page = Page::factory()->create();
-    $draft = $draftWithAttachments();
+    $site = Site::factory()->create();
+    // Only what belongs to the sites of the person can be attached.
+    $page = Page::factory()->site($site)->create();
+    $draft = $draftWithAttachments($site);
     $before = $attachmentsOf($draft);
     $list = $attachmentsList($draft);
 

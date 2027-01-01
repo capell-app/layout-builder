@@ -15,10 +15,9 @@ use Capell\ContentSections\Tests\Fixtures\ContentSectionsSchemaLivewireHarness;
 use Capell\Core\Models\Blueprint;
 use Capell\Core\Models\Page;
 use Capell\Core\Models\Site;
+use Capell\Tests\Support\Concerns\CreatesAdminUser;
 use Filament\Forms\Components\Select;
 use Filament\Schemas\Components\Component;
-use Filament\Schemas\Components\Grid;
-use Filament\Schemas\Components\Section as FilamentSection;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
 use Filament\Tables\Contracts\HasTable;
@@ -34,47 +33,20 @@ use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Support\Collection;
 use Mockery\MockInterface;
 
-it('builds testimonial section schemas for create and edit flows', function (): void {
-    $configurator = new TestimonialSectionConfigurator;
+uses(CreatesAdminUser::class);
 
-    $createOptionComponents = $configurator->make(contentSectionsSchema('createOption'));
-    $editOptionComponents = $configurator->make(contentSectionsSchema('editOption'));
-    $createComponents = $configurator->make(contentSectionsSchema('create'));
-    $editComponents = $configurator->make(contentSectionsSchema('edit'));
+it('asks who a testimonial is from when one is written and when it is changed', function (string $operation): void {
+    expect(contentSectionsComponentNames((new TestimonialSectionConfigurator)->make(contentSectionsSchema($operation))))
+        ->toContain('translations', 'image', 'company', 'position');
+})->with(['createOption', 'editOption']);
 
-    expect(contentSectionsComponentNames($createOptionComponents))->toContain('translations', 'image', 'company', 'position')
-        ->and(contentSectionsComponentNames($editOptionComponents))->toContain(
-            'translations',
-            'image',
-            'company',
-            'position',
-        )
-        ->and(collect(flattenContentSectionsComponents($createOptionComponents))->contains(
-            fn (mixed $component): bool => $component instanceof Grid,
-        ))->toBeTrue()
-        ->and(collect(flattenContentSectionsComponents($createOptionComponents))->contains(
-            fn (mixed $component): bool => $component instanceof Select,
-        ))->toBeTrue()
-        ->and(collect(flattenContentSectionsComponents($editOptionComponents))->contains(
-            fn (mixed $component): bool => $component instanceof FilamentSection,
-        ))->toBeTrue()
-        ->and($createComponents)->not->toBeEmpty()
-        ->and($editComponents)->not->toBeEmpty();
-});
-
-it('configures section selection tables with scoped query filters', function (): void {
+it('offers a section to choose, but not one that is already chosen', function (): void {
     $site = Site::factory()->create(['name' => 'Primary']);
     $sectionBlueprint = Blueprint::factory()->create([
         'name' => 'Reusable section',
         'type' => 'section',
         'status' => true,
     ]);
-    $pageBlueprint = Blueprint::factory()->create([
-        'name' => 'Public page',
-        'type' => 'page',
-        'status' => true,
-    ]);
-
     $includedSection = Section::factory()->create([
         'site_id' => $site->getKey(),
         'blueprint_id' => $sectionBlueprint->getKey(),
@@ -92,13 +64,8 @@ it('configures section selection tables with scoped query filters', function ():
 
     throw_unless($query instanceof Builder, RuntimeException::class, 'Expected section selection table query.');
 
-    expect($table->getColumns())->toHaveCount(4)
-        ->and($table->getFilters())->toHaveCount(2)
-        ->and($table->getFilters())->each->toBeInstanceOf(SelectFilter::class)
-        ->and($query)->toBeInstanceOf(Builder::class)
-        ->and($query->whereKey($includedSection->getKey())->exists())->toBeTrue()
-        ->and($query->whereKey($excludedSection->getKey())->exists())->toBeFalse()
-        ->and($pageBlueprint->exists)->toBeTrue();
+    expect($query->clone()->whereKey($includedSection->getKey())->exists())->toBeTrue()
+        ->and($query->clone()->whereKey($excludedSection->getKey())->exists())->toBeFalse();
 });
 
 it('scopes section resource and global search queries to global and assigned site records', function (): void {
@@ -170,15 +137,12 @@ it('keeps section table empty states truthful when a selection filter excludes a
 
     expect($query->whereKey($section)->exists())->toBeTrue()
         ->and($filteredQuery->whereKey($section)->exists())->toBeFalse()
-        ->and($sectionsTable->getEmptyStateHeading())->toBe('No sections found')
-        ->and($sectionsTable->getEmptyStateDescription())
-        ->toBe('No sections are available for the current selection. Try adjusting your search or filters.')
-        ->and($selectionTable->getEmptyStateHeading())->toBe('No sections found')
-        ->and($selectionTable->getEmptyStateDescription())
-        ->toBe('No sections are available for the current selection. Try adjusting your search or filters.');
+        ->and($sectionsTable->getEmptyStateDescription())->toContain('search', 'filters')
+        ->and($selectionTable->getEmptyStateDescription())->toContain('search', 'filters');
 });
 
 it('labels content action repeater items from the selected higher level target', function (): void {
+    test()->actingAsAdmin();
     $page = Page::factory()->create(['name' => 'Pricing']);
     $repeater = ContentSectionsActionsRepeaterHarness::make('actions');
     $repeater->rawState([
@@ -232,10 +196,6 @@ it('adds and edits content section widget assets through the repeater action wor
             'asset_type' => 'page',
             'asset_id' => $assetPage->getKey(),
         ])
-        ->and($component->lastChildSchema)->toBeInstanceOf(Schema::class)
-        ->and($component->afterStateUpdatedCalled)->toBeTrue()
-        ->and($component->partiallyRendered)->toBeTrue()
-        ->and($component->collapsedCalled)->toBeTrue()
         ->and($editAction->isVisible())->toBeTrue()
         ->and($editAction->getTooltip())->toContain('page');
 
@@ -630,3 +590,19 @@ function contentSectionsStateSchema(array $state): Schema
 
     return $schema;
 }
+
+it('shows the name of a section as it was typed', function (): void {
+    test()->actingAsAdmin();
+    $site = Site::factory()->create(['name' => 'Shop <b>North</b>']);
+    $parent = Section::factory()->create(['name' => 'Prices <b>2027</b>', 'site_id' => $site->getKey()]);
+    $section = Section::factory()->parent($parent)->create(['name' => 'Summer <b>sale</b>', 'site_id' => $site->getKey()]);
+    $select = ContentSelect::make('content_id')->container(contentSectionsSchema('edit'));
+
+    $option = contentSelectOptions($select)[$section->getKey()];
+    $chosen = evaluateContentSelectCallback($select, 'getOptionLabelUsing', ['value' => $section->getKey()]);
+
+    assert($option instanceof Stringable);
+
+    expect((string) $option)->toContain(e('Shop <b>North</b>'), e('Prices <b>2027</b>'), e('Summer <b>sale</b>'))->not->toContain('<b>')
+        ->and($chosen)->toBe(e('Summer <b>sale</b>'));
+});

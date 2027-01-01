@@ -8,7 +8,7 @@
 
 <section {{ $attributes->merge(['class' => 'section section-counter']) }}>
     @if ($title || $summary)
-        <header class="mb-8 text-center">
+        <header class="mb-8">
             @if ($title)
                 <h2
                     class="text-3xl font-[family-name:var(--capell-block-font-display,inherit)] font-bold"
@@ -18,7 +18,7 @@
             @endif
 
             @if ($summary)
-                <div class="mx-auto mt-3 max-w-3xl text-lg opacity-80">
+                <div class="mt-3 max-w-3xl text-lg opacity-80">
                     @safeBlockHtml($summary)
                 </div>
             @endif

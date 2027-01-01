@@ -17,8 +17,10 @@ use Capell\Admin\Filament\Components\Tables\Columns\StatusIconColumn;
 use Capell\Admin\Filament\Components\Tables\Filters\StatusFilter;
 use Capell\Admin\Filament\Contracts\TableConfigurator;
 use Capell\Admin\Support\AdminSurfaceLookup;
+use Capell\Admin\Support\Notifications\SelectionOutcome;
 use Capell\Admin\Support\SiteScope;
 use Capell\Core\Data\Database\SqlFragment;
+use Capell\Core\Exceptions\RefusedWithReasonException;
 use Capell\Core\Facades\CapellDatabase;
 use Capell\Core\Models\Language;
 use Capell\Core\Models\Layout;
@@ -30,6 +32,7 @@ use Capell\LayoutBuilder\Filament\Resources\Layouts\LayoutResource;
 use Capell\LayoutBuilder\Filament\Resources\Layouts\Tables\LayoutsTable;
 use Capell\LayoutBuilder\Filament\Resources\Widgets\Pages\ListWidgets;
 use Capell\LayoutBuilder\Models\Widget;
+use Capell\LayoutBuilder\Support\ContentRights\OtherSites;
 use Capell\LayoutBuilder\Support\LayoutBuilderAdminRegistrar;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\DeleteAction;
@@ -67,7 +70,8 @@ class WidgetsTable implements TableConfigurator
                 ])
                     ->select(TableName::resolve('widgets') . '.*')
                     /** @phpstan-ignore-next-line Widget exposes this local scope through Eloquent. */
-                    ->withLayoutsCount(LayoutResource::getEloquentQuery()),
+                    ->withLayoutsCount(LayoutResource::getEloquentQuery())
+                    ->afterQuery(OtherSites::rows(...)),
             )
             ->defaultSort('name')
             ->columns(self::getTableColumns())
@@ -95,13 +99,16 @@ class WidgetsTable implements TableConfigurator
             ])
             ->toolbarActions([
                 DeleteBulkAction::make('delete')
+                    ->authorizeIndividualRecords('delete')
                     ->modalHeading(__('capell-layout-builder::widget.delete_bulk_modal.heading'))
                     ->modalDescription(__('capell-layout-builder::widget.delete_bulk_modal.description') . ' ' . __('capell-layout-builder::list_kit.delete_bulk_skips_in_use'))
                     ->using(self::deleteUnusedWidgets(...)),
                 ForceDeleteBulkAction::make('forceDelete')
+                    ->authorizeIndividualRecords('forceDelete')
                     ->modalHeading(__('capell-layout-builder::widget.force_delete_bulk_modal.heading'))
                     ->modalDescription(__('capell-layout-builder::widget.force_delete_bulk_modal.description')),
-                RestoreBulkAction::make('restore'),
+                RestoreBulkAction::make('restore')
+                    ->authorizeIndividualRecords('restore'),
             ]);
     }
 
@@ -196,23 +203,22 @@ class WidgetsTable implements TableConfigurator
                 ->listWithLineBreaks()
                 ->toggleable(isToggledHiddenByDefault: true)
                 ->formatStateUsing(
-                    fn (ListWidgets $livewire, TextColumn $column, Widget $record): string => Str::limit(
+                    fn (ListWidgets $livewire, TextColumn $column, Widget $record): string => e(Str::limit(
                         $record->translation->title ?? '',
                         $column->getCharacterLimit() ?? 200,
                         $column->getCharacterLimitEnd() ?? '...',
-                    ),
+                    )),
                 )
-                ->description(function (ListWidgets $livewire, TextColumn $column, Widget $record): ?HtmlString {
+                ->description(function (ListWidgets $livewire, TextColumn $column, Widget $record): ?string {
                     if ($record->translation?->content === null) {
                         return null;
                     }
 
-                    return new HtmlString(
-                        Str::limit(
-                            $record->translation->content,
-                            $column->getCharacterLimit() ?? 200,
-                            $column->getCharacterLimitEnd() ?? '...',
-                        ),
+                    return Str::limit(
+                        // A paragraph or a line that ends is a space here, so its last word stays apart from the next one.
+                        Str::squish(html_entity_decode(strip_tags((string) preg_replace('~<(?:br|/p|/div|/li|/h[1-6]|/tr|/td|/th|/blockquote)\b[^>]*>~i', ' $0', $record->translation->content)), ENT_QUOTES | ENT_HTML5)),
+                        $column->getCharacterLimit() ?? 200,
+                        $column->getCharacterLimitEnd() ?? '...',
                     );
                 }),
             TextColumn::make('key')
@@ -238,12 +244,7 @@ class WidgetsTable implements TableConfigurator
                         return null;
                     }
 
-                    array_walk(
-                        $components,
-                        fn (string $value, string $key): string => sprintf('%s: %s', $key, $value),
-                    );
-
-                    return new HtmlString(implode('<br />', $components));
+                    return new HtmlString(implode('<br />', array_map(e(...), $components)));
                 })
                 ->toggleable(isToggledHiddenByDefault: true),
             TextColumn::make('widget_assets_count')
@@ -466,20 +467,15 @@ class WidgetsTable implements TableConfigurator
      */
     private static function deleteUnusedWidgets(DeleteBulkAction $action, iterable $records): void
     {
-        foreach ($records as $record) {
-            if ($record instanceof Widget && self::isInUse($record)) {
-                $action->reportBulkProcessingFailure(
-                    'in_use',
-                    fn (int $count): string => trans_choice('capell-layout-builder::list_kit.delete_skipped_in_use', $count, ['count' => $count]),
-                );
+        SelectionOutcome::of($action)->each($records, static function (Model $record): bool {
+            throw_if(
+                $record instanceof Widget && self::isInUse($record),
+                RefusedWithReasonException::class,
+                (string) __('capell-layout-builder::list_kit.delete_refused_in_use'),
+            );
 
-                continue;
-            }
-
-            if ($record->delete() !== true) {
-                $action->reportBulkProcessingFailure();
-            }
-        }
+            return $record->delete() === true;
+        });
     }
 
     private static function deletionImpactDescription(Widget $record): string

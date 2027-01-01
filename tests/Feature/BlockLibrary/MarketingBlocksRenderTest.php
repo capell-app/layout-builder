@@ -37,7 +37,7 @@ function marketingText(DOMXPath $xpath, string $query, int $index = 0): ?string
 
     $node = $nodes === false ? null : $nodes->item($index);
 
-    return $node instanceof DOMNode ? trim((string) $node->textContent) : null;
+    return $node instanceof DOMNode ? trim($node->textContent) : null;
 }
 
 /** @return array<string, array{url: string, alt: string, width: int, height: int}> */
@@ -53,9 +53,9 @@ it('renders a split hero with the chosen image beside the text', function (): vo
     $xpath = marketingDom(renderMarketingBlock('hero', ['title' => 'Launch', 'layout' => 'split', 'image' => 'one', 'url' => '/start'], marketingImages()));
 
     expect(marketingCount($xpath, '//section[@data-hero-layout="split"]'))->toBe(1)
-        ->and(marketingCount($xpath, '//figure/img[@alt="Studio desk"][@width="1200"]'))->toBe(1)
+        ->and(marketingCount($xpath, '//figure//img[@alt="Studio desk"][@width="1200"]'))->toBe(1)
         ->and(marketingText($xpath, '//h1', 0))->toBe('Launch')
-        ->and(marketingCount($xpath, '//a[@href="/start"]'))->toBe(1);
+        ->and(marketingCount($xpath, '//a[@href="/start"][not(@aria-hidden)]'))->toBe(1);
 });
 
 it('renders a media-led hero with the image as decoration behind the text', function (): void {
@@ -66,7 +66,7 @@ it('renders a media-led hero with the image as decoration behind the text', func
         ->and(marketingCount($xpath, '//div[@aria-hidden="true"]'))->toBe(1);
 });
 
-it('falls back to the centred hero when the chosen image is missing or not one of this block\'s images', function (string $layout, mixed $image): void {
+it("falls back to the centred hero when the chosen image is missing or not one of this block's images", function (string $layout, mixed $image): void {
     $xpath = marketingDom(renderMarketingBlock('hero', ['title' => 'Launch', 'layout' => $layout, 'image' => $image], marketingImages()));
 
     expect(marketingCount($xpath, '//section[@data-hero-layout="centered"]'))->toBe(1)
@@ -114,7 +114,7 @@ it('places the media split image on the side the editor chose and keeps text fir
     'invalid falls back to right' => ['top', 0],
 ]);
 
-it('links to the editor\'s page from the newsletter block when the Newsletter package is absent', function (): void {
+it("links to the editor's page from the newsletter block when the Newsletter package is absent", function (): void {
     $xpath = marketingDom(renderMarketingBlock('newsletter', ['title' => 'News', 'url' => '/newsletter', 'button_label' => 'Get updates', 'note' => 'Monthly.']));
 
     expect(marketingCount($xpath, '//form'))->toBe(0)
@@ -124,7 +124,7 @@ it('links to the editor\'s page from the newsletter block when the Newsletter pa
 
 it('renders the Newsletter package sign-up form in place of the link once it is installed', function (): void {
     Route::post('/newsletter/subscribe', static fn (): string => '')->name('capell-newsletter.subscribe');
-    app('router')->getRoutes()->refreshNameLookups();
+    resolve('router')->getRoutes()->refreshNameLookups();
     View::addNamespace('capell-newsletter', dirname(__DIR__, 2) . '/Fixtures/BlockLibrary/newsletter-views');
 
     $xpath = marketingDom(renderMarketingBlock('newsletter', ['title' => 'News', 'url' => '/newsletter']));

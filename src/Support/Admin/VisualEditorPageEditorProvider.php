@@ -35,12 +35,13 @@ final class VisualEditorPageEditorProvider implements PageWordsEditor
     #[Override]
     public function wordsNotice(): string
     {
-        return __('capell-layout-builder::message.page_words_in_sections');
+        return __('capell-layout-builder::generic.page_text');
     }
 
     #[Override]
     public function buttonLabel(): string
     {
-        return __('capell-layout-builder::button.visual_editor');
+        // The editor stands in the page form, so nobody has to be sent to it.
+        return '';
     }
 }

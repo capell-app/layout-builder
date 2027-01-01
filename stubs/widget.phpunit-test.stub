@@ -10,9 +10,10 @@ final class {{ class }}WidgetTest extends TestCase
 {
     public function test_it_renders_the_{{ snake }}_widget(): void
     {
-        $html = view('components.widgets.{{ name }}', ['widget' => (object) ['name' => '{{ headline }}']])->render();
+        $html = view('components.widgets.{{ name }}', ['widget' => (object) ['translation' => (object) ['title' => '{{ headline }}', 'content' => '<p>Text of the widget</p>']]])->render();
 
         $this->assertStringContainsString('capell-layout-widget-{{ name }}', $html);
         $this->assertStringContainsString('{{ headline }}', $html);
+        $this->assertStringContainsString('<p>Text of the widget</p>', $html);
     }
 }

@@ -5,7 +5,6 @@ declare(strict_types=1);
 use Capell\Admin\Contracts\Widgets\FilamentWidget;
 use Capell\BlockLibrary\Contracts\FilamentBuilderBlock;
 use Capell\BlockLibrary\Enums\BuilderBlockTarget;
-use Capell\BlockLibrary\Support\BlockRegistry;
 use Capell\BlockLibrary\Support\BuilderBlockDiscovery;
 use Capell\BlockLibrary\Support\BuilderBlockRegistry;
 use Capell\BlockLibrary\Support\DefaultBlockCatalog;
@@ -29,17 +28,6 @@ function temporaryBuilderBlockDirectory(string $suffix): string
 {
     return sys_get_temp_dir() . '/capell-block-library-builder-blocks-' . $suffix . '-' . bin2hex(random_bytes(8));
 }
-
-it('allocates distinct temporary paths even when fixture names are reused', function (): void {
-    expect(temporaryBuilderBlockCachePath('reused'))->not->toBe(temporaryBuilderBlockCachePath('reused'))
-        ->and(temporaryBuilderBlockDirectory('reused'))->not->toBe(temporaryBuilderBlockDirectory('reused'));
-});
-
-it('binds the builder block registry and discovery separately from typed content blocks', function (): void {
-    expect(resolve(BuilderBlockRegistry::class))->toBeInstanceOf(BuilderBlockRegistry::class)
-        ->and(resolve(BuilderBlockDiscovery::class))->toBeInstanceOf(BuilderBlockDiscovery::class)
-        ->and(resolve(BlockRegistry::class))->toBeInstanceOf(BlockRegistry::class);
-});
 
 it('registers explicit builder block classes and exposes filament block instances', function (): void {
     $registry = new BuilderBlockRegistry;

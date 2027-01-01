@@ -146,7 +146,9 @@ class WidgetPresentationTabs
                                 'below_heading' => __('capell-layout-builder::generic.below_heading'),
                                 'above_heading' => __('capell-layout-builder::generic.above_heading'),
                                 'below_content' => __('capell-layout-builder::generic.below_content'),
-                            ]),
+                            ])
+                            // Lists were installed with a bare "yes" here, which draws no line and made the form refuse to save.
+                            ->afterStateHydrated(static fn (Select $component, mixed $state): mixed => is_string($state) ? null : $component->state(null)),
                         ...($hero === [] ? [] : [
                             InspectorGroup::make(__('capell-layout-builder::generic.inspector_hero'))
                                 ->value(static fn (InspectorGroup $component): string => InspectorGroupValue::of($component, (string) __('capell-layout-builder::form.theme_default')))
@@ -159,6 +161,17 @@ class WidgetPresentationTabs
 
     public static function backgroundTab(): StylePartTab
     {
+        $picture = MediaLibraryFileUpload::make('background_image');
+        $picturePath = 'background_image';
+
+        // A package's picker keeps a reference, and a widget has room for one in its settings only. An upload is kept
+        // with the widget itself.
+        if ($picture->getName() !== $picturePath) {
+            $picturePath = 'meta.' . $picture->getName();
+            // Hidden means that the editor chose no picture, and that is stored too.
+            $picture->statePath($picturePath)->dehydratedWhenHidden();
+        }
+
         return StylePartTab::make(__('capell-layout-builder::tab.background'))
             ->icon('heroicon-o-photo')
             ->schema([
@@ -177,7 +190,8 @@ class WidgetPresentationTabs
                     ->afterStateHydrated(function (ToggleButtons $component, Get $get, ?Model $record): void {
                         $hasColor = filled($get('meta.background_color'));
                         // The upload hydrates its relationship state after this toggle.
-                        $hasImage = $record instanceof HasMedia && $record->hasMedia(MediaCollectionEnum::BackgroundImage->value);
+                        $hasImage = filled(data_get($record, 'meta.background_image_id'))
+                            || ($record instanceof HasMedia && $record->hasMedia(MediaCollectionEnum::BackgroundImage->value));
 
                         $component->state(match (true) {
                             $hasColor && $hasImage => 'color_image',
@@ -186,16 +200,16 @@ class WidgetPresentationTabs
                             default => 'none',
                         });
                     })
-                    ->afterStateUpdated(function (mixed $state, Set $set): void {
+                    ->afterStateUpdated(function (mixed $state, Set $set) use ($picturePath): void {
                         if ($state === 'none') {
                             $set('meta.background_color', null);
-                            $set('background_image', null);
+                            $set($picturePath, null);
 
                             return;
                         }
 
                         if ($state === 'color') {
-                            $set('background_image', null);
+                            $set($picturePath, null);
 
                             return;
                         }
@@ -217,7 +231,7 @@ class WidgetPresentationTabs
                                 ),
                             ]),
 
-                        BackgroundCompositionGuidance::apply(MediaLibraryFileUpload::make('background_image'))
+                        BackgroundCompositionGuidance::apply($picture)
                             ->label(__('capell-layout-builder::form.background_image'))
                             ->reactive()
                             ->visible(fn (Get $get): bool => in_array($get('background_mode'), ['image', 'color_image'], true)),
@@ -225,7 +239,7 @@ class WidgetPresentationTabs
 
                 Grid::make(1)
                     ->statePath('meta')
-                    ->visible(fn (Get $get): bool => in_array($get('background_mode'), ['image', 'color_image'], true) && filled($get('background_image')))
+                    ->visible(fn (Get $get): bool => in_array($get('background_mode'), ['image', 'color_image'], true) && filled($get($picturePath)))
                     ->schema([
                         Select::make('background_size')
                             ->label(__('capell-layout-builder::form.background_size'))

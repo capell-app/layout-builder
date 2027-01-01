@@ -10,7 +10,6 @@ use Capell\Core\Models\Site;
 use Capell\Core\Models\Theme;
 use Capell\LayoutBuilder\Actions\AnalyzeLayoutHealthAction;
 use Capell\LayoutBuilder\Actions\BuildLayoutContentInventoryAction;
-use Capell\LayoutBuilder\Actions\Mutations\PushLayoutMutationSnapshotAction;
 use Capell\LayoutBuilder\Actions\SummarizeLayoutChangesAction;
 use Capell\LayoutBuilder\Bridges\FilamentPeek\LayoutBuilderPeekBridge;
 use Capell\LayoutBuilder\Data\LayoutBuilderStateData;
@@ -135,6 +134,7 @@ trait ManagesLayoutBuilderState
         $this->visualPreviewStatus = $modified ? 'stale' : 'current';
 
         if ($modified) {
+            $this->keepUndoStep();
             $this->keepUnsavedLayoutDraft();
         } elseif ($wasModified) {
             $this->forgetUnsavedLayoutDraft();
@@ -227,19 +227,8 @@ trait ManagesLayoutBuilderState
         $this->loadNew();
     }
 
-    protected function rememberLayoutMutation(): void
-    {
-        $history = PushLayoutMutationSnapshotAction::run($this->layoutState(), $this->layoutUndoSnapshots);
-        $this->layoutUndoSnapshots = $history->undoSnapshots;
-        $this->layoutRedoSnapshots = $history->redoSnapshots;
-    }
-
     protected function applyLayoutMutationResult(LayoutMutationResultData $result): void
     {
-        $history = PushLayoutMutationSnapshotAction::run($this->layoutState(), $this->layoutUndoSnapshots);
-        $this->layoutUndoSnapshots = $history->undoSnapshots;
-        $this->layoutRedoSnapshots = $history->redoSnapshots;
-
         $this->applyLayoutState($result->state, markModified: true);
         $this->layoutDiagnostics = array_map(
             fn (LayoutDiagnosticData $diagnostic): array => $diagnostic->toArray(),
@@ -322,6 +311,7 @@ trait ManagesLayoutBuilderState
             assets: $this->assets,
             originalAssets: $this->originalAssets,
             selectedRecords: $this->selectedRecords,
+            removedAssetRows: $this->removedAssetRows,
         );
     }
 

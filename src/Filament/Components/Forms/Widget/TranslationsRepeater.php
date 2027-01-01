@@ -8,9 +8,11 @@ use Capell\Admin\Actions\MutateContentPresenterAction;
 use Capell\Admin\Filament\Components\Forms\ContentEditor;
 use Capell\Admin\Filament\Components\Forms\RepeaterTabs;
 use Capell\Admin\Filament\Components\Forms\TranslationLanguageSelect;
-use Capell\Admin\Filament\Components\Forms\TranslationsRepeater as BaseTranslationsRepeater;
 use Capell\Core\Enums\ContentStructure;
 use Capell\Core\Models\Blueprint;
+use Capell\LayoutBuilder\Enums\WidgetComponentEnum;
+use Capell\LayoutBuilder\Models\Widget;
+use Capell\LayoutBuilder\Support\Widgets\EmptyWidgetRules;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Forms\Components\TextInput;
@@ -28,16 +30,23 @@ class TranslationsRepeater
      */
     public static function make(Schema $configurator, array $components = []): RepeaterTabs
     {
-        return BaseTranslationsRepeater::make('translations')
+        return WidgetWordsRepeater::make('translations')
             ->when(
                 $configurator->getOperation() === 'replicate',
-                fn (BaseTranslationsRepeater $repeater): BaseTranslationsRepeater => $repeater->withoutRelationship(),
+                fn (WidgetWordsRepeater $repeater): WidgetWordsRepeater => $repeater->withoutRelationship(),
             )
             ->mutateRelationshipDataBeforeFillUsing(function (array $data) use ($configurator): array {
                 $data['content'] = self::normalizeContentForFill(
                     $data['content'] ?? [],
                     self::getContentStructure($configurator),
                 );
+
+                $record = $configurator->getRecord();
+
+                // Typing into the box would otherwise go on behind a name nobody typed.
+                if ($record instanceof Widget && resolve(EmptyWidgetRules::class)->isInstalledName($record->getMetaComponent(), $data['title'] ?? null)) {
+                    $data['title'] = null;
+                }
 
                 return $data;
             })
@@ -48,7 +57,10 @@ class TranslationsRepeater
                         TextInput::make('title')
                             ->label(__('capell-admin::form.title'))
                             ->columnSpan(fn (Get $get): int => $get('language_id') !== null ? 3 : 2)
-                            ->requiredBasedOnType(),
+                            ->requiredBasedOnType()
+                            ->helperText(static fn (): ?string => self::slidesStandInstead($configurator->getRecord())
+                                ? (string) __('capell-layout-builder::message.empty_widget_hero_slides')
+                                : null),
                         TranslationLanguageSelect::make()
                             ->dehydratedWhenHidden()
                             ->hidden(fn (?int $state): bool => (bool) $state),
@@ -59,6 +71,14 @@ class TranslationsRepeater
 
                 ...$components,
             ]);
+    }
+
+    /** A hero with slides shows the slides, so its own words wait until there are none. */
+    private static function slidesStandInstead(mixed $record): bool
+    {
+        return $record instanceof Widget
+            && $record->getMetaComponent() === WidgetComponentEnum::Hero->value
+            && $record->assets()->exists();
     }
 
     /**

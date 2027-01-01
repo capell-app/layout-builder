@@ -154,3 +154,12 @@ test('layout builder content editor mounts section edit form', function (): void
         ])
         ->assertHasNoActionErrors();
 });
+
+it('shows the name of a section as typed in the heading', function (): void {
+    $section = Section::factory()->create(['name' => 'Fish <b>& chips</b>']);
+
+    livewire(EditSection::class, ['record' => $section->getRouteKey()])
+        ->assertSuccessful()
+        ->assertSee('Fish <b>& chips</b>')
+        ->assertDontSeeHtml('<b>& chips</b>');
+});

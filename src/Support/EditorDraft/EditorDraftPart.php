@@ -7,8 +7,10 @@ namespace Capell\LayoutBuilder\Support\EditorDraft;
 use Capell\Admin\Support\PageDrafts\PageFormDraftPart;
 use Capell\Admin\Support\Pages\PageLayoutEditAccess;
 use Capell\Admin\Support\SiteScope;
+use Capell\ContentSections\Models\Section;
 use Capell\Core\Actions\PageSavedAction;
 use Capell\Core\Contracts\PageDrafts\PageDraftPart;
+use Capell\Core\Enums\MediaCollectionEnum;
 use Capell\Core\Models\AssetAttachment;
 use Capell\Core\Models\Layout;
 use Capell\Core\Models\Media;
@@ -16,6 +18,7 @@ use Capell\Core\Models\Page;
 use Capell\Core\Models\PageDraft;
 use Capell\Core\Models\Site;
 use Capell\Core\Models\Translation;
+use Capell\Core\Support\PageDrafts\PageDraftParts;
 use Capell\LayoutBuilder\Actions\CreateLayoutPresetSyncRunAction;
 use Capell\LayoutBuilder\Actions\InvalidateLayoutPreviewImageAction;
 use Capell\LayoutBuilder\Actions\SyncLayoutPresetUsagesAction;
@@ -23,11 +26,12 @@ use Capell\LayoutBuilder\Enums\LayoutPresetMode;
 use Capell\LayoutBuilder\Models\LayoutPreset;
 use Capell\LayoutBuilder\Models\Widget;
 use Capell\LayoutBuilder\Models\WidgetAsset;
+use Capell\LayoutBuilder\Support\ContentRights\WidgetContentAccess;
+use Capell\LayoutBuilder\Support\ContentRights\WidgetContentFields;
 use Capell\LayoutBuilder\Support\LayoutReviewGuard;
 use Capell\LayoutBuilder\Support\Rollback\LayoutContentSharing;
 use Capell\LayoutBuilder\Support\SharedWidgetAccess;
 use Capell\LayoutBuilder\Support\WidgetItemAccess;
-use Filament\Forms\Components\RichEditor\RichContentRenderer;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\Builder;
@@ -81,7 +85,11 @@ final class EditorDraftPart implements PageDraftPart
     {
         $rows = EditorDraftWorld::rowsIn($part);
         $named = EditorDraftRows::named($rows);
-        $names = EditorDraftWorld::headlineIn($part) === [] ? [] : [(string) __('capell-layout-builder::message.draft_heading')];
+        $names = [];
+
+        foreach (EditorDraftWorld::headlineIn($part) as $words) {
+            array_push($names, ...array_map($this->nameOfWords(...), array_keys($words)));
+        }
 
         foreach ($rows as $class => $changes) {
             foreach ($changes as $id => $change) {
@@ -129,7 +137,7 @@ final class EditorDraftPart implements PageDraftPart
 
                 foreach ([$now, $typed] as $other) {
                     if (! PageFormChanges::isSame($other, $change['was']) && ! PageFormChanges::isSame($other, $change['now'])) {
-                        $changed['heading-' . $id . '-' . hash('xxh128', serialize($other))] = (string) __('capell-layout-builder::message.draft_heading');
+                        $changed['heading-' . $id . '-' . hash('xxh128', serialize($other))] = $this->nameOfWords($key);
                     }
                 }
             }
@@ -149,7 +157,8 @@ final class EditorDraftPart implements PageDraftPart
         $named = EditorDraftRows::named($rows);
         $layout = $this->numberIn($part['layout'] ?? null);
         $layouts = isset($rows[Layout::class]) ? [$layout] : [];
-        $widgets = $pages = [];
+        $widgets = [];
+        $pages = [];
 
         foreach (array_diff_key($rows, [Layout::class => true, LayoutPreset::class => true]) as $class => $changes) {
             foreach ($changes as $id => $change) {
@@ -332,7 +341,10 @@ final class EditorDraftPart implements PageDraftPart
     /** @param  Changes  $rows */
     private function authorise(array $rows, Authenticatable $actor, Model $page): void
     {
-        $mayArrange = PageLayoutEditAccess::allows($actor, $page, Layout::query()->withoutGlobalScopes()->find($this->numberIn($page->getAttribute('layout_id'))));
+        $layout = Layout::query()->withoutGlobalScopes()->find($this->numberIn($page->getAttribute('layout_id')));
+        $mayArrange = PageLayoutEditAccess::allows($actor, $page, $layout);
+        $mayEditContent = WidgetContentAccess::allows($actor, $page, $layout);
+        $beyondContent = $this->owners($rows, beyondContent: true);
 
         foreach ($this->owners($rows) as $class => $ids) {
             foreach (EditorDraftRows::isItem($class) || in_array($class, [Layout::class, Widget::class, LayoutPreset::class], true) ? $class::query()->withoutGlobalScopes()->whereKey($ids)->get() : [] as $record) {
@@ -343,10 +355,13 @@ final class EditorDraftPart implements PageDraftPart
                     default => LayoutReviewGuard::refuseUnreviewedItemChange($actor, $record),
                 };
 
+                $byContentRight = $mayEditContent && ! in_array($this->numberIn($record->getKey()), $beyondContent[$class] ?? [], true);
+
                 $isAllowed = match (true) {
                     $record instanceof Layout => $mayArrange,
-                    $record instanceof Widget => $mayArrange && SharedWidgetAccess::canChange($actor, $record),
-                    EditorDraftRows::isItem($class) && (WidgetItemAccess::belongsToAnotherSitesPage($actor, $record) || $this->isInWidgetOfAnotherSite($actor, $record)) => false,
+                    $record instanceof Widget => ($mayArrange && SharedWidgetAccess::canChange($actor, $record)) || ($byContentRight && WidgetContentAccess::reachesOnlyOwnSites($actor, $record)),
+                    EditorDraftRows::isItem($class) && (WidgetItemAccess::belongsToAnotherSitesPage($actor, $record) || $this->isInWidgetOfAnotherSite($actor, $record, $byContentRight)) => false,
+                    $byContentRight && $record instanceof Section && WidgetContentAccess::allowsSection($actor, $record) => true,
                     Gate::getPolicyFor($record) === null => true,
                     default => Gate::forUser($actor)->allows('update', $record),
                 };
@@ -359,7 +374,7 @@ final class EditorDraftPart implements PageDraftPart
     }
 
     /** An item that a widget shows on every page changes on each site that has the widget, as the item's own form says too. */
-    private function isInWidgetOfAnotherSite(Authenticatable $actor, Model $item): bool
+    private function isInWidgetOfAnotherSite(Authenticatable $actor, Model $item, bool $byContentRight): bool
     {
         $widgets = WidgetAsset::query()->withoutGlobalScopes()->where('workspace_id', 0)
             ->whereNull(['pageable_type', 'pageable_id'])
@@ -369,7 +384,7 @@ final class EditorDraftPart implements PageDraftPart
             ->all();
 
         return Widget::query()->withoutGlobalScopes()->whereKey($widgets)->get()
-            ->contains(static fn (Widget $widget): bool => ! SharedWidgetAccess::reachesOnlyOwnSites($actor, $widget));
+            ->contains(static fn (Widget $widget): bool => ! ($byContentRight ? WidgetContentAccess::reachesOnlyOwnSites($actor, $widget) : SharedWidgetAccess::reachesOnlyOwnSites($actor, $widget)));
     }
 
     /**
@@ -377,9 +392,10 @@ final class EditorDraftPart implements PageDraftPart
      * has them, and an item that all pages share as its widget.
      *
      * @param  Changes  $rows
+     * @param  bool  $beyondContent  only those with a change that takes more than the right to edit content
      * @return array<class-string<Model>, list<int>>
      */
-    private function owners(array $rows): array
+    private function owners(array $rows, bool $beyondContent = false): array
     {
         $named = EditorDraftRows::named($rows);
         $owners = [];
@@ -389,7 +405,7 @@ final class EditorDraftPart implements PageDraftPart
                 $live = $named[$class][$id] ?? null;
 
                 // A row that is gone from the live site is not written either.
-                if (($live === null && $change['was'] !== null) || $this->isOfOnePage($class, $live, $change, $rows)) {
+                if (($beyondContent && $this->isContent($class, $id, $live, $change, $rows)) || ($live === null && $change['was'] !== null) || $this->isOfOnePage($class, $live, $change, $rows)) {
                     continue;
                 }
 
@@ -399,6 +415,54 @@ final class EditorDraftPart implements PageDraftPart
         }
 
         return $owners;
+    }
+
+    /**
+     * Whether a change is one of words, pictures or links and nothing else. It is compared with the live row, which is what
+     * publishing replaces. What is not known here is not content.
+     *
+     * @param  class-string<Model>  $class
+     * @param  Row|null  $live
+     * @param  Change  $change
+     * @param  Changes  $rows
+     */
+    private function isContent(string $class, int $id, ?array $live, array $change, array $rows): bool
+    {
+        $after = [...($live ?? []), ...($change['now'] ?? [])];
+        $changed = array_keys(array_diff_assoc(array_diff_key($change['now'] ?? [], array_flip(EditorDraftRows::FOLLOWS)), $live ?? []));
+        $stays = static fn (string ...$columns): bool => $live === null || array_intersect($changed, $columns) === [];
+
+        if ($class === Widget::class) {
+            $widget = Widget::query()->withoutGlobalScopes()->find($id);
+            $meta = static fn (mixed $stored): array => is_string($stored) ? (array) json_decode($stored, true) : [];
+
+            return $widget instanceof Widget && $live !== null && $change['now'] !== null && array_diff($changed, ['meta']) === []
+                && WidgetContentFields::areAllThatDiffers($widget, $meta($live['meta'] ?? null), $meta($after['meta'] ?? null));
+        }
+
+        [$owner, $ownerId] = match ($class) {
+            Translation::class => [$after['translatable_type'] ?? null, $after['translatable_id'] ?? null],
+            Media::class => [$after['model_type'] ?? null, null],
+            default => [null, null],
+        };
+        $owner = is_string($owner) ? Relation::getMorphedModel($owner) ?? $owner : null;
+
+        if ($class === Translation::class && $owner === Media::class) {
+            $id = $this->numberIn($ownerId);
+            $picture = EditorDraftRows::named([Media::class => [$id => []]])[Media::class][$id] ?? null;
+
+            // The words of a picture are as open as the picture.
+            return $stays('translatable_type', 'translatable_id') && $this->isContent(Media::class, $id, $picture, $rows[Media::class][$id] ?? ['was' => [], 'now' => []], $rows);
+        }
+
+        return match ($class) {
+            Translation::class => in_array($owner, [Widget::class, Section::class], true) && $stays('translatable_type', 'translatable_id'),
+            // A background is part of the look.
+            // A new picture is kept with the draft until it goes live.
+            Media::class => in_array($owner, [Widget::class, Section::class], true) && ($after['collection_name'] ?? null) === MediaCollectionEnum::Image->value
+                && ($stays('model_type', 'model_id', 'collection_name') || in_array($live['model_type'] ?? null, [EditorDraftRows::typeOf(PageDraft::class), PageDraft::class], true)),
+            default => false,
+        };
     }
 
     /**
@@ -436,6 +500,8 @@ final class EditorDraftPart implements PageDraftPart
     /** @param  array<array-key, mixed>  $part */
     private function publishHeadline(Page $page, array $part): void
     {
+        $isFormOpen = resolve(PageDraftParts::class)->isWrittenByItsEditor(PageFormDraftPart::KEY);
+
         foreach (EditorDraftWorld::headlineIn($part) as $id => $words) {
             $translation = $page->translations()->whereKey($id)->lockForUpdate()->first();
 
@@ -444,37 +510,55 @@ final class EditorDraftPart implements PageDraftPart
             }
 
             $meta = is_array($translation->meta) ? $translation->meta : [];
+            $columns = [];
 
             foreach ($words as $key => $change) {
-                $live = $meta[$key] ?? null;
+                $path = EditorDraftHeadline::path($key);
 
-                // The page form was written first, and somebody typed another heading in it just now: that is the newest.
-                if ($live === $change['was'] || $live === ($this->headlineSeen[$id][$key] ?? null)) {
-                    $meta[$key] = $change['now'];
+                // The page form had these words, so what it says is the newest: it is open and has just written them, or somebody
+                // put the old ones back in it.
+                if (isset($change['inForm']) && ($isFormOpen || EditorDraftHeadline::isSetBack($change, $this->typedInThePageForm($page, $id, $key, $change['now'])))) {
+                    continue;
                 }
 
-                $this->putInThePageForm($page, $id, $key, $change['now']);
+                $live = data_get($translation, $path);
+
+                // The page form was written first, and somebody typed another text in it just now: that is the newest.
+                if ($live === $change['was'] || $live === ($this->headlineSeen[$id][$key] ?? null)) {
+                    if (str_starts_with($path, 'meta.')) {
+                        $meta[Str::after($path, 'meta.')] = $change['now'];
+                    } else {
+                        $columns[$path] = $change['now'];
+                    }
+                }
+
+                $this->putInThePageForm($page, $id, $path, $change['now']);
             }
 
-            $translation->fill(['meta' => $meta])->save();
+            $translation->fill([...$columns, 'meta' => $meta])->save();
         }
     }
 
-    /** The heading in the page form's part of the draft, or this when the form has none. */
+    private function nameOfWords(string $key): string
+    {
+        return (string) (in_array($key, EditorDraftHeadline::TEXT, true) ? __('capell-layout-builder::message.draft_text') : __('capell-layout-builder::message.draft_heading'));
+    }
+
+    /** The words in the page form's part of the draft, or this when the form has none. */
     private function typedInThePageForm(Page $page, int $translationId, string $key, mixed $default): mixed
     {
-        return data_get(PageDraft::of($page)?->part(PageFormDraftPart::KEY), sprintf('translations.record-%d.meta.%s', $translationId, $key), $default);
+        return data_get(PageDraft::of($page)?->part(PageFormDraftPart::KEY), sprintf('translations.record-%d.%s', $translationId, EditorDraftHeadline::path($key)), $default);
     }
 
     /** The page form is written after this, with every word it was opened on. */
-    private function putInThePageForm(Page $page, int $translationId, string $key, mixed $words): void
+    private function putInThePageForm(Page $page, int $translationId, string $path, mixed $words): void
     {
         $draft = PageDraft::of($page, lock: true);
         $form = $draft?->part(PageFormDraftPart::KEY);
-        $path = sprintf('translations.record-%d.meta.%s', $translationId, $key);
+        $path = sprintf('translations.record-%d.%s', $translationId, $path);
 
         if ($draft instanceof PageDraft && $form !== null && data_get($form, $path) !== null) {
-            data_set($form, $path, is_array(data_get($form, $path)) && is_string($words) ? RichContentRenderer::make($words)->toArray() : $words);
+            data_set($form, $path, EditorDraftHeadline::asKept(data_get($form, $path), $words));
             $draft->forceFill(['parts' => [...$draft->parts, PageFormDraftPart::KEY => $form]])->save();
         }
     }

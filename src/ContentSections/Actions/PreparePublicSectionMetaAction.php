@@ -29,6 +29,14 @@ final class PreparePublicSectionMetaAction
         /** @var array<string, mixed> $sanitised */
         $sanitised = SanitizeSectionHtmlAction::run($meta);
 
-        return HydrateSectionMediaSlotsAction::run($section, $sanitised, $language);
+        $prepared = HydrateSectionMediaSlotsAction::run($section, $sanitised, $language);
+        $picture = resolve(ResolveSectionMediaAction::class)->picture($section, $language);
+
+        if ($picture !== null) {
+            $prepared['image'] = $picture->toArray();
+            $prepared['shows_picture'] = true;
+        }
+
+        return $prepared;
     }
 }

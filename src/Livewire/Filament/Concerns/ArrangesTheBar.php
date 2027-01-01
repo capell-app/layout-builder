@@ -4,16 +4,12 @@ declare(strict_types=1);
 
 namespace Capell\LayoutBuilder\Livewire\Filament\Concerns;
 
-use Capell\Admin\Enums\PageOpeningChoice;
 use Capell\Admin\Support\HeaderActions\ArrangeHeaderActions;
-use Capell\Admin\Support\Pages\PageOpeningPreference;
 use Capell\Core\Models\Page;
 use Capell\LayoutBuilder\Actions\ResolvePublicPageUrlAction;
 use Capell\LayoutBuilder\Enums\LayoutBreakpoint;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
-use Filament\Facades\Filament;
-use Filament\Notifications\Notification;
 use Filament\Support\Enums\Width;
 
 /**
@@ -34,7 +30,7 @@ trait ArrangesTheBar
         $menu = array_filter([
             $this->visibleInMenu($saving),
             $hasCanvas ? $this->visibleInMenu($this->toolsBehindTheArrow()) : [],
-            $this->visibleInMenu($hasCanvas ? $this->waysAroundTheEditor() : [$this->viewPageAction, $this->openPagesInFormAction]),
+            $this->visibleInMenu($hasCanvas ? $this->waysAroundTheEditor() : [$this->viewPageAction]),
         ]);
 
         return array_values(array_filter([
@@ -109,34 +105,6 @@ trait ArrangesTheBar
             ->visible(fn (): bool => $this->layoutIsSharedWithOtherPages)
             ->url(fn (): string => $this->getPagesUsingLayoutUrl())
             ->extraAttributes(['data-layout-builder-action' => 'view-pages']);
-    }
-
-    /** This person's own choice for every page. Taken back, each page opens where its words are. */
-    public function openPagesInFormAction(): Action
-    {
-        // Asked when it is drawn: the press changes the answer, and the item is made before it.
-        $isChosen = static fn (): bool => resolve(PageOpeningPreference::class)->of(Filament::auth()->user()) === PageOpeningChoice::Form;
-
-        return Action::make('openPagesInForm')
-            ->label(__('capell-layout-builder::button.open_pages_in_form'))
-            ->icon(static fn (): string => $isChosen() ? 'heroicon-m-check' : 'heroicon-o-document-text')
-            ->extraAttributes(static fn (): array => [
-                'data-layout-builder-action' => 'open-pages-in-form',
-                // It changes nothing on this page, so it stays usable while somebody else holds it.
-                'data-capell-content-lock-exempt' => true,
-                'role' => 'menuitemcheckbox',
-                'aria-checked' => $isChosen() ? 'true' : 'false',
-            ])
-            ->action(static function (): void {
-                $choice = resolve(PageOpeningPreference::class)->toggle(Filament::auth()->user(), PageOpeningChoice::Form);
-
-                Notification::make('page-opening-choice')
-                    ->title($choice === PageOpeningChoice::Form
-                        ? __('capell-layout-builder::message.pages_open_in_form')
-                        : __('capell-layout-builder::message.pages_open_as_before'))
-                    ->success()
-                    ->send();
-            });
     }
 
     /** @return list<Action> the main button first, then what its arrow offers */
@@ -225,7 +193,6 @@ trait ArrangesTheBar
                     'data-layout-builder-action' => 'use-on-this-page-only',
                 ], merge: true),
             ]),
-            $this->openPagesInFormAction,
         ];
     }
 

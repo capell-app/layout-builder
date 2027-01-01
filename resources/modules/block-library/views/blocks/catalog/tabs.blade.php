@@ -39,8 +39,8 @@
             @foreach ($tabs as $tab)
                 <button
                     type="button"
-                    class="rounded-[var(--capell-block-radius,0.625rem)] px-4 py-2 font-semibold text-[var(--capell-block-ink-muted,light-dark(#57534e,#a8a29e))]"
-                    :class="{ 'bg-[var(--capell-block-accent,light-dark(#1c1917,#fafaf9))] text-[var(--capell-block-accent-ink,light-dark(#fff,#1c1917))]': activeTab === {{ $loop->index }} }"
+                    class="rounded-[var(--capell-block-radius,0.625rem)] px-4 py-2 font-semibold"
+                    :class="activeTab === {{ $loop->index }} ? 'bg-[var(--capell-block-accent,light-dark(#1c1917,#fafaf9))] text-[var(--capell-block-accent-ink,light-dark(#fff,#1c1917))]' : 'text-[var(--capell-block-ink-muted,light-dark(#57534e,#a8a29e))]'"
                     id="{{ $group }}-tab-{{ $loop->index }}"
                     role="tab"
                     :aria-selected="activeTab === {{ $loop->index }} ? 'true' : 'false'"

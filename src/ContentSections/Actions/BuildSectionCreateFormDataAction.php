@@ -7,6 +7,7 @@ namespace Capell\ContentSections\Actions;
 use Capell\Core\Contracts\Actionable;
 use Capell\Core\Models\Site;
 use Capell\Core\Models\Translation;
+use Capell\Core\Support\Permissions\SiteAccess;
 use Illuminate\Support\Str;
 use Lorisleiva\Actions\Concerns\AsFake;
 use Lorisleiva\Actions\Concerns\AsObject;
@@ -25,7 +26,9 @@ class BuildSectionCreateFormDataAction implements Actionable
      */
     public function handle(array $data = []): array
     {
-        $site = Site::getDefault();
+        // Somebody who does not work on the default site starts with the languages of one they do work on.
+        $sites = SiteAccess::current();
+        $site = $sites->site(null) ?? $sites->query(Site::class)->oldest('id')->first();
 
         $blueprint = ResolveRequestedSectionBlueprintAction::run($data)
             ?? ResolveRequestedSectionBlueprintAction::make()->defaultBlueprint();

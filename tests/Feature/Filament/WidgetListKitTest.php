@@ -12,7 +12,6 @@ use Capell\Tests\Fixtures\Models\User;
 use Capell\Tests\Support\Concerns\CreatesAdminUser;
 use Filament\Actions\Action;
 use Filament\Actions\Testing\TestAction;
-use Filament\Notifications\Collection as NotificationCollection;
 use Filament\Notifications\Livewire\Notifications;
 use Filament\Notifications\Notification;
 use Filament\Notifications\NotificationMailbox;
@@ -64,7 +63,6 @@ function sentNotificationBodies(): array
     $notifications->mount();
     $notifications->pullNotifications();
 
-    /** @var NotificationCollection $sent */
     $sent = $notifications->notifications;
 
     return array_values(array_map(
@@ -186,7 +184,7 @@ it('refuses row and bulk Delete for a widget that only a layout preset still ref
     expect($unused->refresh()->trashed())->toBeTrue()
         ->and($presetOnly->refresh()->trashed())->toBeFalse()
         ->and(implode(' ', sentNotificationBodies()))
-        ->toContain(trans_choice('capell-layout-builder::list_kit.delete_skipped_in_use', 1, ['count' => 1]));
+        ->toContain((string) __('capell-layout-builder::list_kit.delete_refused_in_use'));
 });
 
 it('refuses row and bulk Delete for a widget that only a deleted layout still places, since restoring the layout brings it back', function (): void {
@@ -217,5 +215,5 @@ it('bulk deletes only the selected unused widgets and says which placed ones it 
     expect($unused->refresh()->trashed())->toBeTrue()
         ->and($placed->refresh()->trashed())->toBeFalse()
         ->and(implode(' ', sentNotificationBodies()))
-        ->toContain(trans_choice('capell-layout-builder::list_kit.delete_skipped_in_use', 1, ['count' => 1]));
+        ->toContain((string) __('capell-layout-builder::list_kit.delete_refused_in_use'));
 });

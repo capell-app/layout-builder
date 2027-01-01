@@ -25,6 +25,7 @@ use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Database\Eloquent\Relations\Relation;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Throwable;
 
@@ -130,9 +131,9 @@ class LayoutLoader
         $this->layoutWidgets($layout)->each(function (Widget $widget) use ($unsaved): void {
             $this->trackRetrievedModel($widget);
             $unsaved?->putOnWidget($widget);
-
-            $widget->setPicturesFromLoadedMedia();
         });
+
+        Widget::setPicturesOf($this->layoutWidgets($layout));
 
         $layoutWidgets = $this->layoutWidgets($layout)->whereIn('key', $selectedWidgetKeys)->values();
 
@@ -213,7 +214,7 @@ class LayoutLoader
         }
 
         // Items whose page, section or picture is gone. They are loaded already, so asking the database costs more.
-        $assets = $assetQuery->get()->filter(static fn (WidgetAsset $item): bool => $item->asset instanceof Model)->values();
+        $assets = $assetQuery->get()->concat($this->itemsNotSavedYet($widgetIds, $with))->filter(static fn (WidgetAsset $item): bool => $item->asset instanceof Model)->values();
         $this->askWhetherPageTextIsHidden($assets);
         $this->loadWordsOfPictures($layoutWidgets, $assets);
 
@@ -290,6 +291,32 @@ class LayoutLoader
         $this->preloadLayoutWidgets($layout, $language, $page, $containerKeys);
 
         return $this->loadWidget($layout, $language, $page, $containerKey, $widgetKey, $occurrence, $containerKeys);
+    }
+
+    /**
+     * What somebody has just put in a widget, while their canvas is drawn; nothing for a visitor.
+     *
+     * @param  list<int>  $widgetIds
+     * @param  array<string, array<array-key, array<array-key, mixed>|Closure|string>>  $with
+     * @return EloquentCollection<int, WidgetAsset>
+     */
+    private function itemsNotSavedYet(array $widgetIds, array $with): EloquentCollection
+    {
+        $items = new EloquentCollection;
+
+        foreach (resolve(LayoutCanvasRenderScope::class)->newItems() as $item) {
+            if (is_numeric($item['widget_id']) && in_array((int) $item['widget_id'], $widgetIds, true)) {
+                $items->push((new WidgetAsset)
+                    ->forceFill(Arr::only($item, ['widget_id', 'container', 'occurrence', 'pageable_type', 'pageable_id', 'asset_type', 'asset_id', 'meta', 'order']))
+                    ->setRelation('media', new EloquentCollection));
+            }
+        }
+
+        return $items->load(['asset' => static function (Relation $morphTo) use ($with): void {
+            if ($morphTo instanceof MorphTo) {
+                $morphTo->morphWith($with);
+            }
+        }]);
     }
 
     /**
@@ -423,7 +450,10 @@ class LayoutLoader
         // A layout can acquire containers after an earlier render in this scope.
         $composition = hash('sha256', json_encode($this->selectedLayoutContainers($layout, $containerKeys), JSON_THROW_ON_ERROR));
 
-        return 'layout:' . $layout->id . ':lang:' . $language->id . ':page:' . ($page instanceof Pageable ? $page->id : 0) . ':containers:' . $containers . ':composition:' . $composition;
+        // What an editor has not saved is for the drawing of their canvas alone.
+        $audience = resolve(LayoutCanvasRenderScope::class)->isActive() ? 'canvas:' : '';
+
+        return $audience . 'layout:' . $layout->id . ':lang:' . $language->id . ':page:' . ($page instanceof Pageable ? $page->id : 0) . ':containers:' . $containers . ':composition:' . $composition;
     }
 
     /**

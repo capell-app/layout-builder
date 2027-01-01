@@ -81,8 +81,8 @@ trait GivesThePageItsOwnLayout
 
         return $actor !== null
             && $this->page instanceof Page
-            && ($this->layoutIsSharedWithOtherPages || $this->layoutNeedsPublishRight)
-            && $this->mayEditLayouts()
+            && ($this->layoutIsSharedWithOtherPages || $this->layoutNeedsPublishRight || $this->saysOtherSitesUseLayout())
+            && $this->mayGiveThePageAnotherLayout()
             && ! PageReviewGuard::requiresReview($actor, $this->page, includingStagedCopies: true)
             // The copy is a new layout, so it also takes the right to add one.
             && (Gate::getPolicyFor(Layout::class) === null || Gate::forUser($actor)->allows('create', Layout::class));
@@ -128,7 +128,7 @@ trait GivesThePageItsOwnLayout
 
         try {
             // Compared with the layout as the draft has it. The stored one has another time once the draft changed it.
-            throw_if($this->savesInPageDraft && $opened !== null && $opened->getTimestamp() !== $this->layout->updated_at?->getTimestamp(), LogicException::class, (string) __('capell-layout-builder::message.page_only_layout_stale'));
+            throw_if($this->savesInPageDraft && $opened instanceof CarbonImmutable && $opened->getTimestamp() !== $this->layout->updated_at?->getTimestamp(), LogicException::class, (string) __('capell-layout-builder::message.page_only_layout_stale'));
 
             // The page has the layout to itself from now on, and what is not published yet goes along with it.
             $copy = resolve(EditorDraftWorld::class)->outside(fn (): Layout => GiveThePageItsOwnLayoutAction::run(

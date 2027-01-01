@@ -4,6 +4,7 @@
     'widgetIndex',
     'loop',
     'heroContent' => null,
+    'saysPageHeading' => false,
 ])
 
 @if ($hero?->shouldRender)
@@ -13,7 +14,7 @@
             'widget-hero relative z-10 grid w-full',
             'mb-10' => ! $loop->last,
             'mt-10' => ! $loop->first,
-            'bg-[#fbfaf7] text-[#1f2923] dark:bg-[#fbfaf7] dark:text-[#1f2923]' => $hero->color === 'light',
+            'widget-hero--light' => $hero->color === 'light',
             'bg-gray-800 dark:bg-gray-900' => $hero->color === 'dark',
             'min-h-[calc(100vh-var(--header-height))]' => $hero->height === 'full',
         ])
@@ -45,7 +46,6 @@
                 @foreach ($hero->slides as $slide)
                     <x-capell-hero::hero.slide
                         :hero-background="$slide->heroBackground"
-                        :background-key="$containerKey . '-' . $widgetIndex . '-' . $loop->index"
                         :hero-media="$slide->heroMedia"
                         :background-image="$slide->backgroundImage"
                         :background-color="$slide->backgroundColor ?? $hero->backgroundColor"
@@ -72,7 +72,7 @@
                                 'flex max-w-full min-w-0 flex-col justify-center',
                                 $hero->contentAlignmentClass => ! $slide->images?->isNotEmpty(),
                                 'items-start text-left' => $slide->images?->isNotEmpty(),
-                                'lg:col-span-5 xl:col-span-7' => $slide->images?->isNotEmpty() && $hero->mediaSize !== 'compact',
+                                'lg:col-span-6 xl:col-span-7' => $slide->images?->isNotEmpty() && $hero->mediaSize !== 'compact',
                                 'lg:col-span-7 xl:col-span-8' => $slide->images?->isNotEmpty() && $hero->mediaSize === 'compact',
                                 'lg:order-2' => $slide->images?->isNotEmpty() && $hero->mediaPosition === 'left',
                                 'py-[4vh]' => ! $slide->image && ! $slide->backgroundImage,
@@ -84,7 +84,7 @@
                                     :url="$slide->url"
                                     :color="$slide->color"
                                     :size="! $slide->images?->isNotEmpty() ? 'lg' : 'md'"
-                                    :content_class="'hero-content prose w-full ' . $hero->contentWidthClass"
+                                    :content_class="'hero-content prose w-full ' . $hero->contentWidthClass . ($slide->images?->isNotEmpty() ? '' : ' hero-content--alone')"
                                 >
                                     {{ $slide->contentHtml }}
 
@@ -180,10 +180,9 @@
                         </div>
                     </x-capell-hero::hero.slide>
                 @endforeach
-            @elseif ($hero->pageHeroTitle || $hero->pageHeroContentHtml || $hero->paginationResults)
+            @elseif ($hero->hasFallbackSlide)
                 <x-capell-hero::hero.slide
                     :hero-background="$hero->pageHeroBackground"
-                    :background-key="$containerKey . '-' . $widgetIndex . '-page'"
                     :hero-media="$hero->pageHeroMedia"
                     :background-image="$hero->pageBackgroundImage"
                     :background-color="$hero->pageBackgroundColor"
@@ -191,21 +190,20 @@
                     :background-position="$hero->pageBackgroundPosition"
                     :background-attachment="$hero->pageBackgroundAttachment"
                     :background-repeat="$hero->pageBackgroundRepeat"
+                    :background-overlay="$hero->pageBackgroundImage && (filled($hero->pageHeroTitle ?: $hero->widgetFallbackTitle) || filled($hero->pageHeroContentHtml)) ? $hero->color : ''"
                     :title="$hero->pageHeroTitle ?: $hero->widgetFallbackTitle"
                     :first="true"
                     :total="1"
-                    container-class="container"
+                    :container-class="$hero->containerClass"
                 >
                     <div class="@lg:py-12 flex items-center py-12 select-text">
                         <x-capell-hero::hero.content
                             :title="$hero->pageHeroTitle ?: $hero->widgetFallbackTitle"
+                            :heading="$hero->pageHeroHeading"
                             :color="$hero->color"
                             size="md"
                             :content_class="'hero-content prose w-full ' . $hero->contentWidthClass"
-                            @class([
-                                'hero-page-content',
-                                'mx-auto' => $hero->contentAlignmentClass === 'items-center text-center',
-                            ])
+                            class="hero-page-content"
                         >
                             @if ($hero->pageHeroContentHtml)
                                 {{ $hero->pageHeroContentHtml }}
@@ -223,4 +221,11 @@
             @endif
         </x-capell-hero::hero.wrapper>
     </section>
+
+    {{-- Said last: a view of somebody's own, or one that fails, leaves the heading to Page content. --}}
+    @if ($saysPageHeading)
+        @php
+            \Capell\Frontend\Facades\Frontend::setFrontendData('hero_shows_page_heading', true);
+        @endphp
+    @endif
 @endif

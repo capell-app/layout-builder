@@ -13,6 +13,8 @@ use Capell\AIOrchestrator\Enums\PageQuestionProblem;
 use Capell\AIOrchestrator\Exceptions\PageQuestionRefusedException;
 use Capell\AIOrchestrator\Support\Ai\AiConnection;
 use Capell\AIOrchestrator\Support\Ai\PrismProvider;
+use Capell\AIOrchestrator\Support\Assistant\AssistantConversation;
+use Capell\AIOrchestrator\Support\Assistant\AssistantWords;
 use Capell\Core\Facades\CapellCore;
 use Capell\LayoutBuilder\Livewire\Filament\LayoutBuilder;
 use Capell\LayoutBuilder\Support\EditorDraft\EditorDraftWorld;
@@ -26,10 +28,16 @@ use Illuminate\Database\Eloquent\Model;
  */
 final class EditorAssistant
 {
+    /** Installed in Capell and switched on. Composer alone brings its views, which end in an error without the script it registers only then. */
+    public static function installed(): bool
+    {
+        return CapellCore::isPackageAvailable('capell-app/ai-orchestrator') && CapellCore::isPackageInstalled('capell-app/ai-orchestrator');
+    }
+
     /** Without the package, without a key, or while a paid service has no monthly limit, the editor shows no sign of an assistant. */
     public static function available(): bool
     {
-        return CapellCore::isPackageAvailable('capell-app/ai-orchestrator') && AiConnection::answersPageQuestions();
+        return CapellCore::isPackageAvailable('capell-app/ai-orchestrator') && self::installed() && AiConnection::answersPageQuestions();
     }
 
     /** What the person is told before they send anything. */
@@ -45,6 +53,21 @@ final class EditorAssistant
         return $provider->hidesContactDetails($siteId)
             ? (string) __('capell-layout-builder::assistant.sent_masked', $service)
             : (string) __('capell-layout-builder::assistant.sent_unmasked', $service);
+    }
+
+    /** The site, when its contact details are sent unhidden. Otherwise nothing. */
+    public static function siteApart(?int $siteId): string
+    {
+        if (! CapellCore::isPackageAvailable('capell-app/ai-orchestrator')) {
+            return '';
+        }
+
+        return app()->make(PrismProvider::class)->hidesContactDetails($siteId) ? '' : (string) $siteId;
+    }
+
+    public static function conversation(): string
+    {
+        return CapellCore::isPackageAvailable('capell-app/ai-orchestrator') ? AssistantConversation::mark() : '';
     }
 
     /**
@@ -69,8 +92,8 @@ final class EditorAssistant
 
         try {
             return ['id' => self::besideTheDraft(static fn (): int => AskAboutPageAction::run($person, $data))];
-        } catch (PageQuestionRefusedException $exception) {
-            return ['problem' => self::inWords($exception->problem, $exception->explanation)];
+        } catch (PageQuestionRefusedException $pageQuestionRefusedException) {
+            return ['problem' => AssistantWords::problem($pageQuestionRefusedException->problem, $pageQuestionRefusedException->explanation)];
         }
     }
 
@@ -85,7 +108,7 @@ final class EditorAssistant
 
         return match (true) {
             $answer->waiting => ['waiting' => true],
-            $answer->problem instanceof PageQuestionProblem => ['problem' => self::inWords($answer->problem, $answer->explanation)],
+            $answer->problem instanceof PageQuestionProblem => ['problem' => AssistantWords::problem($answer->problem, $answer->explanation)],
             default => ['answer' => $answer->answer, 'suggestions' => $answer->suggestions, ...self::changes($editor, $answer)],
         };
     }
@@ -102,9 +125,9 @@ final class EditorAssistant
     /** The package, the key or the monthly limit went away while the editor was open. */
     public static function gone(): string
     {
-        return CapellCore::isPackageAvailable('capell-app/ai-orchestrator') && AiConnection::needsMonthlyLimit()
-            ? (string) __('capell-layout-builder::assistant.problem_no_monthly_limit')
-            : (string) __('capell-layout-builder::assistant.problem_not_connected');
+        return CapellCore::isPackageAvailable('capell-app/ai-orchestrator') && self::installed()
+            ? AssistantWords::gone()
+            : (string) __('capell-layout-builder::assistant.gone');
     }
 
     /**
@@ -140,10 +163,5 @@ final class EditorAssistant
         }
 
         return ['changes' => $changes, 'leftOut' => $answer->leftOut > 0 || count($changes) < count($answer->changes)];
-    }
-
-    private static function inWords(PageQuestionProblem $problem, ?string $explanation): string
-    {
-        return $explanation ?? (string) __('capell-layout-builder::assistant.problem_' . $problem->value);
     }
 }

@@ -10,7 +10,6 @@ use Capell\Core\Models\Media;
 use Capell\Core\Models\Page;
 use Capell\Core\Models\Site;
 use Capell\Core\Models\Translation;
-use Capell\HtmlCache\Actions\ClearCachedUrlsForModelAction;
 use Capell\HtmlCache\Models\CachedModelUrl;
 use Capell\HtmlCache\Support\ModelServing\ModelEventRegistrar;
 use Capell\HtmlCache\Support\ModelServing\RetrievedModelStore;
@@ -21,6 +20,8 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
+
+use function Pest\Laravel\travelTo;
 
 afterEach(function (): void {
     Model::preventAccessingMissingAttributes();
@@ -39,6 +40,7 @@ function renderedPageWithBlockMedia(): array
     Storage::fake('public');
     config()->set('filesystems.disks.public.visibility', 'public');
     config()->set('capell-html-cache.model_event_registration_mode', 'sync');
+
     resolve(ModelEventRegistrar::class)->registerModels();
 
     $language = Language::factory()->create();
@@ -56,6 +58,8 @@ function renderedPageWithBlockMedia(): array
     $page = Page::factory()->site($site)->layout($layout)->withTranslations($language)->create();
     WidgetAsset::factory()->widget($widget)->asset($section)->create(['order' => 1]);
 
+    // Recorded without a request, so by time: for five seconds after a save, a page that shows the record is not kept.
+    travelTo(now()->addSeconds(10));
     // The tracker only records what a request retrieves, so start the render from a clean slate.
     resolve(RetrievedModelStore::class)->flushToUrl('');
     $html = BuildPublicLayoutGraphAction::run($layout, $page, $language, includeHtml: true)->containers[0]->widgets[0]->html ?? '';
@@ -79,6 +83,7 @@ it('clears the cached page when its block media is replaced, deleted, or its alt
     $media = $rendered['media'];
     $translation = $rendered['translation'];
     Queue::fake();
+    expect(CachedModelUrl::query()->where('url', $rendered['url'])->exists())->toBeTrue();
 
     match ($change) {
         'file replaced' => $media->forceFill(['size' => $media->size + 1, 'file_name' => 'acme-mark-v2.png'])->save(),
@@ -88,8 +93,6 @@ it('clears the cached page when its block media is replaced, deleted, or its alt
         default => throw new LogicException('Unknown change.'),
     };
 
-    $subject = $change === 'alt edited' || $change === 'marked decorative' ? $translation : $media;
-
-    ClearCachedUrlsForModelAction::assertPushed(static fn (mixed $action, array $parameters): bool => ($parameters[0] ?? null) === $subject->getMorphClass()
-        && (int) ($parameters[1] ?? 0) === $subject->id);
+    // The page is no longer stored, although nobody works on the queue.
+    expect(CachedModelUrl::query()->where('url', $rendered['url'])->exists())->toBeFalse();
 })->with(['file replaced', 'deleted', 'alt edited', 'marked decorative']);

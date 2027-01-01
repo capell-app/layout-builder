@@ -8,9 +8,7 @@ use Capell\Admin\Actions\Pages\ResolveContentLockHolderNameAction;
 use Capell\Admin\Actions\Pages\ResolvePageEditorProviderAction;
 use Capell\Admin\Contracts\Pages\PageEditorProvider;
 use Capell\Admin\Enums\CapellPermission;
-use Capell\Admin\Enums\PageOpeningChoice;
 use Capell\Admin\Filament\Resources\Pages\PageResource;
-use Capell\Admin\Support\Pages\PageOpeningPreference;
 use Capell\Core\Actions\ContentLocks\AcquireContentLockAction;
 use Capell\Core\Enums\PublishVisibilityStateEnum;
 use Capell\Core\Models\Layout;
@@ -192,45 +190,11 @@ it('refuses someone who can see the page but not edit it', function (): void {
     livewire(VisualEditorPage::class, ['record' => $page->getRouteKey()])->assertForbidden();
 });
 
-it('offers a Visual editor link beside the layout name in the page editor', function (): void {
-    $this->actingAsAdmin();
-    [$page] = visualEditorPageWithLayout();
-
-    get(PageResource::getUrl('edit', ['record' => $page]))
-        ->assertOk()
-        ->assertSee(VisualEditorPage::getUrl(['record' => $page]), escape: false);
-});
-
-it('lets each person choose in the menu behind the arrow to open every page in the page form, with Page details still going there', function (): void {
-    $this->actingAsAdmin();
-    [$page] = visualEditorPageWithLayout();
-    resolve(PageOpeningPreference::class)->choose(auth()->user(), PageOpeningChoice::Editor);
-
-    $editor = livewire(VisualEditorPage::class, ['record' => $page->getRouteKey()])
-        ->assertSeeHtml('data-layout-builder-action="open-pages-in-form"')
-        ->assertSeeText('Always open pages in the page form');
-
-    // Page details goes to the form, whatever was chosen.
-    $screen = $editor->instance();
-    assert($screen instanceof VisualEditorPage);
-    expect($screen->backUrl())->toBe(PageResource::getUrl('edit', ['record' => $page]));
-
-    $bar = livewire(LayoutBuilder::class, ['siteId' => $page->site_id, 'layoutId' => $page->layout_id, 'pageId' => $page->getKey(), 'pageClass' => Page::class, 'fullScreen' => true])
-        ->callAction('openPagesInForm')
-        ->assertNotified(__('capell-layout-builder::message.pages_open_in_form'))
-        ->assertSeeHtml('aria-checked="true"');
-    expect(resolve(PageOpeningPreference::class)->of(auth()->user()))->toBe(PageOpeningChoice::Form);
-
-    $bar->callAction('openPagesInForm');
-    expect(resolve(PageOpeningPreference::class)->of(auth()->user()))->toBeNull();
-});
-
-it('opens a page in the page form, whatever was chosen, when its layout is not one the person may use', function (): void {
+it('offers no visual editor when the layout is not one the person may use', function (): void {
     $this->actingAsAdmin();
     $page = visualEditorPageOnAnotherSitesLayout();
-    resolve(PageOpeningPreference::class)->choose(auth()->user(), PageOpeningChoice::Editor);
 
-    expect(ResolvePageEditorProviderAction::run($page)['url'])->toBe(PageResource::getUrl('edit', ['record' => $page]));
+    expect(resolve(ResolvePageEditorProviderAction::class)->editorUrl($page))->toBeNull();
 });
 
 it('leaves the way into the visual editor out when the page has no layout it may use', function (): void {

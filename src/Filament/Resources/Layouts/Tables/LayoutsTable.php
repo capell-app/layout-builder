@@ -21,6 +21,7 @@ use Capell\LayoutBuilder\Enums\LayoutBulkWidgetOperationType;
 use Capell\LayoutBuilder\Models\LayoutBulkChangeRun;
 use Capell\LayoutBuilder\Models\Widget;
 use Capell\LayoutBuilder\Support\LayoutBuilderPermissionRegistrar;
+use Capell\LayoutBuilder\Support\LayoutBulkChangeOutcome;
 use Capell\LayoutBuilder\Support\LayoutPreviews\LayoutPreviewMetaKey;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Hidden;
@@ -191,7 +192,8 @@ class LayoutsTable extends \Capell\Admin\Filament\Resources\Layouts\Tables\Layou
                     ->description(__('capell-layout-builder::message.review_bulk_change_description'))
                     ->schema([
                         Placeholder::make('preview_summary')
-                            ->label('')
+                            ->label(__('capell-layout-builder::generic.review_bulk_change'))
+                            ->hiddenLabel()
                             ->content(fn (Get $get): HtmlString => self::bulkChangePreviewHtml($get)),
                     ]),
             ])
@@ -241,13 +243,7 @@ class LayoutsTable extends \Capell\Admin\Filament\Resources\Layouts\Tables\Layou
                     return;
                 }
 
-                Notification::make()
-                    ->title(__('capell-layout-builder::message.bulk_change_applied'))
-                    ->body(__('capell-layout-builder::message.bulk_change_applied_body', [
-                        'count' => self::integerValue($summary['applied_layouts'] ?? null),
-                    ]))
-                    ->success()
-                    ->send();
+                LayoutBulkChangeOutcome::notification($summary)->send();
             });
     }
 

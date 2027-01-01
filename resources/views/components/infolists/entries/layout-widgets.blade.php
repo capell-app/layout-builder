@@ -21,7 +21,7 @@
             @if ($widget !== null)
                 <div class="mt-4 flex items-center justify-between">
                     <p class="text-sm font-medium text-gray-500">
-                        Type:
+                        {{ __('capell-layout-builder::form.type') }}:
                         <span class="text-green-600">
                             {{ $widget->getMetaComponentType() }}
                         </span>

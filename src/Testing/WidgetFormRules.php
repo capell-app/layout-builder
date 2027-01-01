@@ -14,6 +14,7 @@ use Filament\Forms\Components\Hidden;
 use Filament\Schemas\Components\Component;
 use Filament\Schemas\Schema;
 use Illuminate\Contracts\Support\Htmlable;
+use Illuminate\Support\Arr;
 
 /**
  * What the form of a widget has to keep to in the visual editor's panel. A package with widgets of its own calls it in
@@ -24,9 +25,10 @@ final class WidgetFormRules
     /** @return list<string> what is wrong with the form of the open widget, in words; nothing when it is right */
     public static function broken(mixed $editor): array
     {
-        $panel = $editor instanceof LayoutBuilder ? $editor->getSchema('inspectorWidgetForm') : null;
+        $panel = $editor instanceof LayoutBuilder && $editor->inspectorWidgetData !== null ? $editor->getSchema('inspectorWidgetForm') : null;
 
-        if (! $panel instanceof Schema || $panel->getComponents() === []) {
+        // An open form may be empty: a widget that shows the page's own text has nothing to change beside the page.
+        if (! $panel instanceof Schema) {
             return ['No form is open'];
         }
 
@@ -78,7 +80,7 @@ final class WidgetFormRules
                 self::read(self::visible($component->moreSchema()), $more, $names, $labels);
             } elseif ($component instanceof RepeaterTabs) {
                 // One language is in front, and all of its fields are.
-                self::read(self::visible(array_first($component->getItems())), $in, $names, $labels);
+                self::read(self::visible(Arr::first($component->getItems())), $in, $names, $labels);
             } elseif ($component instanceof Field) {
                 $labels[] = ['label' => self::text($component->getLabel()), 'in' => $in];
             } else {

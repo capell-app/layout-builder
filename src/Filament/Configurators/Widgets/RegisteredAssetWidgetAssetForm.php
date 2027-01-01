@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Capell\LayoutBuilder\Filament\Configurators\Widgets;
 
 use Capell\Admin\Facades\CapellAdmin;
+use Capell\Admin\Filament\Components\Forms\KeepsUnshownValues;
 use Capell\LayoutBuilder\Bridges\PublishingStudio\WidgetItemDraftBridge;
 use Capell\LayoutBuilder\Models\WidgetAsset;
 use Filament\Schemas\Schema;
@@ -30,7 +31,7 @@ class RegisteredAssetWidgetAssetForm extends AbstractWidgetAssetConfigurator
             $assetConfigurator->record($record->asset);
         }
 
-        return $asset->formClass::configure($assetConfigurator)->getComponents();
+        return [...$asset->formClass::configure($assetConfigurator)->getComponents(), KeepsUnshownValues::make()];
     }
 
     #[Override]

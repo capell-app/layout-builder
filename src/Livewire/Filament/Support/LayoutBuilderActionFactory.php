@@ -12,6 +12,7 @@ use Capell\Admin\Support\AdminSurfaceLookup;
 use Capell\Core\Facades\CapellCore;
 use Capell\Core\Models\Blueprint;
 use Capell\Core\Models\Layout;
+use Capell\Core\Models\Page;
 use Capell\Core\Models\Site;
 use Capell\Core\Models\Translation;
 use Capell\LayoutBuilder\Actions\MergeWidgetMetadataAction;
@@ -30,6 +31,8 @@ use Capell\LayoutBuilder\Livewire\Filament\WidgetPicker;
 use Capell\LayoutBuilder\Models\Widget;
 use Capell\LayoutBuilder\Models\WidgetAsset;
 use Capell\LayoutBuilder\Support\Canvas\PanelFormState;
+use Capell\LayoutBuilder\Support\ContentRights\WidgetContentAccess;
+use Capell\LayoutBuilder\Support\ContentRights\WidgetContentFields;
 use Capell\LayoutBuilder\Support\EditorDraft\EditorDraftWorld;
 use Capell\LayoutBuilder\Support\LayoutReviewGuard;
 use Capell\LayoutBuilder\Support\PageHeadline;
@@ -61,6 +64,7 @@ use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Foundation\Auth\User as AuthenticatedUser;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\HtmlString;
+use Illuminate\Support\Js;
 use LogicException;
 use RuntimeException;
 use Throwable;
@@ -451,19 +455,31 @@ final class LayoutBuilderActionFactory
             ->label(__('capell-layout-builder::button.edit_widget'))
             ->tooltip(__('capell-layout-builder::button.edit_widget'))
             ->button()
-            ->slideOver()
+            // Escape and Cancel ask before typed text is lost, so the window's own ways to close are off.
             ->closeModalByClickingAway(false)
+            ->closeModalByEscaping(false)
+            ->modalCloseButton(false)
+            ->stickyModalHeader()
+            ->stickyModalFooter()
+            ->extraModalWindowAttributes(static fn (): array => self::fullScreenWindow('widget-full-screen'))
+            ->modalCancelAction(static fn (Action $action): Action => $action->alpineClickHandler('leave()'))
             ->icon('heroicon-o-pencil')
             ->color('gray')
             ->size(Size::Small)
-            ->modalWidth(Width::ScreenLarge)
+            ->modalWidth(Width::Screen)
             ->record(
                 fn (array $arguments): ?Widget => $this->livewire->isContainerWidgetMissing($arguments['containerKey'], $arguments['widgetIndex'])
                     ? null
                     : $this->livewire->getContainerWidget($arguments['containerKey'], $arguments['widgetIndex']),
             )
             ->modalHeading(fn (Widget $record): string => $record->name)
-            ->modalDescription(__('capell-layout-builder::message.edit_widget_linked'))
+            ->modalDescription(fn (Widget $record): HtmlString => new HtmlString(view('capell-layout-builder::filament.actions.widget-form-head', [
+                'summary' => $this->livewire->widgetSummary($record),
+                'source' => $this->livewire->widgetSource($record),
+                'mayAddItems' => ! $this->livewire->changesOnlyContentOf($record),
+                'mayMakeOwnCopy' => $this->livewire->canEditLayout(),
+                'url' => $this->livewire->widgetUrl($record),
+            ])->render()))
             ->modalSubmitActionLabel(
                 fn (array $arguments): string => __(
                     $this->isDraftableAssetType($arguments)
@@ -494,6 +510,10 @@ final class LayoutBuilderActionFactory
                 $this->livewire->assertCanUpdateLayout();
                 $this->livewire->assertCanChangeSharedWidget($record);
 
+                if ($this->livewire->refusesWhilePageIsHeld()) {
+                    $action->halt();
+                }
+
                 // Reading the form saves the widget's translations, so a headline that cannot be saved stops it here.
                 $rawState = $this->livewire->getLayoutBuilderMountedActionSchema()?->getRawState();
 
@@ -506,6 +526,47 @@ final class LayoutBuilderActionFactory
                     $action->halt();
                 }
 
+                $action->success();
+            });
+    }
+
+    /** The page's own text over the page, with the fields the page form has for it. */
+    public function editPageTextAction(): Action
+    {
+        return Action::make('editPageText')
+            ->label(__('capell-layout-builder::button.edit_page_text'))
+            ->hidden(fn (): bool => ! $this->livewire->pageText()->page() instanceof Page)
+            ->closeModalByClickingAway(false)
+            ->closeModalByEscaping(false)
+            ->modalCloseButton(false)
+            ->stickyModalHeader()
+            ->stickyModalFooter()
+            ->extraModalWindowAttributes(static fn (): array => self::fullScreenWindow('page-text'))
+            ->modalCancelAction(static fn (Action $action): Action => $action->alpineClickHandler('leave()'))
+            ->modalWidth(Width::Screen)
+            ->modalHeading(fn (): string => (string) __('capell-layout-builder::form.page_text_heading', ['page' => (string) $this->livewire->pageText()->page()?->name]))
+            ->modalDescription(fn (): HtmlString => new HtmlString(view('capell-layout-builder::filament.actions.page-text-head', [
+                'url' => $this->livewire->pageWordsUrl(),
+                'refusal' => $this->livewire->pageText()->refusal(),
+            ])->render()))
+            ->modalSubmitActionLabel(__('capell-layout-builder::button.save_changes'))
+            ->modalSubmitAction(fn (Action $action): Action => $action->visible($this->livewire->pageText()->refusal() === null))
+            ->successNotificationTitle(fn (): string => $this->livewire->savedText('capell-layout-builder::message.page_text_saved'))
+            ->record(fn (): ?Page => $this->livewire->pageText()->page())
+            ->schema(fn (Schema $schema): Schema => $this->livewire->pageText()->form($schema)->disabled($this->livewire->pageText()->refusal() !== null))
+            ->mountUsing(function (Schema $schema): void {
+                // An empty state makes Filament read the stored rows. Without one it only puts the defaults in.
+                $schema->fill([]);
+                $this->livewire->openPageText($schema);
+            })
+            // Filament writes the text while it reads the form, before the action runs.
+            ->beforeFormValidated(function (Action $action): void {
+                if (! $this->livewire->pageTextMayBeSaved()) {
+                    $action->halt();
+                }
+            })
+            ->action(function (Action $action): void {
+                $this->livewire->pageTextWasSaved();
                 $action->success();
             });
     }
@@ -918,7 +979,7 @@ final class LayoutBuilderActionFactory
                 'class' => 'whitespace-nowrap',
                 'x-cloak' => '',
                 'x-show' => new HtmlString(
-                    sprintf("selectedRecords['%s'][%s].length", $arguments['containerKey'], $arguments['widgetIndex']),
+                    sprintf('selectedRecords[%s][%s].length', Js::from($arguments['containerKey']), Js::from($arguments['widgetIndex'])),
                 ),
             ])
             ->successNotificationTitle(__('capell-layout-builder::message.assets_removed_save_layout'))
@@ -1036,7 +1097,7 @@ final class LayoutBuilderActionFactory
                 $livewire->togglePageAssets(
                     $arguments['containerKey'],
                     $arguments['widgetIndex'],
-                    page: $hasPageAssets ? $livewire->page : null,
+                    page: $hasPageAssets ? null : $livewire->page,
                 );
 
                 $action->success();
@@ -1045,8 +1106,7 @@ final class LayoutBuilderActionFactory
 
     public function saveWidgetHeading(Widget $record, string $heading): bool
     {
-        $this->livewire->assertCanUpdateLayout();
-        $this->livewire->assertCanChangeSharedWidget($record);
+        $this->livewire->assertCanChangeWidget($record);
 
         $translation = $record->translation;
 
@@ -1072,26 +1132,25 @@ final class LayoutBuilderActionFactory
      */
     public function saveWidgetForm(Schema $configurator, Widget $record, array $data): bool
     {
-        $this->livewire->assertCanUpdateLayout();
-
         $this->livewire->ensureLoaded();
 
-        $this->livewire->assertCanChangeSharedWidget($record);
+        $this->livewire->assertCanChangeWidget($record);
 
         $headlines = new PageHeadline($this->livewire);
 
         try {
             $headline = $headlines->requested($record, $data);
+            $formatted = $headlines->requestedFormatted($record, $data);
             $data = PageHeadline::without($data);
-            $data['meta'] = $this->widgetMetaToStore($configurator, $record, $data);
+            $data = $this->widgetDataToStore($configurator, $record, $data);
 
-            DB::transaction(function () use ($configurator, $record, $data, $headline, $headlines): void {
+            DB::transaction(function () use ($configurator, $record, $data, $headline, $formatted, $headlines): void {
                 $configurator->saveRelationships();
 
                 $record->update($data);
 
-                if ($headline !== null) {
-                    $headlines->write($headline);
+                if ($headline !== null || $formatted !== null) {
+                    $headlines->write($headline, formatted: $formatted);
                 }
             });
         } catch (PageHeadlineNotSavedException $pageHeadlineNotSavedException) {
@@ -1115,7 +1174,7 @@ final class LayoutBuilderActionFactory
     public function widgetAsTyped(Schema $configurator, Widget $record, array $data): Widget
     {
         $data = PanelFormState::withoutChosenFiles(PageHeadline::without($data), $record->attributesToArray());
-        $data['meta'] = $this->widgetMetaToStore($configurator, $record, $data);
+        $data = $this->widgetDataToStore($configurator, $record, $data);
 
         $copy = clone $record;
 
@@ -1131,7 +1190,9 @@ final class LayoutBuilderActionFactory
     public function headlineAllowsSave(Widget $record, array $rawState): bool
     {
         try {
-            new PageHeadline($this->livewire)->requested($record, $rawState);
+            $headlines = new PageHeadline($this->livewire);
+            $headlines->requested($record, $rawState);
+            $headlines->requestedFormatted($record, $rawState);
         } catch (PageHeadlineNotSavedException $pageHeadlineNotSavedException) {
             $this->refuseHeadline($pageHeadlineNotSavedException);
 
@@ -1190,8 +1251,9 @@ final class LayoutBuilderActionFactory
      * the item's words and pictures.
      *
      * @param  array<array-key, mixed>  $arguments
+     * @param  bool  $wordsOnly  for a form with the item's words and none of its settings: the right to edit content is enough
      */
-    public function assertCanChangeWidgetAssetContent(WidgetAsset $record, array $arguments): void
+    public function assertCanChangeWidgetAssetContent(WidgetAsset $record, array $arguments, bool $wordsOnly = false): void
     {
         $this->livewire->assertCanEditContent();
         $this->livewire->assertChangesDoNotNeedReview();
@@ -1203,7 +1265,9 @@ final class LayoutBuilderActionFactory
 
         throw_unless($stored instanceof WidgetAsset && $item instanceof Model && $actor instanceof Authenticatable, AuthorizationException::class);
 
-        WidgetItemAccess::assertCanChange($actor, $item);
+        $byContentRight = $wordsOnly && $this->livewire->mayEditContentInDraft();
+
+        WidgetItemAccess::assertCanChange($actor, $item, $byContentRight);
 
         // A draft of the item goes to review by itself and leaves what is published alone.
         if (! WidgetItemDraftBridge::keepsDraftsOf($item)) {
@@ -1219,7 +1283,7 @@ final class LayoutBuilderActionFactory
             ->all();
 
         foreach (Widget::query()->whereKey($sharedOwnerIds)->get() as $sharedOwner) {
-            throw_unless(SharedWidgetAccess::reachesOnlyOwnSites($actor, $sharedOwner), AuthorizationException::class);
+            throw_unless($byContentRight ? WidgetContentAccess::reachesOnlyOwnSites($actor, $sharedOwner) : SharedWidgetAccess::reachesOnlyOwnSites($actor, $sharedOwner), AuthorizationException::class);
         }
     }
 
@@ -1414,6 +1478,57 @@ final class LayoutBuilderActionFactory
     }
 
     /**
+     * What the browser keeps while the full-screen form is open: what it held at the first key or click. Filament puts
+     * it into the page as it is, so there is no double quote in it.
+     */
+    /** @return array<string, string> */
+    private static function fullScreenWindow(string $surface): array
+    {
+        return [
+            'data-layout-builder-surface' => $surface,
+            'x-data' => self::asksBeforeLeaving(),
+            'x-on:pointerdown.capture' => 'remember()',
+            'x-on:keydown.capture' => 'remember()',
+            'x-on:input.capture' => 'remember()',
+            // Before the editor behind it, whose own Escape lets the widget go.
+            'x-on:keydown.window.capture.escape' => 'isTopmost() && leaveByEscape($event)',
+        ];
+    }
+
+    private static function asksBeforeLeaving(): string
+    {
+        $question = Js::from(__('capell-layout-builder::message.leave_widget_form'));
+
+        return <<<JS
+            {
+                held: null,
+                // The click was on the page behind, which would keep every key pressed. A field takes the focus only once it is
+                // drawn, and a text with a toolbar comes later than the rest: the words that were clicked are waited for.
+                init() { this.\$nextTick(() => this.takeFocus(20)) },
+                takeFocus(tries) {
+                    const body = this.\$el.querySelector('.fi-modal-content')
+                    if (! this.\$el.isConnected) return
+                    if (body?.contains(document.activeElement)) return
+                    const fields = Array.from(body?.querySelectorAll(':is(input:not([type=hidden]), textarea, [contenteditable=true])') ?? [])
+                    const clicked = window.capellClickedWords?.trim()
+                    const holding = clicked ? fields.find((field) => (field.value ?? field.textContent).includes(clicked)) : null
+                    if (holding ?? (clicked ? tries < 10 : true)) (holding ?? fields[0])?.focus({ preventScroll: ! holding })
+                    if (holding) (Array.from(holding.children).find((block) => block.textContent.includes(clicked)) ?? holding).scrollIntoView({ block: 'center' })
+                    if (tries > 0) window.setTimeout(() => this.takeFocus(tries - 1), 100)
+                },
+                typed() { return JSON.stringify(this.\$wire.mountedActions?.[0]?.data ?? null) },
+                remember() { this.held ??= this.typed() },
+                leave() { if ([null, this.typed()].includes(this.held) ? true : window.confirm({$question})) this.close() },
+                leaveByEscape(event) {
+                    if (event.target.closest('[role=combobox][aria-expanded=true], [role=listbox], .fi-dropdown')) return
+                    event.stopPropagation()
+                    this.leave()
+                },
+            }
+            JS;
+    }
+
+    /**
      * Only what was changed. The form knows some of a widget's settings and shows a missing one as empty, or as the page
      * behaves, so storing it as it stands would lose the others and fix what nobody chose.
      *
@@ -1444,6 +1559,21 @@ final class LayoutBuilderActionFactory
         );
 
         return MergeWidgetMetadataAction::run($stored, $submitted) ?: null;
+    }
+
+    /**
+     * Of somebody who may change only a widget's content nothing else is taken, whatever the browser sent.
+     *
+     * @param  array<array-key, mixed>  $data
+     * @return array<array-key, mixed>
+     */
+    private function widgetDataToStore(Schema $configurator, Widget $record, array $data): array
+    {
+        $meta = $this->widgetMetaToStore($configurator, $record, $data);
+
+        return $this->livewire->changesOnlyContentOf($record)
+            ? ['meta' => WidgetContentFields::put($record, is_array($record->meta) ? $record->meta : [], $meta ?? []) ?: null]
+            : [...$data, 'meta' => $meta];
     }
 
     private function saysNothing(mixed $value): bool
@@ -1512,7 +1642,7 @@ final class LayoutBuilderActionFactory
 
         $widget = $this->livewire->getContainerWidget($containerKey, $widgetIndex);
 
-        $order = $this->livewire->countWidgetAssets($containerKey, $widgetIndex) + 1;
+        $order = $this->livewire->nextWidgetAssetOrder($containerKey, $widgetIndex);
 
         /** @var WidgetAsset $widgetAsset */
         $widgetAsset = $configurator->getRecord();

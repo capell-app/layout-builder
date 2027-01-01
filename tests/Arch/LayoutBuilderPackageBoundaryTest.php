@@ -61,7 +61,6 @@ it('keeps optional package integrations behind explicit gates', function (): voi
         'src/LayoutBuilderServiceProvider.php',
         'src/Livewire/Filament/Support/LayoutBuilderActionFactory.php',
         'src/Support/Creator/TypeCreator.php',
-        'src/Bridges/FrontendAuthoring/',
         'src/Bridges/HtmlCache/',
         'src/Bridges/PublishingStudio/',
         'src/ContentSections/Bridges/',
@@ -78,8 +77,6 @@ it('keeps optional package integrations behind explicit gates', function (): voi
         'WorkspaceContext::class',
         'WorkspaceRegistry::class',
         'ClearCachedUrlsForModelAction::class',
-        'EditableRegionEditorSurface::class',
-        'EditorSurfaceRegistry::class',
     ];
 
     $violations = collect((new Finder)->files()->in($sourcePath)->name('*.php'))

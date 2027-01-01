@@ -5,27 +5,17 @@ declare(strict_types=1);
 use Capell\Admin\Data\AdminAssetData;
 use Capell\Admin\Facades\CapellAdmin;
 use Capell\Core\Data\AssetData;
-use Capell\Core\Enums\PageEditingMode;
 use Capell\Core\Facades\CapellCore;
 use Capell\Core\Models\Language;
 use Capell\Core\Models\Layout;
 use Capell\Core\Models\Page;
-use Capell\Core\Models\PageUrl;
 use Capell\Core\Models\Site;
 use Capell\Core\Models\SiteDomain;
 use Capell\Core\Models\Translation;
 use Capell\Core\Support\Publishing\PublishSentinel;
-use Capell\Frontend\Contracts\AdminAccessCheckerInterface;
-use Capell\FrontendAuthoring\Enums\EditableRegionSurface;
-use Capell\FrontendAuthoring\Http\Controllers\EditRegionController;
-use Capell\FrontendAuthoring\Support\EditableRegionSigner;
-use Capell\FrontendAuthoring\Support\EditorSurfaceRegistry;
-use Capell\FrontendAuthoring\Support\EditorSurfaces\FieldEditorSurface;
 use Capell\HtmlCache\Models\CachedModelUrl;
 use Capell\HtmlCache\Support\Cache\HtmlCachePathResolver;
 use Capell\LayoutBuilder\Actions\BuildLayoutBuilderTreeAction;
-use Capell\LayoutBuilder\Bridges\FrontendAuthoring\LayoutBuilderEditableRegionContributor;
-use Capell\LayoutBuilder\Bridges\FrontendAuthoring\LayoutBuilderEditorSurface;
 use Capell\LayoutBuilder\Data\AdminWidgetPreviewData;
 use Capell\LayoutBuilder\Livewire\Filament\LayoutBuilder;
 use Capell\LayoutBuilder\Models\Widget;
@@ -42,12 +32,10 @@ use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
 use Filament\Notifications\Notification;
 use Illuminate\Auth\AuthenticationException;
-use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
-use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 use Spatie\Permission\Models\Permission;
@@ -756,186 +744,6 @@ it('clears cached pages affected by frontend authoring widget edits', function (
         expect(Storage::disk('page_cache')->exists($cachePath))->toBeFalse()
             ->and(CachedModelUrl::query()->where('url', $url)->exists())->toBeFalse();
     }
-});
-
-it('contributes frontend authoring regions for page layout widgets and widget assets', function (): void {
-    $language = Language::factory()->create();
-    $site = Site::factory()->create(['language_id' => $language->getKey()]);
-    $siteDomain = SiteDomain::factory()
-        ->for($site)
-        ->for($language)
-        ->create([
-            'scheme' => 'https',
-            'domain' => 'example.test',
-            'path' => null,
-            'status' => true,
-        ]);
-    $widget = Widget::factory()->create(['key' => 'hero', 'name' => 'Hero banner']);
-    $layout = Layout::factory()->site($site)->create(['containers' => [
-        'main' => ['widgets' => [
-            ['widget_key' => $widget->key, 'occurrence' => 1],
-        ]],
-    ]]);
-    $page = Page::factory()->for($site)->create([
-        'layout_id' => $layout->getKey(),
-    ]);
-    $translation = Translation::factory()
-        ->translatable($page)
-        ->language($language)
-        ->create();
-    $pageUrl = PageUrl::factory()
-        ->site($site)
-        ->language($language)
-        ->page($page)
-        ->create(['url' => '/layout-authoring']);
-
-    $page->setRelation('translation', $translation);
-    $pageUrl->setRelation('pageable', $page);
-    $pageUrl->setRelation('siteDomain', $siteDomain);
-
-    $regions = (new LayoutBuilderEditableRegionContributor)($pageUrl);
-
-    expect($regions)->toHaveCount(3)
-        ->and(collect($regions)->pluck('surface')->unique()->values()->all())->toBe([EditableRegionSurface::LayoutBuilder])
-        ->and(collect($regions)->pluck('field')->all())->toBe(['layout', 'widget', 'assets'])
-        ->and($regions[1]->selector)->toBe(LayoutBuilderEditableRegionContributor::widgetSelector((int) $layout->getKey(), 'main', 0))
-        ->and($regions[1]->context)->toMatchArray([
-            'layoutId' => $layout->getKey(),
-            'siteId' => $site->getKey(),
-            'pageId' => $page->getKey(),
-            'pageClass' => Page::class,
-            'initialContainerKey' => 'main',
-            'initialWidgetIndex' => 0,
-        ]);
-
-    $payload = resolve(EditableRegionSigner::class)->decode(resolve(EditableRegionSigner::class)->encode($regions[1]));
-
-    expect($payload->surface)->toBe(EditableRegionSurface::LayoutBuilder)
-        ->and($payload->target)->toBe('layout.widget.main.0');
-});
-
-it('opens the widget that was clicked on the page when a widget before it is hidden', function (): void {
-    // Bug caught: the page leaves the hidden widget out and the editor counts it, so Edit opened the hidden one.
-    $language = Language::factory()->create();
-    $site = Site::factory()->create(['language_id' => $language->getKey()]);
-    $siteDomain = SiteDomain::factory()->for($site)->for($language)->create(['scheme' => 'https', 'domain' => 'example.test', 'path' => null, 'status' => true]);
-    $hidden = Widget::factory()->create(['key' => 'opening-hours', 'name' => 'Opening hours']);
-    $shown = Widget::factory()->create(['key' => 'reviews', 'name' => 'Reviews']);
-    $layout = Layout::factory()->site($site)->create(['containers' => [
-        'main' => ['widgets' => [
-            ['widget_key' => $hidden->key, 'occurrence' => 1, 'meta' => ['hidden' => true]],
-            ['widget_key' => $shown->key, 'occurrence' => 1],
-        ]],
-    ]]);
-    $page = Page::factory()->for($site)->create(['layout_id' => $layout->getKey()]);
-    $page->setRelation('translation', Translation::factory()->translatable($page)->language($language)->create());
-    $pageUrl = PageUrl::factory()->site($site)->language($language)->page($page)->create(['url' => '/hidden-before']);
-    $pageUrl->setRelation('pageable', $page);
-    $pageUrl->setRelation('siteDomain', $siteDomain);
-
-    $regions = (new LayoutBuilderEditableRegionContributor)($pageUrl);
-
-    // On the page it is the first widget, in the editor the second.
-    expect($regions)->toHaveCount(3)
-        ->and($regions[1]->recordKey)->toBe($shown->getKey())
-        ->and($regions[1]->selector)->toBe(LayoutBuilderEditableRegionContributor::widgetSelector((int) $layout->getKey(), 'main', 0))
-        ->and($regions[1]->context['initialWidgetIndex'])->toBe(1)
-        ->and($regions[2]->context['initialWidgetIndex'])->toBe(1);
-});
-
-it('contributes no frontend authoring layout regions for a page whose form is title and content only', function (): void {
-    $language = Language::factory()->create();
-    $site = Site::factory()->create(['language_id' => $language->getKey()]);
-    $widget = Widget::factory()->create(['key' => 'hero', 'name' => 'Hero banner']);
-    $layout = Layout::factory()->site($site)->create(['containers' => [
-        'main' => ['widgets' => [['widget_key' => $widget->key, 'occurrence' => 1]]],
-    ]]);
-    $page = Page::factory()->for($site)->create([
-        'layout_id' => $layout->getKey(),
-        'meta' => [PageEditingMode::META_KEY => PageEditingMode::Simple->value],
-    ]);
-    $siteDomain = SiteDomain::factory()->for($site)->for($language)->create(['scheme' => 'https', 'domain' => 'example.test', 'path' => null, 'status' => true]);
-    $pageUrl = PageUrl::factory()->site($site)->language($language)->page($page)->create(['url' => '/title-and-content']);
-    $pageUrl->setRelation('pageable', $page);
-    $pageUrl->setRelation('siteDomain', $siteDomain);
-
-    expect((new LayoutBuilderEditableRegionContributor)($pageUrl))->toBe([]);
-});
-
-it('renders the signed frontend authoring layout builder editor surface', function (): void {
-    view()->addNamespace('capell', __DIR__ . '/../../../../frontend-authoring/resources/views');
-
-    app()->instance(AdminAccessCheckerInterface::class, new readonly class implements AdminAccessCheckerInterface
-    {
-        public function isAdmin(Authenticatable $user): bool
-        {
-            return true;
-        }
-    });
-    $registry = new EditorSurfaceRegistry;
-    $registry->register(new FieldEditorSurface);
-    $registry->register(new LayoutBuilderEditorSurface);
-
-    app()->instance(EditorSurfaceRegistry::class, $registry);
-    if (! Route::has('capell-frontend.authoring.edit')) {
-        Route::get('authoring/regions/{payload}', EditRegionController::class)
-            ->middleware(['web', 'auth', 'signed'])
-            ->name('capell-frontend.authoring.edit');
-    }
-
-    Gate::before(fn (Authenticatable $user, string $ability): ?bool => $ability === 'frontend-authoring.edit' ? true : null);
-
-    $language = Language::factory()->create();
-    $site = Site::factory()->create(['language_id' => $language->getKey()]);
-    $siteDomain = SiteDomain::factory()
-        ->for($site)
-        ->for($language)
-        ->create([
-            'scheme' => 'https',
-            'domain' => 'example.test',
-            'path' => null,
-            'status' => true,
-        ]);
-    $widget = Widget::factory()->create(['key' => 'hero', 'name' => 'Hero banner']);
-    $layout = Layout::factory()->site($site)->create(['containers' => [
-        'main' => ['widgets' => [
-            ['widget_key' => $widget->key, 'occurrence' => 1],
-        ]],
-    ]]);
-    $page = Page::factory()->for($site)->create([
-        'layout_id' => $layout->getKey(),
-    ]);
-    $translation = Translation::factory()
-        ->translatable($page)
-        ->language($language)
-        ->create();
-    $pageUrl = PageUrl::factory()
-        ->site($site)
-        ->language($language)
-        ->page($page)
-        ->create(['url' => '/layout-authoring']);
-
-    $page->setRelation('translation', $translation);
-    $pageUrl->setRelation('pageable', $page);
-    $pageUrl->setRelation('siteDomain', $siteDomain);
-
-    $regions = (new LayoutBuilderEditableRegionContributor)($pageUrl);
-    $signedUrl = resolve(EditableRegionSigner::class)->signedEditUrl($regions[1]);
-
-    $response = $this->get($signedUrl);
-
-    $response
-        ->assertOk()
-        ->assertSee('capell-layout-builder-authoring')
-        ->assertSee('css/capell-layout-builder/capell-layout-builder-filament.css')
-        ->assertSee('capell-authoring:editor-loaded')
-        ->assertSee('capell-layout-builder-authoring-saved')
-        ->assertSee('Hero banner');
-
-    $response
-        ->assertElementExists('html.fi[lang="en"]')
-        ->assertElementExists('[x-cloak]')
-        ->assertElementExists('[wire\:snapshot]');
 });
 
 it('resolves the saved admin widget preview view without checking the filesystem', function (): void {

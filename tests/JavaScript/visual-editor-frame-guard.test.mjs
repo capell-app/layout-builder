@@ -44,6 +44,11 @@ const canvas = `<!doctype html><html><head><style>
     </script>
     <script src="/livewire.js" data-csrf="x" data-update-uri="/livewire/update"></script></body></html>`
 
+// What the iframe does when its page has loaded, as the editor's own page says it.
+const onLoad = read(`${views}canvas.blade.php`).match(
+    /x-ref="canvasFrame"\s+x-on:load="([^"]*)"/,
+)[1]
+
 const editor = `<!doctype html><html><body style="margin: 0">
     <iframe id="frame" ${sandbox} style="border: 0; width: 1280px; height: 700px"></iframe>
     <script>
@@ -66,11 +71,11 @@ const editor = `<!doctype html><html><body style="margin: 0">
             wanted: [], menus: [], mayLeaveInspectorText: () => true, closeInspectorMenus() {},
             wantInspectorField(words) { this.wanted.push(words) },
             showMoreFor(element) { this.menus.push(element.dataset.clbPreviewNode) },
-            applyThemePreview() {}, mayLeaveThemeRail: () => true, handleEscape() {}, markSelectedTreeNode() {}, scrollSelectedTreeNodeIntoView() {}, fitCanvasFrame() {},
+            applyThemePreview() {}, mayLeaveThemeRail: () => true, handleEscape() {}, markSelectedTreeNode() {}, scrollSelectedTreeNodeIntoView() {}, fitCanvasFrame() {}, followCanvasLoad() {},
             previewContainerActions: { main: { domId: 'dom-main', containerKey: 'main', label: 'Main', position: 0, widgetCount: 1, canEditLayout: true, canToggleHidden: true } },
             previewWidgetActions: { list: { domId: 'dom-list', containerKey: 'main', widgetIndex: 0, label: 'Site map', canEditLayout: true } },
         };
-        frame.addEventListener('load', () => { window.loads = (window.loads || 0) + 1; editor.prepareCanvasFrame() });
+        frame.addEventListener('load', () => { window.loads = (window.loads || 0) + 1; with (editor) { ${onLoad} } });
         editor.syncCanvasFrame();
     </script></body></html>`
 
@@ -171,6 +176,132 @@ test('while the page loads again, the canvas says so', async (t) => {
     assert.deepEqual(await seen(), ['visible', 'true', true])
     await page.waitForFunction(() => window.loads === 2)
     assert.deepEqual(await seen(), ['hidden', 'false', false])
+})
+
+// Everything a page can wait for, on addresses that answer only when the test says so.
+const openSlowCanvas = async (t) => {
+    const context = await browser.newContext({
+        viewport: { width: 1280, height: 720 },
+    })
+    const held = new Map()
+    const slow = canvas
+        .replace(
+            '<style>',
+            `<link rel="stylesheet" href="/slow.css"><link rel="stylesheet" href="/print.css" media="print">
+            <script defer src="/slow.js"></script><script async src="/slow-too.js"></script>
+            <style>@font-face { font-family: Slow; src: url(/slow.woff2); } h2 { font-family: Slow, serif; }`,
+        )
+        .replace('<header>', '<img src="/slow.png" alt=""><header>')
+
+    t.after(() => context.close())
+    await context.route('**/*', (route) => {
+        const { pathname } = new URL(route.request().url())
+
+        if (/^\/(slow|print)/.test(pathname)) {
+            held.set(pathname, route)
+
+            return
+        }
+
+        return route.fulfill(
+            pathname === '/livewire.js'
+                ? { contentType: 'text/javascript', body: livewire }
+                : {
+                      contentType: 'text/html',
+                      body: pathname === '/' ? editor : slow,
+                  },
+        )
+    })
+
+    const page = await context.newPage()
+
+    page.setDefaultTimeout(5000)
+    await page.goto(`${origin}/`, { waitUntil: 'commit' })
+
+    while (!held.has('/slow.css')) await page.waitForTimeout(20)
+
+    return {
+        page,
+        frame: page.frames()[1],
+        isLoading: () =>
+            page.evaluate(() => window.editor.$refs.canvasFrame.inert),
+        answer: (path, response) => held.get(path).fulfill(response),
+        fail: (path) => held.get(path).abort(),
+        ready: () =>
+            page.waitForFunction(() => !window.editor.$refs.canvasFrame.inert),
+        loads: () => page.evaluate(() => window.loads ?? 0),
+    }
+}
+
+test('a picture, font or script that never answers does not keep anybody out of the page', async (t) => {
+    // Bug caught: "Loading the page…" stayed until the last picture had come, however long that took.
+    const slow = await openSlowCanvas(t)
+    const { page, frame } = slow
+
+    // Without its styles the page would look broken.
+    await page.waitForTimeout(200)
+    assert.equal(await slow.isLoading(), true)
+
+    await slow.answer('/slow.css', {
+        contentType: 'text/css',
+        body: '#dom-list { background: rgb(1, 2, 3) }',
+    })
+    await slow.ready()
+    assert.equal(await slow.loads(), 0, 'the picture is still on its way')
+
+    await page.mouse.click(...(await middle(frame, 'card')))
+    assert.deepEqual(
+        await page.evaluate(() => [
+            window.editor.selectedNode,
+            window.editor.wanted,
+        ]),
+        ['list', ['Card']],
+    )
+
+    await frame.locator('#dom-list').focus()
+    await page.keyboard.press('Enter')
+    assert.equal(
+        await frame.evaluate(() =>
+            Boolean(document.activeElement.closest('.clb-canvas-widget')),
+        ),
+        true,
+    )
+
+    // The rest comes in after all: what was chosen stays, and a section a script drew again can be chosen too.
+    await slow.answer('/slow.js', {
+        contentType: 'text/javascript',
+        body: `const list = document.getElementById('dom-list')
+            const again = document.createElement('div')
+            again.id = 'dom-list'
+            // Clear of the editor's own bars, above and below.
+            again.innerHTML = '<div id="again" style="height: 300px">Drawn again</div>'
+            list.replaceWith(again)`,
+    })
+    await slow.answer('/slow-too.js', { contentType: 'text/javascript' })
+    await slow.answer('/print.css', { contentType: 'text/css' })
+    await slow.answer('/slow.png', {
+        contentType: 'image/svg+xml',
+        body: '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="90"/>',
+    })
+    await slow.fail('/slow.woff2')
+    await page.waitForFunction(() => window.loads === 1)
+    assert.equal(await page.evaluate(() => window.editor.selectedNode), 'list')
+
+    await page.mouse.click(...(await middle(frame, 'logo')))
+    await page.mouse.click(...(await middle(frame, 'again')))
+    assert.equal(
+        await page.evaluate(() => window.editor.wanted.at(-1)),
+        'Drawn again',
+    )
+    assert.equal(await frame.locator('#clb-canvas-overlay').count(), 1)
+})
+
+test('a style that fails does not keep anybody out of the page either', async (t) => {
+    const slow = await openSlowCanvas(t)
+
+    await slow.fail('/slow.css')
+    await slow.ready()
+    assert.equal(await slow.loads(), 0)
 })
 
 const middle = async (frame, id) => {

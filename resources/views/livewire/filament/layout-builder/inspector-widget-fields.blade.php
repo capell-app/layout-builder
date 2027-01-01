@@ -45,6 +45,22 @@
         >
             {{ $this->inspectorWidgetForm }}
         </form>
+
+        @if (($settingsElsewhere = $this->inspectorSettingsElsewhere()) !== [])
+            <button
+                type="button"
+                class="layout-builder-inspector-elsewhere"
+                data-layout-builder-action="see-changed-settings"
+                x-on:click="editFullScreen()"
+            >
+                <span
+                    >{{ trans_choice('capell-layout-builder::message.inspector_settings_elsewhere', count($settingsElsewhere), ['count' => count($settingsElsewhere)]) }}</span
+                >
+                <small
+                    >{{ implode(' · ', array_slice($settingsElsewhere, 0, 3)) }}</small
+                >
+            </button>
+        @endif
     @endif
 
     @if ($this->inspectorKindIsGone())

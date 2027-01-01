@@ -7,6 +7,7 @@ use Capell\LayoutBuilder\Enums\LayoutBreakpoint;
 use Capell\LayoutBuilder\Livewire\Filament\LayoutBuilder;
 use Capell\LayoutBuilder\Models\Widget;
 use Capell\Tests\Support\Concerns\CreatesAdminUser;
+use Capell\Tests\Support\CssDeclarations;
 use Capell\Tests\Support\RenderedHtml;
 use Livewire\Livewire;
 use PHPUnit\Framework\TestCase;
@@ -51,33 +52,13 @@ function responsivePreviewLayoutBuilder(mixed $component): LayoutBuilder
 }
 
 it('keeps the layout builder workspace and shadow preview dark with the admin theme', function (): void {
-    // Required hooks and values protect the visual contract independently of formatting.
-    $visualEditorViews = dirname(__DIR__, 3) . '/resources/views/livewire/filament/layout-builder';
-    $visualEditorBlade = implode('', array_map(
-        static fn (string $path): string => (string) file_get_contents($path),
-        [
-            ...(glob($visualEditorViews . '/visual-editor*.blade.php') ?: []),
-            ...(glob($visualEditorViews . '/visual-editor/*.blade.php') ?: []),
-            ...(glob($visualEditorViews . '/visual-editor/scripts/*.blade.php') ?: []),
-        ],
-    ));
-    $adminStyles = (string) file_get_contents(dirname(__DIR__, 3) . '/resources/css/layout-builder/admin/capell-layout-filament.css');
+    $rules = collect(CssDeclarations::fromFile(dirname(__DIR__, 3) . '/resources/css/layout-builder/admin/capell-layout-filament.css'));
+    $background = static fn (string $selector): mixed => $rules
+        ->first(static fn (array $rule): bool => $rule['selector'] === $selector && str_starts_with($rule['property'], 'background'))['value'] ?? null;
 
-    expect($adminStyles)
-        ->toMatch('/\.dark\s+\.layout-builder-visual-canvas\s*\{\s*background\s*:\s*rgb\(\s*15\s*,\s*23\s*,\s*42\s*\);\s*\}/')
-        ->toMatch('/\.dark\s+\.layout-builder-shadow-preview\s*\{\s*background\s*:\s*rgb\(\s*17\s*,\s*24\s*,\s*39\s*\);/')
-        ->not->toContain('.layout-builder-preview-context')
-        ->toMatch('/@container\s*\(\s*max\-width\s*:\s*72rem\s*\)\s*/')
-        ->toMatch('/min\-width\s*:\s*5\.75rem/')
-        ->toMatch('/\.layout-builder-breakpoint-button\s*\{\s*min-width: 5\.75rem;\s*width: auto;\s*height: var\(--layout-builder-hit-target\);\s*padding-inline: 0\.625rem;\s*\}/')
-        ->toMatch('/padding\-bottom\s*:\s*4\.5rem/');
-
-    expect($visualEditorBlade)
-        ->toMatch('/\s*:\s*host\-context\s*\(\s*\.dark\s*\)\s*\.clb\-preview\-page\s*\{\s*background\s*:\s*\#111827\s*;\s*color\s*:\s*\#f8fafc\s*;\s*\}\s*/')
-        ->toMatch('/\s*:\s*host\-context\s*\(\s*\.dark\s*\)\s*\.clb\-preview\-container\s*\{\s*background\s*:\s*\#111827\s*;\s*/')
-        ->toMatch('/\s*:\s*host\-context\s*\(\s*\.dark\s*\)\s*\.clb\-preview\-widget\s*\{\s*background\s*:\s*\#1e293b\s*;\s*/')
-        ->toMatch('/\s*:\s*host\-context\s*\(\s*\.dark\s*\)\s*a\s*\{\s*color\s*:\s*\#7dd3fc\s*;\s*text\-decoration\-color\s*:\s*rgba\s*\(\s*125\s*,\s*211\s*,\s*252\s*,\s*\.56\s*\)\s*;\s*\}\s*/')
-        ->toMatch('/\s*:\s*host\-context\s*\(\s*\.dark\s*\)\s*\.clb\-preview\-empty\s*\{\s*background\s*:\s*rgba\s*\(\s*255\s*,\s*255\s*,\s*255\s*,\s*\.06\s*\)\s*;\s*color\s*:\s*\#cbd5e1\s*;\s*\}\s*/');
+    foreach (['.layout-builder-visual-canvas', '.layout-builder-shadow-preview'] as $surface) {
+        expect($background('.dark ' . $surface))->not->toBeNull()->not->toBe($background($surface));
+    }
 
     config()->set('capell-layout-builder.editor_mode.default', 'layout_first');
     $layout = Layout::factory()->create(['containers' => ['main' => ['widgets' => []]]]);

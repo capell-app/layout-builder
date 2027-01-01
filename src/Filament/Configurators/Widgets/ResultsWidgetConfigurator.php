@@ -14,6 +14,7 @@ use Capell\LayoutBuilder\Filament\Components\Forms\Widget\SettingsSchema;
 use Capell\LayoutBuilder\Filament\Components\Forms\Widget\Tab\WidgetAdminTab;
 use Capell\LayoutBuilder\Filament\Components\Forms\Widget\Tab\WidgetAdvancedTab;
 use Capell\LayoutBuilder\Filament\Components\Forms\Widget\TranslationsRepeater;
+use Capell\LayoutBuilder\Support\ContentRights\WidgetContentFields;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Forms\Components\Checkbox;
@@ -89,7 +90,8 @@ class ResultsWidgetConfigurator extends DefaultWidgetConfigurator
                     ->statePath('meta')
                     ->columns()
                     ->schema([
-                        PageModelSelect::make('page_model'),
+                        PageModelSelect::make('page_model')
+                            ->meta(WidgetContentFields::MAIN_CHOICE, true),
                         TextInput::make('limit')
                             ->label(__('capell-layout-builder::form.limit'))
                             ->integer(),

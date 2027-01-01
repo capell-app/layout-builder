@@ -279,3 +279,30 @@ test('the add menu on the widget screen adds an item of the chosen type', functi
     $page = Page::factory()->create(['name' => 'Chosen page']);
     $screen->set('data.widgetAssets.' . array_key_last($items) . '.asset_id', $page->getKey())->assertHasNoErrors()->assertSee('Chosen page');
 });
+
+it('offers no second add button over the list of items', function (): void {
+    // Bug caught: "Add Asset" over the list asked for no kind of item and ended in a server error. Items are added above it.
+    $widget = Widget::factory()->create();
+
+    Livewire::test(WidgetAssetsRelationManager::class, ['ownerRecord' => $widget, 'pageClass' => EditWidget::class])
+        ->assertSuccessful()
+        ->assertTableActionDoesNotExist('create');
+});
+
+it('shows the names of a widget and its type as typed in the heading', function (): void {
+    $type = Blueprint::factory()->create([
+        'name' => 'Salt <i>& vinegar</i>',
+        'key' => 'system',
+        'type' => 'widget',
+        'admin' => ['type_configurator' => 'Widget', 'configurator' => 'System', 'layout_widget_configurator' => 'Default'],
+        'meta' => ['component' => 'capell.layout-builder.widget.default', 'resource_groups' => ['system']],
+    ]);
+    $widget = Widget::factory()->create(['name' => 'Fish <b>& chips</b>', 'blueprint_id' => $type->getKey()]);
+
+    Livewire::test(EditWidget::class, ['record' => $widget->getRouteKey()])
+        ->assertSuccessful()
+        ->assertSee('Fish <b>& chips</b>')
+        ->assertDontSeeHtml('<b>& chips</b>')
+        ->assertSee('Salt <i>& vinegar</i>')
+        ->assertDontSeeHtml('<i>& vinegar</i>');
+});

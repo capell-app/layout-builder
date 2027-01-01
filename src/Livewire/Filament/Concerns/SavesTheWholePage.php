@@ -207,7 +207,7 @@ trait SavesTheWholePage
             return false;
         } catch (PageDraftSavedMeanwhileException $exception) {
             $this->putBackOnTheScreen($before);
-            $this->tellNothingWasSaved($this->draftMovedOn($exception->draft), $this->draftHasUnseenWords() ? (string) __('capell-layout-builder::message.draft_has_unseen_words') : null);
+            $this->tellWhoChangedIt($exception->draft);
 
             return false;
         } catch (AuthorizationException $exception) {
@@ -228,7 +228,12 @@ trait SavesTheWholePage
         }
 
         $this->dispatch('capell-layout-builder-page-saved');
-        $this->tellPageWasSaved($way);
+        $this->tellPageForm();
+
+        // The page form goes on with its own save, and says so.
+        if (! $this->inPageForm) {
+            $this->tellPageWasSaved($way);
+        }
 
         return true;
     }
@@ -385,7 +390,7 @@ trait SavesTheWholePage
                 }
             }, always: true);
         } catch (PageDraftSavedMeanwhileException $pageDraftSavedMeanwhileException) {
-            $this->tellNothingWasSaved($this->draftMovedOn($pageDraftSavedMeanwhileException->draft), $this->draftHasUnseenWords() ? (string) __('capell-layout-builder::message.draft_has_unseen_words') : null);
+            $this->tellWhoChangedIt($pageDraftSavedMeanwhileException->draft);
 
             return;
         } finally {
@@ -408,6 +413,38 @@ trait SavesTheWholePage
         return $lock instanceof ContentLock
             ? (string) __('capell-layout-builder::message.publication_while_held', ['name' => ResolveContentLockHolderNameAction::run($lock->user)])
             : null;
+    }
+
+    /**
+     * Somebody saved the page in the form around the editor: its draft is another one now, or gone.
+     *
+     * @param  string|null  $publishedRevision  the draft that the form has just put live, when it did
+     */
+    protected function goOnFromStoredPage(?string $publishedRevision = null): void
+    {
+        $isTyping = $this->hasUnsavedChanges();
+        $part = $this->page instanceof Page ? PageDraft::of($this->page)?->part(EditorDraftPart::KEY) : null;
+        $isAsOpened = $this->printOf($part) === $this->pageDraftPrint;
+        // The form may say so and then be refused, and then the draft is still there.
+        $isOwnDraftLive = $part === null && $publishedRevision !== null && $publishedRevision === $this->pageDraftRevision;
+
+        // Somebody else saved or published in an editor meanwhile. What is typed here was not written on that, so the next save says so.
+        if ($isTyping && ! $isAsOpened && ! $isOwnDraftLive) {
+            return;
+        }
+
+        resolve(EditorDraftWorld::class)->abandon();
+        $this->whyDraftIsNotTheOpenedOne = null;
+        $this->showPageDraft(isOpening: true);
+
+        // What somebody typed while the form was being saved stays, and is saved on the page as it is now.
+        if (! $isTyping) {
+            $this->showWhatIsStored();
+            $this->markCanvasStale();
+        } elseif ($isOwnDraftLive) {
+            // The form has just put this editor's own draft live: the layout on the screen is the one that is stored now.
+            $this->rememberLayoutVersion();
+        }
     }
 
     /** @param  Closure(): bool  $change */
@@ -456,6 +493,10 @@ trait SavesTheWholePage
             }
 
             $saveFirst = function () use ($page, $actor, $part, $changed, $way, $agreed): ?string {
+                if ($way !== SaveButtonEnum::SaveDraft) {
+                    $this->refuseUnseenPage($page, $actor);
+                }
+
                 $draft = $changed ? SaveEditorDraftAction::run($page, $actor, $part, $this->pageDraftRevision) : PageDraft::of($page);
                 $sentences = $this->toKnowBefore($way, $draft);
 
@@ -516,6 +557,7 @@ trait SavesTheWholePage
         $others = $draft instanceof PageDraft ? resolve(PageDraftParts::class)->otherPages($page, $draft) : [];
 
         return array_values(array_filter([
+            $this->openWorkspaceWarning($way),
             match (true) {
                 $others === [] => null,
                 in_array($way, [SaveMenuEnum::Schedule, SaveButtonEnum::SaveDraft], true) && ! $this->pageIsLive() => (string) __('capell-layout-builder::message.draft_changes_other_pages_now', ['pages' => $this->shortList($others)]),
@@ -524,6 +566,24 @@ trait SavesTheWholePage
             $this->heldBySomeoneElseWarning(),
             in_array($way, [SaveButtonEnum::Save, SaveButtonEnum::SaveDraft], true) ? null : SetupAdviceWarning::for($page),
         ]));
+    }
+
+    /**
+     * Somebody with a workspace open in preview can take Save for a save into it. A workspace holds no widgets, so what is
+     * changed here cannot wait there; a draft can keep it from visitors.
+     */
+    private function openWorkspaceWarning(SaveButtonEnum|SaveMenuEnum $way): ?string
+    {
+        if ($way !== SaveButtonEnum::Save || ! $this->pageIsLive()) {
+            return null;
+        }
+
+        $handler = app()->bound('capell.workspace.page-draft-handler') ? resolve('capell.workspace.page-draft-handler') : null;
+        $open = is_object($handler) && is_callable([$handler, 'openWorkspaceFor']) ? $handler->openWorkspaceFor($this->page) : null;
+
+        return is_array($open) && is_string($open['name'] ?? null)
+            ? (string) __('capell-layout-builder::message.workspace_open_save_is_live', ['name' => $open['name']])
+            : null;
     }
 
     /**

@@ -6,7 +6,6 @@ use Capell\Core\Enums\MediaCollectionEnum;
 use Capell\Core\Models\Media;
 use Capell\Core\Models\Page;
 use Capell\Hero\Data\HeroAssetSlideData;
-use Capell\Hero\Health\HeroHealthCheck;
 use Capell\LayoutBuilder\Models\Widget;
 use Capell\LayoutBuilder\Models\WidgetAsset;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
@@ -34,8 +33,7 @@ it('builds hero asset slide data from a linked page asset', function (): void {
         ->and($data->color)->toBe('brand')
         ->and($data->linkedPage)->toBe($page)
         ->and($data->backgroundImage)->toBe($backgroundImage)
-        ->and($data->images?->all())->toBe([$image])
-        ->and(HeroHealthCheck::compatibleCapellApiVersion())->toBe('^1.0');
+        ->and($data->images?->all())->toBe([$image]);
 });
 
 it('uses media assets directly as the hero background image', function (): void {

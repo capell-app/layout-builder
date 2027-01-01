@@ -70,11 +70,13 @@ function widgetSiteAccessBuilder(Page $page, bool $onPage = true): Testable
     $site = Site::query()->findOrFail($page->site_id);
     $role = Role::findOrCreate('widget-site-access-editor');
     $role->syncPermissions($names);
+
     $editor = test()->createUser();
     throw_unless($editor instanceof User, RuntimeException::class, 'Expected the fixture user.');
     $editor->assignRoleForSite($site, $role->name);
     resolve(PermissionRegistrar::class)->forgetCachedPermissions();
     resolve(PermissionRegistrar::class)->setPermissionsTeamId($site->id);
+
     test()->actingAs($editor);
 
     return Livewire::test(LayoutBuilder::class, [
@@ -120,7 +122,7 @@ it('does not let a site editor change a widget another site uses', function (str
             ->set('mountedActions.0.data.translations.' . $translation . '.title', 'Changed title')
             ->callMountedAction();
     } finally {
-        expect($widget->refresh()->name)->toBe('Original name')
+        expect(data_get($widget->refresh(), 'meta.actions'))->toBeEmpty()
             ->and($widget->translations()->value('title'))->toBe('Original title');
     }
 })->with(['already placed', 'picker']);
@@ -166,7 +168,7 @@ it('does not let a layout save change the shared assets of a widget another site
         ->toBe([$asset->getKey()]);
 })->with(['from a page' => [true], 'from the layout itself' => [false]]);
 
-it('lets a site editor take another site\'s widget off their own page without deleting its shared assets', function (): void {
+it("lets a site editor take another site's widget off their own page without deleting its shared assets", function (): void {
     // Bug caught: saving a page without the widget deletes the asset rows the other site still shows.
     [$asset, $page] = widgetSiteAccessSharedAsset();
 
@@ -179,7 +181,7 @@ it('lets a site editor take another site\'s widget off their own page without de
         ->and(data_get($page->layout()->firstOrFail()->containers, 'main.widgets'))->toBe([]);
 });
 
-it('lets a site editor save their own page while it shows another site\'s widget', function (): void {
+it("lets a site editor save their own page while it shows another site's widget", function (): void {
     // Bug caught: Save writes unchanged shared rows back, so a guard on any shared write would block every save.
     [$asset, $page] = widgetSiteAccessSharedAsset();
 
@@ -230,7 +232,7 @@ it('does not delete a row named only by client-held undo state', function (): vo
     expect(WidgetAsset::query()->whereKey($asset->getKey())->exists())->toBeTrue();
 });
 
-it('lets a site editor save when another site\'s shared asset has no meta', function (): void {
+it("lets a site editor save when another site's shared asset has no meta", function (): void {
     // Bug caught: null meta written back as an empty array looks like an edit and refuses the whole save.
     [$asset, $page] = widgetSiteAccessSharedAsset();
     WidgetAsset::query()->whereKey($asset->getKey())->update(['meta' => null]);
@@ -247,7 +249,7 @@ it('lets a site editor save when another site\'s shared asset has no meta', func
     expect(array_column((array) data_get($page->layout()->firstOrFail()->containers, 'main.widgets'), 'widget_key'))->toBe(['other-banner', 'own-text']);
 });
 
-it('does not let a site editor edit the content behind another site\'s shared asset through a page copy', function (): void {
+it("does not let a site editor edit the content behind another site's shared asset through a page copy", function (): void {
     // Bug caught: a page copy points at the same content record, so editing the copy rewrote the other site.
     [$asset, $page] = widgetSiteAccessSharedAsset();
     $copy = $asset->replicate();
@@ -287,7 +289,7 @@ it('does not let a site editor change a widget another site uses from the inspec
 
     try {
         $builder
-            ->set('inspectorWidgetData.name', 'Changed from another site')
+            ->set('inspectorWidgetData.meta.actions', ['new' => ['label' => 'Book', 'type' => 'link', 'url' => 'https://example.com/book']])
             ->set('inspectorWidgetData.translations.' . $translation . '.title', 'Changed title')
             ->call('saveInspectorWidget');
     } finally {

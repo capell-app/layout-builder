@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Capell\LayoutBuilder\Actions\BulkChanges\ApplyLayoutWidgetOperationToContainersAction;
 use Capell\LayoutBuilder\Data\LayoutBulkWidgetOperationData;
 use Capell\LayoutBuilder\Enums\LayoutBulkWidgetOperationType;
+use Capell\LayoutBuilder\Support\LayoutBulkChangeNote;
 
 /**
  * @param  array<string, mixed>  $payload
@@ -167,7 +168,7 @@ it('skips layouts with missing targets instead of failing the operation', functi
     ]));
 
     expect($result->changed)->toBeFalse()
-        ->and($result->skippedReason)->toContain('Source widget [breadcrumbs] was not found');
+        ->and(LayoutBulkChangeNote::show((string) $result->skippedReason))->toBe(__('capell-layout-builder::message.bulk_change_notes.widget_missing', ['widget' => 'breadcrumbs']));
 });
 
 it('targets a specific occurrence', function (): void {

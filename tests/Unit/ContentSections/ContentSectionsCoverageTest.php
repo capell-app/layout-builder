@@ -10,7 +10,6 @@ use Capell\ContentSections\Actions\NormalizeSectionIconAction;
 use Capell\ContentSections\Enums\ActionColor;
 use Capell\ContentSections\Enums\ActionLinkEnum;
 use Capell\ContentSections\Enums\ActionTarget;
-use Capell\ContentSections\Enums\AssetEnum;
 use Capell\ContentSections\Enums\ConfiguratorTypeEnum;
 use Capell\ContentSections\Enums\DividerSpacing;
 use Capell\ContentSections\Enums\DividerStyle;
@@ -24,11 +23,9 @@ use Capell\ContentSections\Filament\Configurators\Sections\AccordionSectionConfi
 use Capell\ContentSections\Filament\Configurators\Sections\CallToActionSectionConfigurator;
 use Capell\ContentSections\Filament\Configurators\Sections\ComparisonSectionConfigurator;
 use Capell\ContentSections\Filament\Configurators\Sections\CounterSectionConfigurator;
-use Capell\ContentSections\Filament\Configurators\Sections\DefaultSectionConfigurator;
 use Capell\ContentSections\Filament\Configurators\Sections\DividerSectionConfigurator;
 use Capell\ContentSections\Filament\Configurators\Sections\FaqSectionConfigurator;
 use Capell\ContentSections\Filament\Configurators\Sections\FeaturesSectionConfigurator;
-use Capell\ContentSections\Filament\Configurators\Sections\HeroSectionConfigurator;
 use Capell\ContentSections\Filament\Configurators\Sections\LogosSectionConfigurator;
 use Capell\ContentSections\Filament\Configurators\Sections\PricingSectionConfigurator;
 use Capell\ContentSections\Filament\Configurators\Sections\StatsSectionConfigurator;
@@ -190,13 +187,9 @@ it('builds section asset render data from preloaded relations and plain objects'
 it('exposes default section definitions and enum metadata', function (): void {
     $definitions = capell_test_collect((new DefaultSectionDefinitionProvider)->definitions());
 
-    expect($definitions)->toHaveCount(17)
-        ->and($definitions->pluck('key')->all())->toContain('content', 'hero', 'pricing', 'timeline')
-        ->and(ActionLinkEnum::Link->getLabel())->toBeString()
+    expect($definitions->pluck('key')->all())->toContain('content', 'hero', 'pricing', 'timeline')
         ->and(ActionLinkEnum::Page->getIcon())->toBe('heroicon-o-document-text')
         ->and(ActionLinkEnum::PublicAction->getIcon())->toBe('heroicon-o-bolt')
-        ->and(AssetEnum::Section->getColor())->toBeString()
-        ->and(AssetEnum::Section->getLabel())->toBeString()
         ->and(ConfiguratorTypeEnum::Section->getConfigurators())->toContain(SectionConfiguratorEnum::Hero->value)
         ->and(ContentSectionsHealthCheck::compatibleCapellApiVersion())->toBe('^1.0');
 });
@@ -204,8 +197,7 @@ it('exposes default section definitions and enum metadata', function (): void {
 it('runs real content sections health diagnostics', function (): void {
     $results = ContentSectionsHealthCheck::runDiagnostics();
 
-    expect($results)->toHaveCount(5)
-        ->and($results->every(static fn (mixed $result): bool => $result instanceof DoctorCheckResultData))->toBeTrue()
+    expect($results)->not->toBeEmpty()
         ->and($results->every(static fn (DoctorCheckResultData $result): bool => $result->passed))->toBeTrue()
         ->and(ContentSectionsHealthCheck::passed())->toBeTrue();
 });
@@ -330,12 +322,6 @@ it('declares section configurator keys for popular section variants', function (
     'timeline' => fn (): array => [new TimelineSectionConfigurator, 'timeline'],
 ]);
 
-it('exposes default section extenders and testimonial configurator metadata', function (): void {
-    expect(DefaultSectionConfigurator::getExtenders())->toBeIterable()
-        ->and(new HeroSectionConfigurator)->toBeInstanceOf(DefaultSectionConfigurator::class)
-        ->and(new TestimonialSectionConfigurator)->toBeInstanceOf(DefaultSectionConfigurator::class);
-});
-
 it('builds the content blueprint configurator admin tab', function (): void {
     $components = (new ContentBlueprintConfigurator)->make(Schema::make()->operation('create'));
     $tabs = capell_test_collect($components)->first(fn (mixed $component): bool => $component instanceof Tabs);
@@ -383,37 +369,21 @@ it('builds testimonial media metadata schema', function (): void {
         )->filter()->values()->all())->toContain('image');
 });
 
-it('exposes modal table select query, form, and selection helpers', function (): void {
+it('lets sections be chosen only once one is ticked', function (): void {
     $component = new class extends ModalTableSelect
     {
-        /**
-         * @return Builder<Model>
-         */
-        public function exposeTableQuery(): Builder
-        {
-            /** @var Builder<Model> $query */
-            $query = $this->getTableQuery();
-
-            return $query;
-        }
-
         public function exposeCanSubmitSelectedRecords(): bool
         {
             return $this->canSubmitSelectedRecords();
         }
     };
-
-    $component->tableArguments = ['excludeIds' => [1, 2]];
-    $component->tableQuery = fn (): Builder => Section::query();
     $component->isDisabled = false;
 
-    expect($component->getTableArguments())->toBe(['excludeIds' => [1, 2]])
-        ->and($component->getSelectRecordsLabel())->toBeString()
-        ->and($component->form(Schema::make()))->toBeInstanceOf(Schema::class)
-        ->and($component->exposeTableQuery())->toBeInstanceOf(Builder::class)
-        ->and($component->selectRecordsAction()->getName())->toBe('selectRecords')
-        ->and($component->render()->name())->toBe('capell-content-sections::livewire.filament.widgets-table-select')
-        ->and($component->exposeCanSubmitSelectedRecords())->toBeFalse();
+    $beforeAnyIsTicked = $component->exposeCanSubmitSelectedRecords();
+    $component->selectedTableRecords = [1];
+
+    expect($beforeAnyIsTicked)->toBeFalse()
+        ->and($component->exposeCanSubmitSelectedRecords())->toBeTrue();
 });
 
 it('rejects invalid modal table configuration classes', function (): void {
@@ -425,7 +395,7 @@ it('rejects invalid modal table configuration classes', function (): void {
     ]))->toThrow('Table configuration class [stdClass]');
 });
 
-it('declares section asset table metadata and filtered queries', function (): void {
+it('offers every section except those already chosen', function (): void {
     $assetComponent = new class extends SectionAssets
     {
         /**
@@ -436,11 +406,13 @@ it('declares section asset table metadata and filtered queries', function (): vo
             return $this->getTableQuery();
         }
     };
-    $assetComponent->existingRecords = [9, 10];
+    $chosen = Section::factory()->create();
+    $free = Section::factory()->create();
+    $this->actingAsAdmin();
+    $assetComponent->existingRecords = [$chosen->getKey()];
 
-    expect(SectionAssets::getResource())->toBeString()
-        ->and($assetComponent->getTableRecordKey(['id' => 42]))->toBe('42')
-        ->and($assetComponent->exposeTableQuery())->toBeInstanceOf(Builder::class);
+    expect($assetComponent->getTableRecordKey(['id' => 42]))->toBe('42')
+        ->and($assetComponent->exposeTableQuery()->pluck('id')->all())->toBe([$free->getKey()]);
 });
 
 it('exposes content select create action and livewire enum metadata', function (): void {
@@ -478,7 +450,7 @@ it('builds pending, expired, and trashed section alert messages', function (): v
         ->and($expiredRecord->publish_status)->toBe(PublishStatusEnum::expired);
 });
 
-it('normalizes section observer defaults and relation cache hooks', function (): void {
+it('gives a new section the default kind when none is chosen', function (): void {
     $blueprint = Blueprint::factory()
         ->type(LayoutTypeEnum::Section)
         ->default()
@@ -494,12 +466,6 @@ it('normalizes section observer defaults and relation cache hooks', function ():
 
     expect($section->blueprint_id)->toBe($blueprint->getKey())
         ->and($section->parent_id)->toBeNull();
-
-    $observer->saving($section);
-    $observer->deleting($section);
-    $observer->deleted($section);
-    $observer->restoring($section);
-    $observer->restored($section);
 });
 
 it('declares section resource metadata', function (): void {

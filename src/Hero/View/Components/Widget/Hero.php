@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace Capell\Hero\View\Components\Widget;
 
+use Capell\Core\Actions\Presentation\ResolvePresentationSettingsAction;
+use Capell\Core\Contracts\Media\MediaContract;
+use Capell\Core\Enums\PresentationDeviceVisibility;
 use Capell\Core\Models\Blueprint;
 use Capell\Core\Models\Language;
-use Capell\Core\Models\Media;
 use Capell\Core\Models\Page;
 use Capell\Core\Models\Site;
 use Capell\Core\Models\Theme;
+use Capell\Core\Support\Content\PageHeading;
 use Capell\Frontend\Actions\GetPageVariablesAction;
 use Capell\Frontend\Actions\RenderHtmlContentAction;
 use Capell\Frontend\Facades\Frontend;
@@ -22,6 +25,8 @@ use Capell\Hero\Data\HeroWidgetRenderData;
 use Capell\LayoutBuilder\Actions\GetWidgetContainerWidthAction;
 use Capell\LayoutBuilder\Actions\HeroWidgetHasPrimaryHeadingAction;
 use Capell\LayoutBuilder\Models\WidgetAsset;
+use Capell\LayoutBuilder\Support\LayoutAreas\LayoutAreaRegistry;
+use Capell\LayoutBuilder\Support\Widgets\EmptyWidgetRules;
 use Closure;
 use Illuminate\Contracts\Database\Eloquent\Builder as BuilderContract;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
@@ -37,6 +42,8 @@ class Hero extends AbstractWidget
     public ?int $containerIndex = null;
 
     public ?HeroWidgetRenderData $hero = null;
+
+    public bool $saysPageHeading = false;
 
     protected static string $defaultView = 'capell-hero::components.widget.hero';
 
@@ -74,6 +81,7 @@ class Hero extends AbstractWidget
     public function render(array $data = []): View|string|Closure
     {
         $data['hero'] = $this->hero;
+        $data['saysPageHeading'] = $this->saysPageHeading;
         $data['containerKey'] = $this->containerKey;
         $data['widgetIndex'] = $this->widgetIndex;
         $data['loop'] = $this->loop;
@@ -108,6 +116,56 @@ class Hero extends AbstractWidget
         }
 
         HeroWidgetHasPrimaryHeadingAction::run($this->widget, $resolvedPage);
+
+        // The view tells Page content, once it has drawn the heading, so the page does not say it twice.
+        $this->saysPageHeading = $this->showsPageHeading($this->hero, $resolvedPage, $resolvedSite);
+    }
+
+    /**
+     * Whether every visitor reads the page's own heading in this hero: the hero heading typed on the page, or the
+     * page's title. Other words, such as those of the widget itself, do not take the place of the page's heading.
+     */
+    private function showsPageHeading(HeroWidgetRenderData $hero, Page $page, ?Site $site): bool
+    {
+        $firstSlide = $hero->slides->first();
+        $shown = match (true) {
+            $firstSlide instanceof HeroAssetSlideData => $firstSlide->title,
+            filled($hero->pageHeroTitle) || filled($hero->pageHeroContentHtml) || $hero->paginationResults instanceof LengthAwarePaginator => $hero->pageHeroTitle ?: $hero->widgetFallbackTitle,
+            default => null,
+        };
+
+        if (blank($shown) || ! $this->isInPlainSight() || ! $this->isOnEveryDevice()) {
+            return false;
+        }
+
+        $translation = $this->loadedRelation($page, 'translation');
+        $heading = $this->translatedString(
+            data_get($translation, 'meta.hero_title') ?: data_get($translation, 'title'),
+            $this->pageVariables($page, $site),
+        );
+
+        return $heading !== null && Str::squish($shown) === Str::squish($heading);
+    }
+
+    /** A hero in an area that some screens do not get, or beside the page itself, leaves the heading to the page content. */
+    private function isInPlainSight(): bool
+    {
+        $area = data_get($this->container, 'meta.area');
+
+        return blank(data_get($this->container, 'meta.hidden_on')) && (blank($area) || $area === LayoutAreaRegistry::MAIN);
+    }
+
+    /** A hero that phones do not get leaves the heading to the page content. */
+    private function isOnEveryDevice(): bool
+    {
+        $blueprint = $this->loadedRelation($this->widget, 'blueprint');
+        $own = data_get($this->widgetData, 'meta.presentation');
+        $defaults = $blueprint instanceof Blueprint ? data_get($blueprint->meta, 'presentation') : null;
+
+        return ResolvePresentationSettingsAction::run(
+            instanceSettings: is_array($own) ? $own : [],
+            typeDefaults: is_array($defaults) ? $defaults : [],
+        )->deviceVisibility === PresentationDeviceVisibility::All;
     }
 
     private function resolveRenderData(
@@ -137,9 +195,32 @@ class Hero extends AbstractWidget
             ? $this->replacePlaceholders($rawPageHeroTitle, $pageVariables)
             : null;
         $widgetFallbackTitle = $this->translatedString(data_get($widgetTranslation, 'title'), $pageVariables);
+        // With slides the hero shows the slides; without them the widget's own words and picture are the hero.
+        $hasOwnContent = false;
+
+        if ($slides->isEmpty()) {
+            $rules = resolve(EmptyWidgetRules::class);
+
+            // The name a widget was installed with is not a heading somebody typed.
+            if (in_array($widgetFallbackTitle, $rules->installedTexts(), true)) {
+                $widgetFallbackTitle = null;
+            }
+
+            $ownContent = data_get($widgetTranslation, 'content');
+            $ownContent = is_string($ownContent) && ! $rules->isFiller($ownContent) ? $ownContent : '';
+            $hasOwnContent = filled($widgetFallbackTitle)
+                || filled($ownContent)
+                || $this->loadedRelation($this->widget, 'image') instanceof MediaContract;
+
+            // The page's own hero text stands before the widget's.
+            if ($pageHeroContentHtml === null && filled($ownContent)) {
+                $pageHeroContentHtml = RenderHtmlContentAction::run($this->replacePlaceholders($ownContent, $pageVariables), array_filter(['page' => $page, 'site' => $site]));
+            }
+        }
+
         $resolvedPaginationResults = $paginationResults instanceof LengthAwarePaginator ? $paginationResults : null;
         $hasPaginationSummary = $resolvedPaginationResults instanceof LengthAwarePaginator && $resolvedPaginationResults->hasPages();
-        $hasFallbackSlide = filled($pageHeroTitle) || filled($pageHeroContentHtml) || $resolvedPaginationResults instanceof LengthAwarePaginator;
+        $hasFallbackSlide = $hasOwnContent || filled($pageHeroTitle) || filled($pageHeroContentHtml) || $resolvedPaginationResults instanceof LengthAwarePaginator;
         $shouldRender = $slides->isNotEmpty()
             || $hasFallbackSlide
             || ! config('capell-layout-builder.widget.skip_render_empty', true);
@@ -159,7 +240,8 @@ class Hero extends AbstractWidget
                 default => 'max-w-[min(62rem,100%)]',
             },
             height: match ($this->stringMeta('height')) {
-                'small' => '24em',
+                // A title and a line over a drawn background need less room than a picture, a video or slides.
+                'small' => $slides->isEmpty() && ! $baseHeroMedia->enabled && ! $this->loadedRelation($this->widget, 'image') instanceof MediaContract ? '13em' : '24em',
                 'medium' => '36em',
                 'large' => '60vh',
                 'full' => 'full',
@@ -167,7 +249,7 @@ class Hero extends AbstractWidget
             },
             mediaPosition: $this->stringMeta('media_position', 'right') ?? 'right',
             mediaSize: $this->stringMeta('media_size', 'default') ?? 'default',
-            pageBackgroundImage: $this->loadedRelation($this->widget, 'image') instanceof Media ? $this->loadedRelation($this->widget, 'image') : null,
+            pageBackgroundImage: $this->loadedRelation($this->widget, 'image') instanceof MediaContract ? $this->loadedRelation($this->widget, 'image') : null,
             pageBackgroundColor: $this->stringMeta('background_color', $this->themeStringMeta($theme, 'background_color')),
             pageBackgroundSize: $this->stringMeta('background_size', 'cover') ?? 'cover',
             pageBackgroundPosition: $this->stringMeta('background_position', 'center') ?? 'center',
@@ -184,6 +266,8 @@ class Hero extends AbstractWidget
             slides: $slides,
             total: $slides->count(),
             shouldRender: $shouldRender,
+            pageHeroHeading: $pageHeroTitle === null ? null : PageHeading::show(PageHeading::ofHero($pageTranslation), $pageHeroTitle, $pageVariables),
+            hasFallbackSlide: $hasFallbackSlide,
         );
     }
 
@@ -192,7 +276,7 @@ class Hero extends AbstractWidget
      */
     private function pageVariables(?Page $page, ?Site $site): array
     {
-        return (new Collection(GetPageVariablesAction::run($page, $site)))
+        return new Collection(GetPageVariablesAction::run($page, $site))
             ->filter(static fn (mixed $value): bool => is_scalar($value) || $value === null)
             ->map(static fn (mixed $value): string => (string) $value)
             ->all();

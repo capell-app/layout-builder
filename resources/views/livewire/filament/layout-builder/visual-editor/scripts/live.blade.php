@@ -277,6 +277,7 @@
 
                 this.canvasFrameScroll = frame.contentWindow?.scrollY || 0;
                 frame.inert = true;
+                this.watchCanvasFrame(frame);
                 frame.contentWindow.location.reload();
             },
             panelTextFields() {

@@ -33,9 +33,10 @@ uses(CreatesAdminUser::class);
 /**
  * A page whose theme preset sets its own colours, as every first-party theme does.
  *
+ * @param  array<string, mixed>  $frontend
  * @return array{0: Layout, 1: Page, 2: Site}
  */
-function themedPageFixtures(string $key = 'rail-theme'): array
+function themedPageFixtures(string $key = 'rail-theme', array $frontend = []): array
 {
     $registry = resolve(ThemeRegistry::class);
 
@@ -55,6 +56,7 @@ function themedPageFixtures(string $key = 'rail-theme'): array
                 'foregroundColor' => '#1c1917',
                 'radius' => 'md',
             ])],
+            frontend: $frontend,
         ));
     }
 
@@ -137,6 +139,7 @@ it('opens on the colours Foundation keeps on the theme record, and takes one off
         'footer' => ['copy' => 'Kept'],
     ]];
     $theme->save();
+
     $own = resolve(EditorThemeProfile::class)->values(resolve(EditorThemeProfile::class)->current((clone $theme)->forceFill(['meta' => []]), $site));
 
     themeRail($layout, $page)
@@ -336,6 +339,7 @@ it('sends the canvas what the theme itself writes from unsaved colours', functio
         }
     });
     app()->tag('tests.preview-css', ThemePreviewCssContributor::TAG);
+
     $own = static function (Testable $component): string {
         preg_match('/data-theme-own-preview-css="([^"]*)"/', $component->html(), $matches);
 
@@ -350,6 +354,34 @@ it('sends the canvas what the theme itself writes from unsaved colours', functio
     $component->call('closeThemeRail');
 
     expect($own($component))->toBe('');
+});
+
+it('leaves out a colour that no part of the theme uses, and keeps what is stored for it', function (): void {
+    // Bug caught: Primary colour could be changed and saved, and nothing on the site changed.
+    test()->actingAsAdmin();
+    [$layout, $page] = themedPageFixtures('accent-only', ['colourUses' => ['primaryColor' => false]]);
+    $settings = resolve(ThemeStudioSettings::class);
+    // Too pale to read on the page: nobody can change it here, so it stops nobody.
+    $settings->themeOverrides = ['accent-only' => ['primaryColor' => '#fafaf0']];
+    $settings->save();
+
+    themeRail($layout, $page)
+        ->assertDontSeeHtml('id="themeForm.primaryColor"')
+        ->assertSeeHtml('id="themeForm.accentColor"')
+        ->set('themeData.accentColor', '#7c2d12')
+        ->set('themeData.surfaceColor', '#ffffff')
+        ->call('saveTheme')
+        ->assertNotified(__('capell-layout-builder::message.theme_saved'));
+
+    app()->forgetInstance(ThemeStudioSettings::class);
+    expect(resolve(ThemeStudioSettings::class)->themeOverrides['accent-only'])->toMatchArray(['primaryColor' => '#fafaf0', 'accentColor' => '#7c2d12']);
+});
+
+it('says what a colour is for where the theme says so', function (): void {
+    test()->actingAsAdmin();
+    [$layout, $page] = themedPageFixtures('says-its-uses', ['colourUses' => ['primaryColor' => 'Colours the dark bands.']]);
+
+    themeRail($layout, $page)->assertSeeHtml('id="themeForm.primaryColor"')->assertSee('Colours the dark bands.');
 });
 
 it('does not offer a value that the site or the theme record decides', function (): void {

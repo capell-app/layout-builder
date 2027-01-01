@@ -8,9 +8,6 @@ use Capell\Core\Actions\EnablePackageAction;
 use Capell\Core\Actions\InstallPackageAction;
 use Capell\Core\Actions\RuntimeRefresh\RefreshInstalledPackageRuntimeAction;
 use Capell\Core\Facades\CapellCore;
-use Capell\FrontendAuthoring\Enums\EditableRegionSurface;
-use Capell\FrontendAuthoring\Support\EditorSurfaceRegistry;
-use Capell\LayoutBuilder\Bridges\FrontendAuthoring\LayoutBuilderEditorSurface;
 use Capell\LayoutBuilder\LayoutBuilderServiceProvider;
 use Capell\LayoutBuilder\Models\Widget;
 use Capell\LayoutBuilder\Policies\LayoutPresetPolicy;
@@ -23,21 +20,13 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\View\Factory;
 use Illuminate\View\FileViewFinder;
 
-it('activates editor and console surfaces once while retaining the host widget policy', function (bool $installed): void {
+it('activates console surfaces once while retaining the host widget policy', function (bool $installed): void {
     InstalledRuntimeState::run(static function () use ($installed): void {
         $app = InstalledRuntimeTestCase::boot(InstalledRuntimeParity::manifest('layout-builder'), $installed, static function (Application $app): void {
-            $app->singleton(EditorSurfaceRegistry::class);
-            // Stands in for an installed Frontend Authoring, which this runtime does not boot.
-            CapellCore::partialMock()
-                ->shouldReceive('isPackageAvailable')
-                ->with('capell-app/frontend-authoring')
-                ->andReturnTrue();
-            CapellCore::shouldReceive('isPackageAvailable')->passthru();
             $app->booting(static function (): void {
                 Gate::policy(Widget::class, LayoutPresetPolicy::class);
             });
         }, sourceRoot: dirname(__DIR__, 3));
-        $registry = $app->make(EditorSurfaceRegistry::class);
         $names = [
             'capell:layout-builder-widget-visual-regression',
             'capell:layout-builder-install',
@@ -48,16 +37,13 @@ it('activates editor and console surfaces once while retaining the host widget p
         ];
         $commands = Artisan::all();
         if (! $installed) {
-            expect(fn () => $registry->surface(EditableRegionSurface::LayoutBuilder))->toThrow(InvalidArgumentException::class);
             expect(array_intersect(array_keys($commands), $names))->toBe([]);
             InstalledRuntimeTestCase::prepareLateInstallMigrations($app);
             InstallPackageAction::run(CapellCore::getPackage('capell-app/layout-builder'));
             $commands = Artisan::all();
         }
 
-        $surface = $registry->surface(EditableRegionSurface::LayoutBuilder);
-        expect($surface)->toBeInstanceOf(LayoutBuilderEditorSurface::class)
-            ->and(Gate::getPolicyFor(Widget::class))->toBeInstanceOf(LayoutPresetPolicy::class);
+        expect(Gate::getPolicyFor(Widget::class))->toBeInstanceOf(LayoutPresetPolicy::class);
         foreach ($names as $name) {
             expect($commands)->toHaveKey($name);
         }
@@ -65,14 +51,13 @@ it('activates editor and console surfaces once while retaining the host widget p
         $package = CapellCore::getPackage('capell-app/layout-builder');
         RefreshInstalledPackageRuntimeAction::run($package);
         RefreshInstalledPackageRuntimeAction::run($package);
-        expect($registry->surface(EditableRegionSurface::LayoutBuilder))->toBe($surface)
-            ->and(Gate::getPolicyFor(Widget::class))->toBeInstanceOf(LayoutPresetPolicy::class);
+        expect(Gate::getPolicyFor(Widget::class))->toBeInstanceOf(LayoutPresetPolicy::class);
         $refreshed = Artisan::all();
         foreach ($names as $name) {
             expect($refreshed[$name])->toBe($commands[$name]);
         }
     });
-})->with(['fresh' => true, 'late with resolved registry and console' => false]);
+})->with(['fresh' => true, 'late with resolved console' => false]);
 
 it('preserves ordered admin contributions across fresh boot, late install and repeated activation', function (): void {
     $fresh = InstalledRuntimeState::run(static function (): string {

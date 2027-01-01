@@ -64,6 +64,18 @@ final readonly class EditorThemeProfile
     }
 
     /**
+     * What the theme says about its colours, by the key of the colour: a sentence on what it colours, or false when no
+     * part of the theme uses it. A theme that says nothing keeps the plain field.
+     */
+    public function useOf(string $colour, ?Theme $theme): string|false|null
+    {
+        $uses = $this->usesTheme($theme) ? ($this->themes->definition($theme->key)->frontend['colourUses'] ?? null) : null;
+        $use = is_array($uses) ? ($uses[$colour] ?? null) : null;
+
+        return is_string($use) ? (string) __($use) : ($use === false ? false : null);
+    }
+
+    /**
      * The current values with unsaved ones laid over them. A value that is not a whole colour yet is left out.
      *
      * @param  array<array-key, mixed>  $values
@@ -128,6 +140,7 @@ final readonly class EditorThemeProfile
         $validator = new ThemeTokenValidator;
         $grey = ltrim($profile->neutralColor, '#');
         $grey = strlen($grey) === 3 ? (string) preg_replace('/(.)/', '$1$1', $grey) : $grey;
+
         $end = $validator->contrastIssues('#000000', $profile->surfaceColor) === [] ? 0 : 255;
 
         for ($step = 1; $step <= 20; $step++) {

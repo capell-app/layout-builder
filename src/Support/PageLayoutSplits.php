@@ -11,6 +11,7 @@ use Capell\Core\Models\Page;
 use Capell\Core\Models\PageDraft;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
+use Filament\Support\Components\ComponentManager;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
@@ -29,7 +30,8 @@ final class PageLayoutSplits
 
     public static function guardPageForm(): void
     {
-        LayoutSelect::configureUsing(static function (LayoutSelect $select): void {
+        // By name, so that a command or a public page does not load the class.
+        ComponentManager::resolve()->configureUsing(LayoutSelect::class, static function (LayoutSelect $select): void {
             $select
                 ->afterStateHydrated(static function (Set $set, ?Model $record): void {
                     if ($record instanceof Page) {

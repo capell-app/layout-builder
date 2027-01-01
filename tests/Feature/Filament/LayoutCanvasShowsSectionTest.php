@@ -18,7 +18,7 @@ use function Pest\Laravel\get;
 
 uses(CreatesAdminUser::class, TestingFrontend::class);
 
-it('shows the section an Assets widget holds on the editor canvas', function (): void {
+it('shows the section an Assets widget holds on the editor canvas', function (bool $domainIsOn): void {
     // Bug caught: the canvas answered 500, because nothing told the theme how to draw a section.
     $this->actingAsAdmin();
     $language = Language::factory()->english()->create();
@@ -26,7 +26,7 @@ it('shows the section an Assets widget holds on the editor canvas', function ():
         ->create(['theme_id' => Theme::factory()->create()->getKey()]);
     $layout = resolve(LayoutCreator::class)->create(LayoutEnum::Default);
     SectionInAssetsWidget::place($layout, $language, 'Opening hours');
-    SiteDomain::query()->whereBelongsTo($site)->update(['default' => true]);
+    SiteDomain::query()->whereBelongsTo($site)->update(['default' => true, 'status' => $domainIsOn]);
     $page = Page::factory()->site($site)->layout($layout)->withTranslations([$language], data: ['title' => 'First page'], slug: 'first')->create();
 
     $drafts = resolve(LayoutCanvasDraftStore::class);
@@ -34,4 +34,4 @@ it('shows the section an Assets widget holds on the editor canvas', function ():
     $drafts->put($token, auth()->id() ?? 0, $page->id, $layout->id, $layout->refresh()->containers ?? [], []);
 
     get(route('capell-layout-builder.canvas', ['token' => $token]))->assertOk()->assertSeeText('Opening hours');
-});
+})->with(['a domain that is on' => [true], 'a domain that is switched off' => [false]]);

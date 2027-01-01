@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Capell\Core\Enums\PageTypeEnum;
+use Capell\Core\Enums\Permissions\RoleTemplate;
 use Capell\Core\Models\Blueprint;
 use Capell\Core\Models\Layout;
 use Capell\Core\Models\Page;
@@ -17,6 +18,7 @@ use Capell\LayoutBuilder\Livewire\Filament\LayoutBuilder;
 use Capell\LayoutBuilder\Models\Widget;
 use Capell\LayoutBuilder\Support\LayoutBuilderAdminRegistrar;
 use Capell\LayoutBuilder\Testing\WidgetFormRules;
+use Capell\LayoutBuilder\Tests\Fixtures\PersonOnSite;
 use Capell\Tests\Support\Concerns\CreatesAdminUser;
 use Capell\Tests\Support\RenderedDocument;
 use Filament\Forms\Components\Repeater;
@@ -75,8 +77,8 @@ beforeEach(function (): void {
                 'acme.long' => array_map(static fn (int $number): TextInput => TextInput::make('meta.field' . $number)->label('Field ' . $number), range(1, 7)),
                 'acme.twice' => [
                     TextInput::make('meta.heading')->label('Heading'),
-                    WidgetPart::group('Look', [TextInput::make('meta.kicker')->label('Advanced')]),
-                    WidgetPart::look(Select::make('meta.style')->label('Style')->options(['plain' => 'Plain'])),
+                    WidgetPart::group('Screen', [TextInput::make('meta.kicker')->label('Heading')]),
+                    WidgetPart::group('Screen', [TextInput::make('meta.title')->label('Screen')]),
                 ],
                 default => [],
             };
@@ -143,14 +145,15 @@ it('refuses a form with more than six fields in sight, or with one name on two t
 });
 
 it('refuses a form with one name on two groups, or on a field and a group', function (): void {
-    expect(WidgetFormRules::broken(partsPanel(['component' => 'acme.twice'])->instance()))->toBe(['Two groups named "Look"', 'A field and a group named "Advanced"']);
+    expect(WidgetFormRules::broken(partsPanel(['component' => 'acme.twice'])->instance()))->toBe(['Two groups named "Screen"']);
 });
 
-it('says on the one Look group what is chosen, and leaves out the general picture and buttons', function (): void {
+it('leaves its look, and the general picture and buttons, out of the panel', function (): void {
     // Bug caught: two groups named Look and two named Picture in one panel, one of each for nothing.
     $lines = partLines(partsPanel(['component' => 'acme.hero', 'heading' => 'Bread', 'style' => 'window', 'kicker' => 'Since 1901', 'rows' => [['name' => 'Rye'], ['name' => 'Spelt']]]));
 
-    expect($lines)->toMatchArray(['Screen' => '2 rows', __('capell-layout-builder::generic.inspector_look') => 'With a screen, Since 1901'])
+    expect($lines)->toMatchArray(['Screen' => '2 rows'])
+        ->not->toHaveKeys([__('capell-layout-builder::generic.inspector_look')])
         ->not->toHaveKeys([__('capell-layout-builder::generic.inspector_buttons')])
         ->not->toHaveKeys([__('capell-layout-builder::generic.inspector_picture')]);
 });
@@ -160,8 +163,9 @@ it('shows a part only where it is used, or while it holds what somebody typed', 
     $unused = partsPanel(['component' => 'acme.hero', 'heading' => 'Bread']);
     expect(partLines($unused))->not->toHaveKey('Screen')->not->toHaveKey('Way back');
 
-    $unused->set('inspectorWidgetData.meta.style', 'window');
-    expect(partLines($unused))->toHaveKey('Screen');
+    Widget::query()->where('key', 'parts')->sole()->update(['meta' => ['component' => 'acme.hero', 'style' => 'window']]);
+    $used = Livewire::test(LayoutBuilder::class, ['layout' => Layout::query()->latest('id')->firstOrFail()])->call('openInspectorWidget', 'main', 0);
+    expect(partLines($used))->toHaveKey('Screen');
 });
 
 it('keeps a part that holds something, with what it holds on its line', function (): void {
@@ -177,7 +181,7 @@ it('offers the way back on every page but the home page', function (PageTypeEnum
 it('keeps offering the general picture to a widget that draws it', function (): void {
     // Bug caught: a widget with parts whose photograph nobody could choose any more.
     expect(partLines(partsPanel(['component' => 'acme.photograph'])))
-        ->toHaveKey(__('capell-layout-builder::generic.inspector_picture'), __('capell-admin::generic.none'))
+        ->toHaveKey(__('capell-layout-builder::generic.inspector_picture'), __('capell-layout-builder::generic.inspector_no_picture'))
         ->not->toHaveKey(__('capell-layout-builder::generic.inspector_buttons'));
 });
 
@@ -205,12 +209,33 @@ it('says that a picture came with the design, shows it, and lets it be replaced'
         ->not->toHaveKey('image_source_choosing');
 });
 
+it('shows an Editor the picture of the design, and lets them replace it', function (): void {
+    $panel = partsPanel(['component' => 'acme.sample', 'photoUrl' => '/images/bread.jpg']);
+    $site = Site::query()->latest('id')->firstOrFail();
+    $page = Page::query()->latest('id')->firstOrFail();
+    PersonOnSite::signIn(test()->createUser(), $site, RoleTemplate::Editor);
+    $panel = Livewire::test(LayoutBuilder::class, ['layoutId' => $page->layout_id, 'siteId' => $site->getKey(), 'pageId' => $page->getKey(), 'pageClass' => Page::class, 'fullScreen' => true])
+        ->call('openInspectorWidget', 'main', 0);
+    $instance = $panel->instance();
+    assert($instance instanceof LayoutBuilder);
+    $shown = '//*[@data-layout-builder-surface="picture-from-elsewhere"]//img[@src="/images/bread.jpg"]';
+
+    // Bug caught: who may change only words and pictures got an empty box named Picture.
+    expect($instance->changesOnlyContentOf(Widget::query()->where('key', 'parts')->sole()))->toBeTrue()
+        ->and(new RenderedDocument($panel->html())->elements($shown))->toHaveCount(1);
+
+    $panel->set('inspectorWidgetData.meta.image_source_choosing', true);
+
+    expect(new RenderedDocument($panel->html())->elements($shown))->toBe([])
+        ->and($panel->html())->toContain(__('capell-admin::button.cancel'));
+});
+
 it('says nothing of a picture that the page would not draw, or once one is chosen', function (array $meta, string $line): void {
     expect(partLines(partsPanel(['component' => 'acme.sample', ...$meta])))
         ->toHaveKey(__('capell-layout-builder::generic.inspector_picture'), __($line));
 })->with([
-    'an address that is refused' => [['photoUrl' => 'data:text/html,<b>'], 'capell-admin::generic.none'],
-    'no address' => [[], 'capell-admin::generic.none'],
+    'an address that is refused' => [['photoUrl' => 'data:text/html,<b>'], 'capell-layout-builder::generic.inspector_no_picture'],
+    'no address' => [[], 'capell-layout-builder::generic.inspector_no_picture'],
     'one of their own' => [['photoUrl' => '/images/bread.jpg', 'image_source' => ['type' => 'url', 'url' => 'https://example.test/a.jpg']], 'capell-layout-builder::generic.inspector_set'],
 ]);
 

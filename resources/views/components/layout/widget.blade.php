@@ -44,13 +44,15 @@
         :resource-public-ids="$resourcePublicIds"
     >
         @if ($isLazyFragment)
+            <x-capell-layout-builder::layout-widgets.own-words :$widget />
             {!! $preparedWidgetHtml !!}
         @else
             <div
                 id="{{ $widgetDomId }}"
                 class="layout-widget{{ $guestClass }}"
             >
-                {!! $preparedWidgetHtml !!}
+                <x-capell-layout-builder::layout-widgets.own-words :$widget />
+                {!! $preparedWidgetHtml !!} {!! $emptyWidgetHint ?? '' !!}
                 <x-capell::interactions :triggers="$interactions" />
             </div>
         @endif
@@ -85,6 +87,7 @@
                 :$occurrence
                 :$pageSlot
             />
+            {!! $emptyWidgetHint ?? '' !!}
             <x-capell::interactions :triggers="$interactions" />
         </div>
     </x-capell-layout-builder::layout-widgets.runtime-wrapper>
@@ -98,6 +101,7 @@
             class="layout-widget{{ $guestClass }}"
         >
             @livewire($widgetComponent, ['widgetReference' => $widgetReference], key($containerKey . '-' . $widget->key . '-' . $occurrence))
+            {!! $emptyWidgetHint ?? '' !!}
         </div>
         <x-capell::interactions :triggers="$interactions" />
     </x-capell-layout-builder::layout-widgets.runtime-wrapper>

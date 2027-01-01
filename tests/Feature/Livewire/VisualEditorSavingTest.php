@@ -283,15 +283,36 @@ it('asks and names the other pages before a shared layout changes, and stores no
         ->and($welcome->refresh()->getMedia('image')->sole()->file_name)->toContain('jpg');
 });
 
+it('asks once before Save goes live while a workspace is open in preview, with a draft as the way out', function (bool $asDraft): void {
+    ['page' => $page, 'welcome' => $welcome] = savedPage();
+    app()->instance('capell.workspace.page-draft-handler', new class
+    {
+        /** @return array{id: int, name: string} */
+        public function openWorkspaceFor(): array
+        {
+            return ['id' => 7, 'name' => 'Spring campaign'];
+        }
+    });
+
+    $editor = savingEditorWithUnsaved($page, $welcome)->callAction('savePage')
+        ->assertActionMounted('answerSaveQuestion')
+        ->assertMountedActionModalSee('Spring campaign');
+    expect(savedHeading($welcome))->toBe('Come and see us')->and(PageDraft::query()->count())->toBe(0);
+
+    $editor->callMountedAction($asDraft ? ['asDraft' => true] : [])->assertHasNoErrors()->assertActionNotMounted('answerSaveQuestion');
+    expect(savedHeading($welcome))->toBe($asDraft ? 'Come and see us' : 'Open all summer')
+        ->and(PageDraft::of($page) instanceof PageDraft)->toBe($asDraft);
+})->with(['save as draft' => true, 'save' => false]);
+
 it('refuses to save over the newer draft of a colleague, says whose it is, and keeps what was typed', function (string $action): void {
     ['page' => $page, 'welcome' => $welcome] = savedPage();
     savingEditor($page)->call('openInspectorWidget', 'main', 0)->set(typedHeading($welcome), 'First draft')->callAction('savePageAsDraft');
     $mine = savingEditor($page)->call('openInspectorWidget', 'main', 0)->set(typedHeading($welcome), 'Mine');
     savingEditor($page)->call('openInspectorWidget', 'main', 0)->set(typedHeading($welcome), 'Theirs')->callAction('savePageDraft');
-    PageDraft::of($page)?->forceFill(['saved_by' => User::factory()->create(['name' => 'Cleo Colleague'])->id])->save();
+    PageDraft::of($page)?->forceFill(['saved_by' => User::factory()->create(['name' => '<a href="https://evil.example">Cleo</a>'])->id])->save();
 
     $mine->callAction($action)
-        ->assertNotified(__('capell-admin::page_drafts.saved_meanwhile', ['name' => 'Cleo Colleague']))
+        ->assertNotified(__('capell-admin::page_drafts.saved_meanwhile', ['name' => e('<a href="https://evil.example">Cleo</a>')]))
         ->assertSet(typedHeading($welcome), 'Mine');
 
     expect(savedHeading($welcome))->toBe('Come and see us')
@@ -301,7 +322,10 @@ it('refuses to save over the newer draft of a colleague, says whose it is, and k
 it('puts nothing live, dates nothing and throws nothing away that a colleague typed in the page form since the editor was opened', function (string $action, array $data, bool $hadDraft): void {
     // Bug caught: the editor's own part of the draft had not changed, so it took the newer draft for the one that was open.
     ['page' => $page, 'welcome' => $welcome] = savedPage();
-    $hadDraft && savingEditor($page)->call('openInspectorWidget', 'main', 0)->set(typedHeading($welcome), 'First draft')->callAction('savePageAsDraft');
+    if ($hadDraft) {
+        savingEditor($page)->call('openInspectorWidget', 'main', 0)->set(typedHeading($welcome), 'First draft')->callAction('savePageAsDraft');
+    }
+
     $mine = savingEditor($page)->call('openInspectorWidget', 'main', 0);
     $draft = PageDraft::of($page);
     SavePageDraftAction::run($page, auth()->user(), [...($draft->parts ?? []), 'form' => ['name' => 'A name nobody here has seen']], $draft?->revision);
@@ -455,7 +479,10 @@ it('saves what is typed in the panel with every Save around a builder that stand
     // Bug caught: somebody typed a heading in the panel and pressed the form's Save. It said "Saved", and the heading was gone with the page.
     ['layout' => $layout, 'welcome' => $welcome, 'reviews' => $reviews] = savedPage();
     $editor = builderInAForm($layout);
-    $isMoved && $editor->call('moveWidgetDown', 'main', 0);
+    if ($isMoved) {
+        $editor->call('moveWidgetDown', 'main', 0);
+    }
+
     $editor->call('openInspectorWidget', 'main', $isMoved ? 1 : 0)->set(typedHeading($welcome), 'Open all summer');
 
     match ($save) {
@@ -473,9 +500,9 @@ it('says why, and keeps the words, when the form around the builder cannot save 
     ['layout' => $layout, 'welcome' => $welcome, 'reviews' => $reviews] = savedPage();
 
     builderInAForm($layout)->call('moveWidgetDown', 'main', 0)->call('openInspectorWidget', 'main', 1)
-        ->set(typedHeading($welcome), 'Open all summer')->set('inspectorWidgetData.name', '')
+        ->set(typedHeading($welcome), 'Open all summer')->set('inspectorWidgetData.meta.actions', ['new' => ['label' => 'Book', 'type' => 'link', 'url' => '']])
         ->dispatch('save-layout', withNotifications: true)
-        ->assertHasErrors('inspectorWidgetData.name')
+        ->assertHasErrors('inspectorWidgetData.meta.actions.new.url')
         ->assertNotified(__('capell-layout-builder::message.panel_not_saved'))
         ->assertSet(typedHeading($welcome), 'Open all summer')
         ->assertSet('layoutModified', true);

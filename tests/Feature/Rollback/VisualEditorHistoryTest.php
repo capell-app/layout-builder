@@ -61,6 +61,7 @@ function editorHistoryFixture(): array
     $site = Site::factory()->language($language)->withTranslations([$language], siteDomainData: ['domain' => 'localhost', 'path' => null])->create();
     $widgets = resolve(WidgetCreator::class);
     $widgets->pageContentWidget();
+
     $banner = $widgets->defaultWidget();
     $reviews = $widgets->apCtaSectionWidget();
     $banner->update(['name' => 'Welcome']);
@@ -308,7 +309,8 @@ it('keeps the file of a replaced photo while a version shows it', function (): v
         ->and(Storage::disk('public')->exists($first->getPathRelativeToRoot()))->toBeTrue();
 });
 
-it('keeps today\'s photo when the earlier one was deleted for good, and says so', function (): void {
+// Outcome: whoever goes back to an earlier version is told which photo could not come back.
+it("keeps today's photo when the earlier one was deleted for good, and says so", function (): void {
     ['page' => $page, 'banner' => $banner] = editorHistoryFixture();
     $page->refresh()->load(['translations', 'pageUrls'])->save();
     $version = editorHistoryVersion($page);
@@ -319,6 +321,22 @@ it('keeps today\'s photo when the earlier one was deleted for good, and says so'
 
     expect($banner->refresh()->getMedia('image')->pluck('id')->all())->toBe([$now->id])
         ->and(editorHistoryWarnings($preview))->toBe(['The earlier picture of Welcome was deleted, so the picture stays as it is now.']);
+});
+
+it('says that a section is in the bin, where it can be restored, before a version without it comes back', function (): void {
+    ['page' => $page, 'layout' => $layout, 'banner' => $banner] = editorHistoryFixture();
+    $page->refresh()->load(['translations', 'pageUrls'])->save();
+    $before = editorHistoryVersion($page);
+    $layout->update(['containers' => ['main' => ['widgets' => [['widget_key' => 'page-content', 'occurrence' => 1]]]]]);
+    PutsEditorDraftLive::of($page);
+    $banner->delete();
+
+    $inBin = implode(' ', editorHistoryWarnings(BuildRollbackPreviewAction::run($page->refresh(), $before->version)));
+    $banner->forceDelete();
+    $gone = implode(' ', editorHistoryWarnings(BuildRollbackPreviewAction::run($page->refresh(), $before->version)));
+
+    expect($inBin)->toContain('Welcome')->toContain('bin')
+        ->and($gone)->not->toContain('bin');
 });
 
 it('gives back the words of a language that was taken off a section, and takes off one that was added', function (): void {

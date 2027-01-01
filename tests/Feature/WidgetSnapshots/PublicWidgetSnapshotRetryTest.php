@@ -13,7 +13,7 @@ use Capell\Core\Models\PageWorkflowState;
 use Capell\Core\Models\Site;
 use Capell\Core\Support\Cache\CapellCacheManager;
 use Capell\Frontend\Enums\CacheEnum;
-use Capell\HtmlCache\Actions\ClearCachedUrlsForModelAction;
+use Capell\HtmlCache\Models\CachedModelUrl;
 use Capell\LayoutBuilder\Jobs\RebuildPublicWidgetSnapshotsJob;
 use Capell\LayoutBuilder\Listeners\MaintainPublicWidgetSnapshotsListener;
 use Capell\LayoutBuilder\Models\PublicWidgetSnapshot;
@@ -120,7 +120,7 @@ it('keeps the save of a layout when no worker runs and the buttons cannot be mad
 
 it('has a page drawn again once its buttons exist', function (): void {
     // Bug caught: a visitor came before the job, and the copy of the page without its button was kept.
-    [$first, , $layout] = snapshotRetryPages();
+    [$first, $second, $layout] = snapshotRetryPages();
     $languageId = $first->translations()->firstOrFail()->language_id;
     // Part of the name under which the prepared page is stored, so another number means that it is prepared again.
     $stored = static fn (): mixed => resolve(CapellCacheManager::class)->getFromCache(CacheEnum::publicRenderDataGeneration(Page::class, $first->id, (int) $first->site_id, $languageId)) ?? 0;
@@ -128,16 +128,25 @@ it('has a page drawn again once its buttons exist', function (): void {
     $before = $stored();
     CapellCore::forcePackageInstalled('capell-app/html-cache', true);
     Queue::fake();
+    // Each page has a stored copy, made while its button was missing.
+    $storeBothPages = static function () use ($first, $second): void {
+        foreach ([$first, $second] as $page) {
+            $url = 'https://buttons.example.test/' . $page->id;
+            CachedModelUrl::query()->create(['url' => $url, 'url_hash' => CachedModelUrl::hashUrl($url), 'path' => '/' . $page->id, 'site_id' => $page->site_id, 'cacheable_type' => $page->getMorphClass(), 'cacheable_id' => $page->id, 'cached_at' => now(), 'last_seen_at' => now()]);
+        }
+    };
+    $storeBothPages();
 
     $rebuild();
     $after = $stored();
 
-    expect($after)->not->toBe($before);
-    ClearCachedUrlsForModelAction::assertPushed(2);
+    expect($after)->not->toBe($before)
+        ->and(CachedModelUrl::query()->count())->toBe(0);
 
     // Nothing new: the stored copies stay.
+    $storeBothPages();
     $rebuild();
 
-    expect($stored())->toBe($after);
-    ClearCachedUrlsForModelAction::assertPushed(2);
+    expect($stored())->toBe($after)
+        ->and(CachedModelUrl::query()->count())->toBe(2);
 });

@@ -13,12 +13,14 @@ final class LayoutBuilderStateData extends Data
      * @param  array<array-key, mixed>  $containers
      * @param  array<array-key, mixed>  $originalAssets
      * @param  array<array-key, mixed>  $selectedRecords
+     * @param  array<int, bool>|null  $removedAssetRows  what a save would delete at this moment, when the state is kept as a step
      */
     public function __construct(
         public array $containers,
         public array $assets,
         public array $originalAssets,
         public array $selectedRecords,
+        public ?array $removedAssetRows = null,
     ) {}
 
     /**
@@ -26,18 +28,21 @@ final class LayoutBuilderStateData extends Data
      * @param  array<array-key, mixed>  $containers
      * @param  array<array-key, mixed>  $originalAssets
      * @param  array<array-key, mixed>  $selectedRecords
+     * @param  array<int, bool>|null  $removedAssetRows
      */
     public static function fromLivewire(
         ?array $containers,
         array $assets,
         ?array $originalAssets,
         array $selectedRecords,
+        ?array $removedAssetRows = null,
     ): self {
         return new self(
             containers: $containers ?? [],
             assets: $assets,
             originalAssets: $originalAssets ?? [],
             selectedRecords: $selectedRecords,
+            removedAssetRows: $removedAssetRows,
         );
     }
 
@@ -51,6 +56,7 @@ final class LayoutBuilderStateData extends Data
             assets: is_array($snapshot['assets'] ?? null) ? $snapshot['assets'] : [],
             originalAssets: is_array($snapshot['originalAssets'] ?? null) ? $snapshot['originalAssets'] : [],
             selectedRecords: is_array($snapshot['selectedRecords'] ?? null) ? $snapshot['selectedRecords'] : [],
+            removedAssetRows: self::removedRows($snapshot['removedAssetRows'] ?? null),
         );
     }
 
@@ -152,7 +158,16 @@ final class LayoutBuilderStateData extends Data
             'assets' => $this->assets,
             'originalAssets' => $this->originalAssets,
             'selectedRecords' => $this->selectedRecords,
+            ...($this->removedAssetRows === null ? [] : ['removedAssetRows' => $this->removedAssetRows]),
         ];
+    }
+
+    /** @return array<int, bool>|null */
+    private static function removedRows(mixed $rows): ?array
+    {
+        return is_array($rows)
+            ? array_filter($rows, static fn (mixed $itemItself, int|string $id): bool => is_bool($itemItself) && is_int($id), ARRAY_FILTER_USE_BOTH)
+            : null;
     }
 
     /**

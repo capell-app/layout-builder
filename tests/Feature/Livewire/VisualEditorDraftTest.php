@@ -51,6 +51,8 @@ use Capell\Tests\Support\Concerns\CreatesAdminUser;
 use Capell\Tests\Support\Concerns\TestingFrontend;
 use Filament\Http\Middleware\Authenticate;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\Eloquent\Factories\Factory;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Database\Schema\Blueprint;
@@ -96,6 +98,7 @@ function draftedPage(): array
     $site = Site::factory()->language($language)->withTranslations([$language], siteDomainData: ['domain' => 'localhost', 'path' => null])->create();
     $widgets = resolve(WidgetCreator::class);
     $widgets->pageContentWidget();
+
     $banner = $widgets->defaultWidget();
     $list = $widgets->apCtaSectionWidget();
     $banner->update(['name' => 'Welcome']);
@@ -270,6 +273,15 @@ it('leaves the live page alone when somebody saves, and shows the draft to whoev
         // Looking is not saving.
         ->and(draftedIn($page)->revision)->toBe($draft->revision)
         ->and(draftedTitle($section))->toBe('Open from nine');
+});
+
+it('says at once that changes wait and offers to publish them, without opening the editor again', function (): void {
+    ['page' => $page, 'banner' => $banner] = draftedPage();
+    $editor = draftedEditor($page)->assertDontSee(__('capell-admin::page_saving.waiting'));
+
+    $editor->call('saveCanvasWidgetHeading', 'main', 0, $banner->getKey(), 'Open all summer')
+        ->assertReturned(true)
+        ->assertSee(__('capell-admin::page_saving.waiting'));
 });
 
 it('gives the site another theme and other colours at once, and keeps the draft of the page a draft', function (): void {
@@ -480,6 +492,23 @@ it('keeps a section that was made and not placed yet, and one that was taken off
         ->and(WidgetAsset::query()->where('widget_id', $list->id)->where('container', 'main')->count())->toBe(0);
 });
 
+it('puts a new item after the last one when items were taken away before it', function (): void {
+    ['page' => $page] = draftedPage();
+    WidgetAsset::query()->update(['order' => 7]);
+    $editor = draftedEditor($page)->mountAction('addAsset', ['containerKey' => 'main', 'widgetIndex' => 1, 'type' => 'section']);
+    $words = 'mountedActions.0.data.asset.translations.' . array_key_first((array) $editor->get('mountedActions.0.data.asset.translations'));
+    $editor->set('mountedActions.0.data.asset.name', 'Parking')->set($words . '.title', 'Park behind the shop')->callMountedAction()->assertHasNoErrors();
+    $itemsInOrder = static fn (): array => array_column((array) $editor->get('assets.main.1'), 'asset_id');
+    $asAdded = $itemsInOrder();
+
+    // The panel loads the items again, by their order.
+    $editor->call('openInspectorWidget', 'main', 1);
+
+    expect($asAdded)->toHaveCount(2)
+        ->and($itemsInOrder())->toBe($asAdded)
+        ->and(array_column((array) $editor->get('assets.main.1'), 'order'))->toBe([7, 8]);
+});
+
 it('keeps what a package makes from a saved section out of the tables that visitors are answered from', function (): void {
     $fixture = draftedPage();
     Schema::create('drafted_index_lines', static function (Blueprint $table): void {
@@ -489,6 +518,9 @@ it('keeps what a package makes from a saved section out of the tables that visit
     });
     $line = new class extends Model
     {
+        /** @use HasFactory<Factory<static>> */
+        use HasFactory;
+
         protected $table = 'drafted_index_lines';
 
         protected $guarded = [];
@@ -782,6 +814,8 @@ function draftedRights(): array
     $isOfThisPage = [true, true, true, true];
     $isOfTheLayout = [true, true, true, false];
     $isOfTheWidget = [true, false, false, false];
+    // The right to edit content is enough for what a widget says and shows.
+    $isContentOfTheWidget = [true, false, false, true];
     $isOfTheSection = [true, false, false, true];
 
     return [
@@ -789,9 +823,9 @@ function draftedRights(): array
         'the layout' => [Layout::class, 'layout', $isOfTheLayout],
         'a section preset in it' => [LayoutPreset::class, 'preset', [true, false, true, false]],
         'a widget' => [Widget::class, 'widget', $isOfTheWidget],
-        'the words of a widget' => [Translation::class, 'widget', $isOfTheWidget],
-        'the picture of a widget' => [Media::class, 'widget', $isOfTheWidget],
-        'the words of a widget\'s picture' => [Translation::class, 'widget picture', $isOfTheWidget],
+        'the words of a widget' => [Translation::class, 'widget', $isContentOfTheWidget],
+        'the picture of a widget' => [Media::class, 'widget', $isContentOfTheWidget],
+        "the words of a widget's picture" => [Translation::class, 'widget picture', $isContentOfTheWidget],
         'what is attached to a widget' => [AssetAttachment::class, 'widget', $isOfTheWidget],
         'an item every page shows' => [WidgetAsset::class, 'shared item', $isOfTheWidget],
         'the picture of an item every page shows' => [Media::class, 'shared item', $isOfTheWidget],
@@ -799,7 +833,7 @@ function draftedRights(): array
         'a section' => [Section::class, 'section', $isOfTheSection],
         'the words of a section' => [Translation::class, 'section', $isOfTheSection],
         'the picture of a section' => [Media::class, 'section', $isOfTheSection],
-        'the words of a section\'s picture' => [Translation::class, 'section picture', $isOfTheSection],
+        "the words of a section's picture" => [Translation::class, 'section picture', $isOfTheSection],
         'what is attached to a section' => [AssetAttachment::class, 'section', $isOfTheSection],
         'an item of this page alone' => [WidgetAsset::class, 'own item', $isOfThisPage],
         'the picture of an item of this page alone' => [Media::class, 'own item', $isOfThisPage],
@@ -817,9 +851,16 @@ function draftedRightsByPlace(): Generator
     }
 }
 
+/** Whether the visual editor opens the widget's content to whoever is signed in. */
+function draftedPanelOpens(Page $page): bool
+{
+    return draftedEditor($page)->call('openInspectorWidget', 'main', 1)->get('inspectorWidgetData') !== null;
+}
+
 /** What the editor's own forms say about it now, asked of the live page by whoever is signed in. */
 function draftedFormAllows(string $owner, Page $page, Widget $list): bool
 {
+    // Outcome: publishing from the visual editor lets nobody change more than the form of that record lets them change.
     $editor = draftedEditor($page, fullScreen: false)->instance();
     assert($editor instanceof LayoutBuilder);
     $item = WidgetAsset::query()->where('pageable_id', $page->id)->sole();
@@ -832,13 +873,13 @@ function draftedFormAllows(string $owner, Page $page, Widget $list): bool
 
         return true;
     };
-    $words = static fn (): bool => $allows(static fn () => (new LayoutBuilderActionFactory($editor))->assertCanChangeWidgetAssetContent($item, ['containerKey' => 'main', 'widgetIndex' => 1]));
+    $words = static fn (): bool => $allows(static fn () => new LayoutBuilderActionFactory($editor)->assertCanChangeWidgetAssetContent($item, ['containerKey' => 'main', 'widgetIndex' => 1]));
     $arranges = $allows(static fn () => $editor->assertCanUpdateLayout());
 
     return match (Str::before($owner, ' picture')) {
         'page' => $allows(static fn () => $editor->assertCanEditContent()),
         'layout' => $arranges,
-        'preset' => $arranges && $allows(static fn (): mixed => (new ReflectionMethod($editor, 'assertCanUpdateLayoutPreset'))->invoke($editor, LayoutPreset::query()->sole(), $page->site)),
+        'preset' => $arranges && $allows(static fn (): mixed => new ReflectionMethod($editor, 'assertCanUpdateLayoutPreset')->invoke($editor, LayoutPreset::query()->sole(), $page->site)),
         'widget', 'shared item' => $arranges && $allows(static fn () => $editor->assertCanChangeSharedWidget($list)),
         'section' => $words(),
         // Its place is changed on the canvas, and the rest in its form. Neither shows on another page.
@@ -846,7 +887,7 @@ function draftedFormAllows(string $owner, Page $page, Widget $list): bool
     };
 }
 
-it('lets somebody publish what the record\'s own form lets them change, and nothing else', function (?string $class, string $owner, int $place, bool $isAllowed): void {
+it("lets somebody publish what the record's own form lets them change, and nothing else", function (?string $class, string $owner, int $place, bool $isAllowed): void {
     // Bug caught: Publish had its own idea of who may change what, and each review found another record it let through.
     ['page' => $page, 'layout' => $layout, 'list' => $list, 'section' => $section] = draftedPage();
     $site = Site::query()->sole();
@@ -859,7 +900,10 @@ it('lets somebody publish what the record\'s own form lets them change, and noth
     if ($place === 1 || $place === 2) {
         $theirs = Layout::factory()->site(Site::factory()->create())->create(['containers' => ['main' => ['widgets' => [['widget_key' => $list->key, 'occurrence' => 1]]]]]);
         $theirPage = draftedPageOn($theirs, $language, 'Their page', 'theirs');
-        $place === 1 && draftedItem($theirPage, $list, $section);
+        if ($place === 1) {
+            draftedItem($theirPage, $list, $section);
+        }
+
         $presetSiteId = $place === 1 ? $theirPage->site_id : $site->id;
     }
 
@@ -904,11 +948,13 @@ it('lets somebody publish what the record\'s own form lets them change, and noth
 
     try {
         PutsEditorDraftLive::of($page);
-    } catch (AuthorizationException $exception) {
-        $refusal = $exception->getMessage();
+    } catch (AuthorizationException $authorizationException) {
+        $refusal = $authorizationException->getMessage();
     }
 
-    expect(draftedFormAllows($owner, $page, $list))->toBe($isAllowed, 'the form')
+    $isContentOfWidget = Str::startsWith($owner, 'widget') && in_array($class, [Translation::class, Media::class], true);
+
+    expect($isContentOfWidget ? draftedPanelOpens($page) : draftedFormAllows($owner, $page, $list))->toBe($isAllowed, 'the form')
         ->and($refusal === null)->toBe($isAllowed, 'Publish: ' . $refusal)
         ->and($read() !== $was)->toBe($isAllowed, 'the live page');
 })->with(draftedRightsByPlace(...));
@@ -1102,7 +1148,9 @@ it('puts a picture live only when somebody who may publish does so', function (s
     $byHand = [
         'publish' => static fn () => PublishEditorDraftAction::run($page, $author, $draft->revision),
         'publish without making the page visible' => static fn () => PublishEditorDraftAction::run($page, $author, $draft->revision, makesVisible: false),
-        'publish as the page form does' => static fn () => PublishPageDraftAction::run($page, $author, $draft->revision),
+        'publish as the page form does' => static function () use ($page, $author, $draft): void {
+            PublishPageDraftAction::run($page, $author, $draft->revision);
+        },
         'give it a date' => static fn () => SetPageDatesAction::run($page, $author, $draft->revision, $soon, null, static fn (): string => $draft->revision),
         'give it a date as the page form does' => static fn () => SchedulePageAction::run($page, $author, $soon, null, $draft->revision),
         'add it to the live record' => static fn () => $owner->fresh()?->addMedia(UploadedFile::fake()->image('pier.jpg', 40, 40))->toMediaCollection('image', 'public'),

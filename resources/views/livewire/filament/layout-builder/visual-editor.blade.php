@@ -12,6 +12,7 @@
     $editorPageLabel = (string) (data_get($this->page, 'title') ?: data_get($this->page, 'name') ?: $this->layout->name);
     $reorderIsLocked = $this->reorderIsLocked();
     $pageWordsUrl = $this->pageWordsUrl();
+    $pageTextOpensHere = $this->pageText()->page() !== null;
     $previewContainerActions = [];
     $previewWidgetActions = [];
 
@@ -88,7 +89,10 @@
                 'widgetId' => $widget->id,
                 'label' => $treeWidget->label,
                 'summary' => $treeWidget->isHidden ? __('capell-layout-builder::message.widget_hidden_from_visitors') : $this->widgetSummary($widget),
-                'wordsUrl' => $treeWidget->usesPageContent ? $pageWordsUrl : null,
+                'source' => $treeWidget->isHidden ? null : $this->widgetSource($widget)?->label(),
+                'nextStep' => $treeWidget->isHidden ? null : $this->widgetSource($widget)?->nextStep(! $this->changesOnlyContentOf($widget)),
+                'wordsUrl' => $treeWidget->usesPageContent && ! $pageTextOpensHere && ! $this->inPageForm ? $pageWordsUrl : null,
+                'opensPageText' => $treeWidget->usesPageContent && ($pageTextOpensHere || $this->inPageForm),
                 'takesContent' => $takesContent && $assetTypes !== [],
                 'assetTypes' => $assetTypes,
                 'isLinkedToPreset' => $containerIsLinked,
@@ -106,10 +110,14 @@
 @endphp
 
 {{-- format-ignore-start --}}
+@assets
+    @if (\Capell\LayoutBuilder\Bridges\AiOrchestrator\EditorAssistant::installed())
+        @include('capell-ai-orchestrator::assistant.script')
+    @endif
+@endassets
+
 @script
     <script data-navigate-once>
-        @include('capell-layout-builder::livewire.filament.layout-builder.visual-editor.scripts.assistant')
-
         window.capellLayoutBuilderVisualEditor = (config = {}) => ({
             treeOpen: false,
             treeCollapsed: true,
@@ -159,6 +167,7 @@
                 this.installRequestFailureHook();
                 this.followSavePresses();
                 this.followInspectorUploads();
+                this.joinPageForm();
                 this.syncPanelLayout();
                 this.previewResizeObserver = new ResizeObserver(() => this.syncPanelLayout());
                 this.previewResizeObserver.observe(this.$el);
@@ -169,6 +178,8 @@
             destroy() {
                 this.previewResizeObserver?.disconnect();
                 this.inspectorUploadListeners?.abort();
+                this.pageFormListeners?.abort();
+                document.documentElement.classList.remove('layout-builder-full-window-open', 'layout-builder-panel-over-form');
                 window.removeEventListener('pageshow', this.pageShowHandler);
                 if (typeof this.removeRequestFailureHook === 'function') this.removeRequestFailureHook();
                 if (typeof this.removeSavePressHook === 'function') this.removeSavePressHook();
@@ -178,6 +189,7 @@
             },
             syncPanelLayout() {
                 const compactPanels = this.$el.offsetWidth <= 1152;
+                this.isPhone = window.innerWidth < 640;
 
                 // A drawer is not opened over the page on arrival. The component also starts again after a request,
                 // and then the selection stands; the root element remembers that it has been measured.
@@ -215,6 +227,8 @@
 
                     return;
                 }
+
+                if (this.fullWindow) this.toggleFullWindow(false);
             },
             hasUnsavedLayoutChanges() {
                 return Boolean(this.$wire.layoutModified) || this.hasUnsavedThemeChanges() || this.hasUnsavedInspectorText();
@@ -232,7 +246,9 @@
 
                 if (modifier && key === 's') {
                     event.preventDefault();
-                    if (this.$wire.fullScreen) {
+                    if (this.$wire.inPageForm) {
+                        return;
+                    } else if (this.$wire.fullScreen) {
                         this.saveFromKeyboard();
                     } else if (this.$wire.layoutModified || this.hasUnsavedInspectorText()) {
                         // As the toolbar's Save: what is typed in the panel goes along.
@@ -291,6 +307,7 @@
                 const tag = target.tagName;
                 return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
             },
+            @include('capell-layout-builder::livewire.filament.layout-builder.visual-editor.scripts.page-form')
             @include('capell-layout-builder::livewire.filament.layout-builder.visual-editor.scripts.canvas-styles')
             @include('capell-layout-builder::livewire.filament.layout-builder.visual-editor.scripts.canvas')
             @include('capell-layout-builder::livewire.filament.layout-builder.visual-editor.scripts.drag')

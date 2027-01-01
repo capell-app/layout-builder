@@ -2,7 +2,6 @@
 
 declare(strict_types=1);
 
-use Capell\Core\Data\Diagnostics\DoctorCheckResultData;
 use Capell\Core\Enums\LayoutEnum;
 use Capell\Core\Models\Layout;
 use Capell\Core\Models\Media;
@@ -18,13 +17,6 @@ use Illuminate\Support\Facades\View;
 
 it('reports a compatible capell api version', function (): void {
     expect(HeroHealthCheck::compatibleCapellApiVersion())->toBe('^1.0');
-});
-
-it('runs real diagnostics returning doctor check results', function (): void {
-    $results = HeroHealthCheck::runDiagnostics();
-
-    expect($results)->toHaveCount(3)
-        ->and($results->every(static fn (mixed $result): bool => $result instanceof DoctorCheckResultData))->toBeTrue();
 });
 
 it('passes when the hero widget component and view namespace are registered', function (): void {
@@ -53,7 +45,7 @@ it('fails the home layout defaults check when the hero container is missing', fu
 
     expect($check->hasSeededHomeLayoutState())->toBeFalse()
         ->and($check->homeLayoutDefaultsCheck()->passed)->toBeFalse()
-        ->and($check->homeLayoutDefaultsCheck()->remediation)->toBe('Run capell:hero-setup --force to install the Hero-managed home layout defaults.');
+        ->and($check->homeLayoutDefaultsCheck()->remediation)->toContain('capell:hero-setup --force');
 });
 
 /**

@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Capell\Core\Models\Page;
 use Capell\LayoutBuilder\Filament\Resources\Widgets\Pages\EditWidget;
 use Capell\LayoutBuilder\Filament\Resources\Widgets\Pages\ListWidgets;
 use Capell\LayoutBuilder\Filament\Resources\Widgets\RelationManagers\WidgetAssetsRelationManager;
@@ -88,3 +89,23 @@ it('renders translated delete consequences in the real admin surface', function 
     'WidgetsTable DeleteBulkAction' => [ListWidgets::class, fn (): Model => Widget::factory()->create(), 'bulk', 'delete', 'capell-layout-builder::widget.delete_bulk_modal', false],
     'WidgetsTable ForceDeleteBulkAction' => [ListWidgets::class, fn (): Model => Widget::factory()->create(), 'bulk', 'forceDelete', 'capell-layout-builder::widget.force_delete_bulk_modal', true],
 ]);
+
+it('says how many pages lose the items they placed in a widget that is deleted for good', function (): void {
+    test()->actingAsAdmin();
+    $widget = Widget::factory()->create();
+    WidgetAsset::factory()->widget($widget)->page(Page::factory()->create(), 'main', 1)->create();
+    $pages = Page::factory()->count(2)->create();
+    $placed = Widget::factory()->create();
+    $pages->each(fn (Page $page) => WidgetAsset::factory()->widget($placed)->page($page, 'main', 1)->create());
+
+    foreach ([[$widget, 1], [$placed, 2]] as [$record, $count]) {
+        $surface = Livewire::test(EditWidget::class, ['record' => $record->getRouteKey()])->instance();
+        throw_unless($surface instanceof EditWidget, LogicException::class);
+        $record->delete();
+
+        $description = $surface->getAction('forceDelete')?->record($record)->getModalDescription();
+
+        expect(is_string($description) ? $description : '')
+            ->toContain(trans_choice('capell-layout-builder::widget.force_delete_modal.page_items', $count, ['count' => $count]));
+    }
+});

@@ -103,7 +103,46 @@
                 frame.inert = true;
                 this.showCanvasIsLoading(true);
                 frame.dataset.url = url;
+                this.watchCanvasFrame(frame);
                 frame.src = url;
+            },
+            // The frame's load event waits for every picture, font and script, and one that never answers would keep the
+            // person out of the page. So the page is looked at until its HTML and styles are there.
+            watchCanvasFrame(frame) {
+                const before = frame.contentDocument;
+                const look = () => {
+                    if (!frame.inert || frame.isConnected === false) return;
+
+                    const doc = frame.contentDocument;
+
+                    if (doc && doc !== before && this.canvasFrameIsDrawn(doc)) {
+                        // A request may have started this component again since.
+                        (window.Alpine?.$data?.(this.editorRoot) ?? this).canvasFrameArrived();
+
+                        return;
+                    }
+
+                    frame.clbWatch = window.setTimeout(look, 50);
+                };
+
+                window.clearTimeout(frame.clbWatch);
+                frame.clbPageBefore = before;
+                frame.clbWatch = window.setTimeout(look, 50);
+            },
+            canvasFrameIsDrawn(doc) {
+                if (doc.readyState === 'loading' || !doc.body || doc.URL === 'about:blank') return false;
+
+                const win = doc.defaultView;
+
+                // A style that failed has no sheet, but the browser has noted its answer. One for another screen holds nothing up.
+                return Array.from(doc.querySelectorAll('link[rel~="stylesheet"]:not([rel~="alternate"])')).every((link) => link.sheet
+                    || link.disabled
+                    || (link.media && !win.matchMedia(link.media).matches)
+                    || win.performance.getEntriesByName(link.href).length > 0);
+            },
+            // Called once the page can be used, and again when the last picture and script are in.
+            canvasFrameArrived() {
+                if (this.prepareCanvasFrame()) this.followCanvasLoad();
             },
             // Until the page is there again it takes no click, so it has to look that way.
             showCanvasIsLoading(isLoading) {
@@ -141,8 +180,17 @@
             },
             prepareCanvasFrame() {
                 const doc = this.canvasFrameDocument();
+                const frame = this.$refs.canvasFrame;
 
-                if (!doc?.body || !this.$refs.canvasFrame.dataset.url) return;
+                if (!doc?.body || !frame.dataset.url) return false;
+                // The last page can still finish loading while the next one is on its way.
+                if (frame.inert && doc === frame.clbPageBefore) return false;
+
+                if (doc.getElementById('clb-canvas-overlay')) {
+                    this.settleCanvasFrame(doc);
+
+                    return false;
+                }
 
                 this.syncPreviewPayload();
                 this.canvasFrameHovered = null;
@@ -152,25 +200,7 @@
                 doc.head.appendChild(style);
                 this.applyThemePreview();
 
-                const tag = (actions, type) => {
-                    Object.entries(actions).forEach(([handle, action]) => {
-                        const element = action.domId ? doc.getElementById(action.domId) : null;
-
-                        if (!element) return;
-
-                        element.dataset.clbPreviewNode = handle;
-                        element.dataset.clbPreviewNodeType = type;
-                        element.toggleAttribute('data-clb-hidden', Boolean(action.isHidden));
-                        element.toggleAttribute('data-clb-empty', type === 'container' && action.widgetCount === 0 && !action.isDrawnByTheme);
-                        element.tabIndex = 0;
-                        // Its links and buttons are out of reach, so the widget says what it is.
-                        if (action.label && !element.hasAttribute('role')) element.setAttribute('role', 'group');
-                        if (action.label && !element.hasAttribute('aria-label')) element.setAttribute('aria-label', action.label);
-                    });
-                };
-
-                tag(this.previewContainerActions, 'container');
-                tag(this.previewWidgetActions, 'widget');
+                this.tagCanvasFrame(doc);
 
                 const overlay = doc.createElement('div');
                 overlay.id = 'clb-canvas-overlay';
@@ -180,10 +210,15 @@
 
                 const on = this.guardCanvasFrame(doc);
 
-                this.$refs.canvasFrame.inert = false;
+                frame.inert = false;
+                frame.clbPageBefore = null;
                 this.showCanvasIsLoading(false);
 
-                const nodeFor = (target) => target?.closest?.('[data-clb-preview-node]') || null;
+                const nodeFor = (target) => {
+                    const hit = target?.closest?.('[data-clb-preview-node], [data-clb-preview-part]') || null;
+
+                    return hit?.dataset.clbPreviewNode ? hit : this.canvasFrameNode(hit?.dataset.clbPreviewPart);
+                };
 
                 on('click', (event) => {
                     const control = event.target.closest?.('[data-clb-preview-action]');
@@ -196,9 +231,20 @@
 
                     const node = nodeFor(event.target);
 
+                    window.capellClickedWords = node ? this.clickedCanvasWords(event) : null;
+                    if (!node && this.clickedCanvasWords(event)) this.sayWhatIsNoWidget();
+
                     if (node) {
                         if (this.selectPreviewNode(node.dataset.clbPreviewNode, node)) {
-                            this.wantInspectorField(this.clickedCanvasWords(event) ?? this.clickedCanvasPicture(event));
+                            // The hint of an empty widget leads to the place in the panel where it is filled in.
+                            const hint = event.target.closest?.('.capell-empty-widget-hint');
+
+                            if (hint) {
+                                this.wantInspectorField(`*fill ${hint.dataset.capellFill}`);
+                            } else {
+                                this.wantInspectorField(this.clickedCanvasWords(event) ?? this.clickedCanvasPicture(event));
+                                this.openClickedWidget();
+                            }
                         }
                     } else if (this.selectedNode && this.mayLeaveInspectorText()) {
                         this.selectedNode = null;
@@ -279,6 +325,17 @@
                     if (event.key === 'Enter' && !bar && event.target.dataset?.clbPreviewNode) {
                         event.preventDefault();
                         this.canvasFrameHovered = event.target.dataset.clbPreviewNode;
+
+                        const widgetAction = this.previewWidgetActions[this.canvasFrameHovered];
+
+                        // Without the right to arrange the page a widget has no bar, so Enter opens its words, as a click does.
+                        if (widgetAction && !widgetAction.canEditLayout) {
+                            if (this.selectPreviewNode(this.canvasFrameHovered, event.target)) this.wantInspectorField('*');
+                            this.drawCanvasFrameOverlay();
+
+                            return;
+                        }
+
                         this.drawCanvasFrameOverlay();
                         this.focusPreviewControl(doc, this.canvasFrameHovered, 'move');
 
@@ -311,9 +368,55 @@
                 }
 
                 doc.defaultView.scrollTo(0, this.canvasFrameScroll);
+                frame.clbScroll = { wanted: this.canvasFrameScroll, reached: doc.defaultView.scrollY };
                 this.fitCanvasFrame();
                 this.drawCanvasFrameOverlay();
                 this.restorePreviewMoveFocus();
+
+                return true;
+            },
+            // Pictures and scripts that came in later may have made the page longer or drawn a section again.
+            settleCanvasFrame(doc) {
+                const win = doc.defaultView;
+                const { wanted = 0, reached = 0 } = this.$refs.canvasFrame.clbScroll ?? {};
+
+                this.tagCanvasFrame(doc);
+
+                // Only where the person has not scrolled since.
+                if (wanted > reached && win.scrollY === reached) win.scrollTo(0, wanted);
+
+                this.drawCanvasFrameOverlay();
+            },
+            tagCanvasFrame(doc) {
+                const tag = (actions, type) => {
+                    Object.entries(actions).forEach(([handle, action]) => {
+                        const element = action.domId ? doc.getElementById(action.domId) : null;
+
+                        if (!element) return;
+
+                        element.dataset.clbPreviewNode = handle;
+                        element.dataset.clbPreviewNodeType = type;
+                        element.toggleAttribute('data-clb-hidden', Boolean(action.isHidden));
+                        element.toggleAttribute('data-clb-empty', type === 'container' && action.widgetCount === 0 && !action.isDrawnByTheme);
+                        element.tabIndex = 0;
+                        // A widget can draw several blocks side by side, and its id stands on one of them.
+                        doc.querySelectorAll('[data-layout-widget-part]').forEach((part) => {
+                            if (part.dataset.layoutWidgetPart === action.domId) part.dataset.clbPreviewPart = handle;
+                        });
+                        // Its links and buttons are out of reach, so the widget says what it is.
+                        if (action.label && !element.hasAttribute('role')) element.setAttribute('role', 'group');
+                        if (action.label && !element.hasAttribute('aria-label')) element.setAttribute('aria-label', action.label);
+                    });
+                };
+
+                tag(this.previewContainerActions, 'container');
+                tag(this.previewWidgetActions, 'widget');
+            },
+            // The header, the footer and what the theme draws have no widget. A click that did nothing would say nothing.
+            sayWhatIsNoWidget() {
+                const words = this.canvasFrameLabels().notAWidget;
+
+                if (words && window.FilamentNotification) new window.FilamentNotification('not-a-widget').title(words).info().send();
             },
             // Only an element that holds words of its own; a click on the space around them asks for no field.
             // A link is out of reach, so a click on one reports the element around it. Its place tells which words were meant.
@@ -437,7 +540,8 @@
                     const controls = [];
 
                     if (widgetAction?.canEditLayout && !widgetAction.isMissing) controls.push(['add-below', labels.addBelow]);
-                    if (widgetAction && (widgetAction.canEditLayout || widgetAction.canEditContent)) controls.push(['more', labels.more]);
+                    // Everything in that menu arranges the page. Whoever may only change words has the panel itself.
+                    if (widgetAction?.canEditLayout) controls.push(['more', labels.more]);
 
                     if (controls.length) {
                         bar(active, 'clb-canvas-widget', controls, (rect, group) => [rect.left + 8, clearOfContent(rect, group)], canMove(active));
@@ -522,14 +626,18 @@
                 doc.querySelectorAll('[data-clb-preview-node]:not(.clb-canvas-bar)').forEach((node) => {
                     node.classList.toggle('clb-selected', node.dataset.clbPreviewNode === this.selectedNode);
                 });
+                doc.querySelectorAll('[data-clb-preview-part]').forEach((part) => {
+                    part.classList.toggle('clb-selected', part.dataset.clbPreviewPart === this.selectedNode);
+                });
             },
             canvasFrameStyles() {
                 return `
                     html { scroll-behavior: auto !important; }
                     [data-clb-preview-node] { outline: 2px solid transparent; outline-offset: -2px; transition: outline-color .12s ease; }
-                    [data-clb-preview-node-type="widget"]:hover { outline-color: rgb(37 99 235 / .55); }
+                    [data-clb-preview-part] { cursor: pointer; outline: 2px solid transparent; outline-offset: -2px; transition: outline-color .12s ease; }
+                    [data-clb-preview-node-type="widget"]:hover, [data-clb-preview-part]:hover { outline-color: rgb(37 99 235 / .55); }
                     [data-clb-preview-node-type="container"]:hover { outline-color: rgb(37 99 235 / .25); }
-                    [data-clb-preview-node].clb-selected, [data-clb-preview-node]:focus-visible { outline-color: rgb(37 99 235); }
+                    [data-clb-preview-node].clb-selected, [data-clb-preview-part].clb-selected, [data-clb-preview-node]:focus-visible { outline-color: rgb(37 99 235); }
                     [data-clb-preview-node].is-dragging { opacity: .5; }
                     [data-clb-preview-node-type="container"][data-clb-hidden] { opacity: .4; }
                     [data-clb-preview-node-type="widget"][data-clb-hidden] { display: block !important; height: 44px !important; min-height: 0 !important; margin-block: 4px !important; padding: 0 !important; overflow: hidden !important; font-size: 0 !important; background: repeating-linear-gradient(-45deg, #f8fafc 0 8px, #e2e8f0 8px 16px) !important; outline: 1px dashed #64748b; }

@@ -70,6 +70,26 @@ it('does not offer changes made on a layout that someone has saved since', funct
         ->assertSet('unsavedLayoutDraftAvailable', false);
 });
 
+it('does not offer changes made before a colleague changed the items of the page', function (string $change): void {
+    // Bug caught: only the time of the layout was compared, and a save of items alone leaves that as it is.
+    $layout = unsavedDraftLayout();
+    $page = Page::factory()->create(['layout_id' => $layout->getKey()]);
+    $hero = Widget::query()->where('key', 'hero')->firstOrFail();
+    $item = WidgetAsset::factory()->widget($hero)->page($page, 'main', 1)->create(['order' => 1]);
+    $parameters = fn (): array => ['layout' => $layout->refresh(), 'page' => $page->refresh()];
+
+    Livewire::test(LayoutBuilder::class, $parameters())->call('moveWidgetUp', 'main', 1);
+    Livewire::test(LayoutBuilder::class, $parameters())->assertSet('unsavedLayoutDraftAvailable', true);
+
+    match ($change) {
+        'added' => WidgetAsset::factory()->widget($hero)->page($page, 'main', 1)->create(['order' => 2]),
+        'moved' => $item->update(['order' => 5]),
+        default => $item->delete(),
+    };
+
+    Livewire::test(LayoutBuilder::class, $parameters())->assertSet('unsavedLayoutDraftAvailable', false);
+})->with(['added', 'moved', 'taken off']);
+
 it('stops offering the changes once they are saved or discarded', function (string $finish): void {
     // Bug caught: the notice comes back on every visit after the work was already saved or thrown away.
     $layout = unsavedDraftLayout();
@@ -86,7 +106,7 @@ it('stops offering the changes once they are saved or discarded', function (stri
         ->assertSet('unsavedLayoutDraftAvailable', false);
 })->with(['save', 'discard']);
 
-it('keeps each widget\'s page assets when a restored reorder is saved', function (): void {
+it("keeps each widget's page assets when a restored reorder is saved", function (): void {
     // Bug caught: removed assets are found by position, so a restored reorder compared with the stored order deletes every moved widget's assets.
     $layout = unsavedDraftLayout();
     $page = Page::factory()->create(['layout_id' => $layout->getKey()]);
@@ -106,4 +126,18 @@ it('keeps each widget\'s page assets when a restored reorder is saved', function
 
     expect(array_column((array) data_get($layout->refresh()->containers, 'main.widgets'), 'widget_key'))->toBe(['quote', 'hero'])
         ->and(WidgetAsset::query()->whereKey($assets->all())->count())->toBe(2);
+});
+
+it('saves an area that was added in an earlier visit and restored', function (): void {
+    // Bug caught: the save refused the restored area as unknown, so the work could be seen and never kept.
+    $layout = unsavedDraftLayout();
+
+    Livewire::test(LayoutBuilder::class, ['layout' => $layout])->call('insertContainerAtPosition', 1);
+
+    Livewire::test(LayoutBuilder::class, ['layout' => $layout->refresh()])
+        ->call('restoreUnsavedLayoutDraft')
+        ->call('saveLayout')
+        ->assertHasNoErrors();
+
+    expect(array_keys((array) $layout->refresh()->containers))->toBe(['main', 'section-2']);
 });

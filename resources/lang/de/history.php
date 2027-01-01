@@ -23,6 +23,7 @@ return [
     'layout_gone' => 'Das Layout dieser Version gibt es nicht mehr. Seine Abschnitte können nicht zurückkommen.',
     'section_stays' => ':section wird auch in einem anderen Layout verwendet und bleibt, wie es jetzt ist.',
     'section_not_yours' => 'Sie dürfen :section nicht ändern. Es bleibt, wie es jetzt ist.',
+    'section_in_bin' => ':section liegt im Papierkorb. Stellen Sie es zuerst unter Widgets wieder her und danach diese Version.',
     'section_gone' => ':section wurde gelöscht und kann nicht zurückkommen.',
     'picture_gone' => 'Das frühere Bild von :section wurde gelöscht. Das Bild bleibt, wie es jetzt ist.',
 ];

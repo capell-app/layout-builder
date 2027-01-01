@@ -5,12 +5,12 @@
         "default": {
             "source": {
                 "ref": "HEAD",
-                "commit": "6df9263187efeb92011ecbce40685be891f2829c",
+                "commit": "108b5eb8f6b6d11a77ba5f0b9c14d440ca69c50d",
                 "providers": {
                     "BlockLibrary/Providers/BlockLibraryServiceProvider.php": "95cb2f10963e5d8f23a06a649e8f1eb56d586ff36e9c9f311e365c84561f30be",
                     "ContentSections/Providers/ContentSectionsServiceProvider.php": "830ac4e7698a34c2f82187668fa406ba747cc73ffa4ee44318e35646eec5ddc9",
                     "Hero/Providers/HeroServiceProvider.php": "fcb77f05b5a4ef630620679c26b7159c2829958b40d13b3172111200aaae2072",
-                    "LayoutBuilderServiceProvider.php": "3ace93867ceec2a8dd8417d997efe7bbcbbe68e09006abf4e0e5c114692d9d64",
+                    "LayoutBuilderServiceProvider.php": "f4b9a7a0a7e58b36522ab8b20b8e523abe05d1fce7e37348f8d976ba3ebb7312",
                     "Providers/AbstractFoundationWidgetServiceProvider.php": "4b8f10bf74dd1b821c7e81558fc3df8a0f0bbba4ee0551446657233441679cf8",
                     "Providers/MigrationMetadataServiceProvider.php": "0351ed482dea2e7136ed1ed1f9052ab3dcf4c80152482cd797b20697d465e582"
                 },
@@ -630,6 +630,17 @@
                             {
                                 "abstract": "Capell\\LayoutBuilder\\Filament\\Extenders\\LayoutBuilderNewPageFormExtender",
                                 "concrete": "Capell\\LayoutBuilder\\Filament\\Extenders\\LayoutBuilderNewPageFormExtender"
+                            }
+                        ],
+                        "shared": true
+                    },
+                    "Capell\\LayoutBuilder\\Filament\\Extenders\\LayoutBuilderPageCopyFormExtender": {
+                        "concrete": [
+                            "<vendor>/laravel/framework/src/Illuminate/Container/Container.php",
+                            "Illuminate\\Container\\Container( $container,  $parameters): bound=Illuminate\\Foundation\\Application",
+                            {
+                                "abstract": "Capell\\LayoutBuilder\\Filament\\Extenders\\LayoutBuilderPageCopyFormExtender",
+                                "concrete": "Capell\\LayoutBuilder\\Filament\\Extenders\\LayoutBuilderPageCopyFormExtender"
                             }
                         ],
                         "shared": true
@@ -1528,6 +1539,25 @@
                             "entry": [
                                 "Capell\\LayoutBuilder\\Listeners\\KeepItemsWithTheirWidgetListener",
                                 "handleSaving"
+                            ]
+                        }
+                    ],
+                    "eloquent.updated: Capell\\Core\\Models\\Blueprint": [
+                        {
+                            "after": null,
+                            "before": "Capell\\Core\\Observers\\BlueprintObserver@updated",
+                            "entry": [
+                                "Capell\\LayoutBuilder\\Listeners\\AnnouncePageTextChange",
+                                "handleTypeUpdated"
+                            ]
+                        },
+                        {
+                            "after": null,
+                            "before": "Capell\\Core\\Observers\\BlueprintObserver@updated",
+                            "entry": [
+                                "<package>/src/Support/LayoutBuilderCoreRegistrar.php",
+                                "Capell\\LayoutBuilder\\Support\\LayoutBuilderCoreRegistrar(Capell\\Core\\Models\\Blueprint $type):void bound=Capell\\LayoutBuilder\\Support\\LayoutBuilderCoreRegistrar source=28db6e31c116c3a1d4a7262eee93b8f0",
+                                []
                             ]
                         }
                     ],
@@ -10368,6 +10398,9 @@
                     "capell-admin:new-page-form": [
                         "Capell\\LayoutBuilder\\Filament\\Extenders\\LayoutBuilderNewPageFormExtender"
                     ],
+                    "capell-admin:page-copy-form": [
+                        "Capell\\LayoutBuilder\\Filament\\Extenders\\LayoutBuilderPageCopyFormExtender"
+                    ],
                     "capell-admin:page-editor-provider": [
                         "Capell\\LayoutBuilder\\Support\\Admin\\VisualEditorPageEditorProvider"
                     ],
@@ -10449,6 +10482,9 @@
                 "tags": {
                     "capell-admin:new-page-form": [
                         "Capell\\LayoutBuilder\\Filament\\Extenders\\LayoutBuilderNewPageFormExtender"
+                    ],
+                    "capell-admin:page-copy-form": [
+                        "Capell\\LayoutBuilder\\Filament\\Extenders\\LayoutBuilderPageCopyFormExtender"
                     ],
                     "capell-admin:page-editor-provider": [
                         "Capell\\LayoutBuilder\\Support\\Admin\\VisualEditorPageEditorProvider"
@@ -12294,12 +12330,12 @@
         "foundation-theme": {
             "source": {
                 "ref": "HEAD",
-                "commit": "6df9263187efeb92011ecbce40685be891f2829c",
+                "commit": "108b5eb8f6b6d11a77ba5f0b9c14d440ca69c50d",
                 "providers": {
                     "BlockLibrary/Providers/BlockLibraryServiceProvider.php": "95cb2f10963e5d8f23a06a649e8f1eb56d586ff36e9c9f311e365c84561f30be",
                     "ContentSections/Providers/ContentSectionsServiceProvider.php": "830ac4e7698a34c2f82187668fa406ba747cc73ffa4ee44318e35646eec5ddc9",
                     "Hero/Providers/HeroServiceProvider.php": "fcb77f05b5a4ef630620679c26b7159c2829958b40d13b3172111200aaae2072",
-                    "LayoutBuilderServiceProvider.php": "3ace93867ceec2a8dd8417d997efe7bbcbbe68e09006abf4e0e5c114692d9d64",
+                    "LayoutBuilderServiceProvider.php": "f4b9a7a0a7e58b36522ab8b20b8e523abe05d1fce7e37348f8d976ba3ebb7312",
                     "Providers/AbstractFoundationWidgetServiceProvider.php": "4b8f10bf74dd1b821c7e81558fc3df8a0f0bbba4ee0551446657233441679cf8",
                     "Providers/MigrationMetadataServiceProvider.php": "0351ed482dea2e7136ed1ed1f9052ab3dcf4c80152482cd797b20697d465e582"
                 },
@@ -12923,6 +12959,17 @@
                         ],
                         "shared": true
                     },
+                    "Capell\\LayoutBuilder\\Filament\\Extenders\\LayoutBuilderPageCopyFormExtender": {
+                        "concrete": [
+                            "<vendor>/laravel/framework/src/Illuminate/Container/Container.php",
+                            "Illuminate\\Container\\Container( $container,  $parameters): bound=Illuminate\\Foundation\\Application",
+                            {
+                                "abstract": "Capell\\LayoutBuilder\\Filament\\Extenders\\LayoutBuilderPageCopyFormExtender",
+                                "concrete": "Capell\\LayoutBuilder\\Filament\\Extenders\\LayoutBuilderPageCopyFormExtender"
+                            }
+                        ],
+                        "shared": true
+                    },
                     "Capell\\LayoutBuilder\\Filament\\Extenders\\VisualEditorPageResourcePageExtender": {
                         "concrete": [
                             "<package>/src/Support/LayoutBuilderAdminRegistrar.php",
@@ -13012,6 +13059,7 @@
                     "capell::widget.asset.carousel": "Capell\\FoundationTheme\\View\\Components\\Widget\\Asset\\Carousel",
                     "capell::widget.asset.features": "Capell\\FoundationTheme\\View\\Components\\Widget\\Asset",
                     "capell::widget.asset.media": "Capell\\FoundationTheme\\View\\Components\\Widget\\Asset",
+                    "capell::widget.asset.pages": "Capell\\FoundationTheme\\View\\Components\\Widget\\Page\\Pages",
                     "capell::widget.asset.testimonials": "Capell\\FoundationTheme\\View\\Components\\Widget\\Asset",
                     "capell::widget.asset.widgets": "Capell\\FoundationTheme\\View\\Components\\Widget\\Asset",
                     "capell::widget.hero": "Capell\\Hero\\View\\Components\\Widget\\Hero",
@@ -13256,6 +13304,13 @@
                                 "class": "Capell\\FoundationTheme\\Support\\View\\FoundationThemePublicUrlViewComposer",
                                 "method": "compose"
                             }
+                        ]
+                    ],
+                    "composing: capell::visitor-page": [
+                        [
+                            "<package:theme-foundation>/src/Providers/FoundationThemeServiceProvider.php",
+                            "static Capell\\FoundationTheme\\Providers\\FoundationThemeServiceProvider(Illuminate\\View\\View $view):void",
+                            []
                         ]
                     ],
                     "composing: capell::widget.modern.cta-section": [
@@ -13971,6 +14026,25 @@
                             "entry": [
                                 "Capell\\LayoutBuilder\\Listeners\\KeepItemsWithTheirWidgetListener",
                                 "handleSaving"
+                            ]
+                        }
+                    ],
+                    "eloquent.updated: Capell\\Core\\Models\\Blueprint": [
+                        {
+                            "after": null,
+                            "before": "Capell\\Core\\Observers\\BlueprintObserver@updated",
+                            "entry": [
+                                "Capell\\LayoutBuilder\\Listeners\\AnnouncePageTextChange",
+                                "handleTypeUpdated"
+                            ]
+                        },
+                        {
+                            "after": null,
+                            "before": "Capell\\Core\\Observers\\BlueprintObserver@updated",
+                            "entry": [
+                                "<package>/src/Support/LayoutBuilderCoreRegistrar.php",
+                                "Capell\\LayoutBuilder\\Support\\LayoutBuilderCoreRegistrar(Capell\\Core\\Models\\Blueprint $type):void bound=Capell\\LayoutBuilder\\Support\\LayoutBuilderCoreRegistrar source=28db6e31c116c3a1d4a7262eee93b8f0",
+                                []
                             ]
                         }
                     ],
@@ -23128,7 +23202,10 @@
                         "capell-theme-foundation.dynamic-form-fragments.show",
                         "_capell/foundation-dynamic-form/{reference}",
                         ["GET", "HEAD"],
-                        ["web"],
+                        [
+                            "web",
+                            "Capell\\LayoutBuilder\\Http\\Middleware\\ThrottlePublicLayoutRequests"
+                        ],
                         "Capell\\FoundationTheme\\Http\\Controllers\\FoundationDynamicFormFragmentController",
                         {
                             "as": "capell-theme-foundation.dynamic-form-fragments.show",
@@ -23166,6 +23243,9 @@
                 "tagged-consumers": {
                     "capell-admin:new-page-form": [
                         "Capell\\LayoutBuilder\\Filament\\Extenders\\LayoutBuilderNewPageFormExtender"
+                    ],
+                    "capell-admin:page-copy-form": [
+                        "Capell\\LayoutBuilder\\Filament\\Extenders\\LayoutBuilderPageCopyFormExtender"
                     ],
                     "capell-admin:page-editor-provider": [
                         "Capell\\LayoutBuilder\\Support\\Admin\\VisualEditorPageEditorProvider"
@@ -23252,6 +23332,9 @@
                 "tags": {
                     "capell-admin:new-page-form": [
                         "Capell\\LayoutBuilder\\Filament\\Extenders\\LayoutBuilderNewPageFormExtender"
+                    ],
+                    "capell-admin:page-copy-form": [
+                        "Capell\\LayoutBuilder\\Filament\\Extenders\\LayoutBuilderPageCopyFormExtender"
                     ],
                     "capell-admin:page-editor-provider": [
                         "Capell\\LayoutBuilder\\Support\\Admin\\VisualEditorPageEditorProvider"

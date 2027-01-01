@@ -18,8 +18,8 @@ use Livewire\Attributes\Renderless;
 
 /**
  * The assistant in the full-screen editor. It answers questions about the open page and can suggest new words for it.
- * They go in the page's draft when the person presses Keep, and nowhere else. The conversation is kept by the browser
- * and ends when the editor closes, so only a change draws the editor again.
+ * They go in the page's draft when the person presses Keep, and nowhere else. The panel is AI Orchestrator's, the same one
+ * as on every admin screen. The conversation is kept by the browser, so only a change draws the editor again.
  */
 trait AsksTheAssistant
 {
@@ -46,6 +46,23 @@ trait AsksTheAssistant
     public function whatTheAssistantSends(): string
     {
         return EditorAssistant::whatIsSent($this->assistantSiteId());
+    }
+
+    /** The mark of this sign-in, under which the browser tab keeps the conversation. */
+    public function assistantConversation(): string
+    {
+        return EditorAssistant::conversation();
+    }
+
+    /** Set where contact details go out unhidden: what was said about another site then stays out of the question. */
+    public function assistantSiteApart(): string
+    {
+        return EditorAssistant::siteApart($this->assistantSiteId());
+    }
+
+    public function assistantSignOutUrl(): string
+    {
+        return (string) Filament::getLogoutUrl();
     }
 
     /**
@@ -118,7 +135,7 @@ trait AsksTheAssistant
                 continue;
             }
 
-            $before = $this->wordsAssistantReplaced[$mark][$text] ?? null;
+            $before = $this->storedBeforeAssistant($mark, $text);
 
             // What stood here before may come back whatever it is. New words have to fit.
             if ($before !== null || $words->fits($text)) {
@@ -205,6 +222,11 @@ trait AsksTheAssistant
         throw_unless($person instanceof Model, AuthenticationException::class);
 
         return $person;
+    }
+
+    private function storedBeforeAssistant(string $mark, string $text): ?string
+    {
+        return $this->wordsAssistantReplaced[$mark][$text] ?? null;
     }
 
     private function assistantSiteId(): ?int

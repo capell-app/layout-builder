@@ -2,7 +2,8 @@
 
 @php
     $members = is_array($meta['members'] ?? null) ? $meta['members'] : [];
-    $columns = (string) ($meta['columns'] ?? '3');
+    // A section that was a comparison still holds its list of columns under this name.
+    $columns = is_scalar($meta['columns'] ?? null) ? (string) $meta['columns'] : '3';
 @endphp
 
 @include('capell-block-library::blocks.tokens')
@@ -38,16 +39,21 @@
                 @endphp
 
                 @if ($image)
-                    <img
-                        src="{{ $image['url'] }}"
-                        alt="{{ $image['alt'] ?? '' }}"
-                        @if (is_int($image['width'] ?? null) && is_int($image['height'] ?? null))
-                            width="{{ $image['width'] }}"
-                            height="{{ $image['height'] }}"
-                        @endif
-                        class="mb-4 h-16 w-16 rounded-full object-cover"
-                        loading="lazy"
-                    />
+                    <x-capell-block-library::picture-link
+                        :url="$member['url'] ?? null"
+                        class="w-fit"
+                    >
+                        <img
+                            src="{{ $image['url'] }}"
+                            alt="{{ $image['alt'] ?? '' }}"
+                            @if (is_int($image['width'] ?? null) && is_int($image['height'] ?? null))
+                                width="{{ $image['width'] }}"
+                                height="{{ $image['height'] }}"
+                            @endif
+                            class="mb-4 h-16 w-16 rounded-full object-cover"
+                            loading="lazy"
+                        />
+                    </x-capell-block-library::picture-link>
                 @else
                     <div
                         class="mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-[var(--capell-block-surface-muted,light-dark(#f5f5f4,#292524))] text-xl font-bold"

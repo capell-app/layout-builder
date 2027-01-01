@@ -14,9 +14,23 @@ $this->callAfterResolving(WidgetPickerCopyRegistry::class, static function (Widg
         'acme::widget.opening-hours',
         static fn (string $field): mixed => trans('acme::widget_picker.opening_hours.' . $field),
         'heroicon-o-clock',
+        null,
+        'written',
     );
+    $registry->registerDrawn('acme::widget.opening-hours', WidgetGeneralFieldEnum::Words);
 });
 ```
+
+The last value says where what the widget shows comes from. It is a badge on the widget's card, in the panel and in its full-screen form, with one line on what to do next:
+
+| Value       | Badge                     | Use it for                                                |
+| ----------- | ------------------------- | --------------------------------------------------------- |
+| `written`   | You write it              | Words, pictures and rows that are typed into the widget   |
+| `chosen`    | You choose what it shows  | Pages, a menu, a form or other things that somebody picks |
+| `automatic` | Fills itself              | A list that finds its items by a rule                     |
+| `page`      | Shows the page's own text | The text of the page the widget stands on                 |
+
+`registerDrawn()` names the general fields the widget shows on the page: its words, its buttons and its picture. The form leaves out the others while they are empty. A widget that does not call it keeps all three. A field that already holds something always stays.
 
 The language key holds `name`, `description` and `words`. A widget without them shows its own name, the line from its admin notes, and the icon of its kind or package.
 

@@ -15,10 +15,12 @@ use Capell\Admin\Filament\Configurators\Blueprints\DefaultBlueprintConfigurator;
 use Capell\Core\Support\Media\ImageSourcePresets;
 use Capell\LayoutBuilder\Enums\ConfiguratorTypeEnum;
 use Capell\LayoutBuilder\Enums\WidgetConfiguratorEnum;
+use Capell\LayoutBuilder\Enums\WidgetOpeningEnum;
 use Capell\LayoutBuilder\Enums\WidgetTypeGroupEnum;
 use Capell\LayoutBuilder\Filament\Components\Forms\Widget\ComponentSection;
 use Capell\LayoutBuilder\Filament\Components\Forms\Widget\Tab\WidgetPresentationTabs;
 use Capell\LayoutBuilder\Support\Media\BackgroundCompositionGuidance;
+use Capell\LayoutBuilder\Support\WidgetOpening;
 use Filament\Forms\Components\Select;
 use Filament\Schemas\Components\Component;
 use Filament\Schemas\Components\Tabs;
@@ -78,6 +80,12 @@ class WidgetTypeConfigurator extends DefaultBlueprintConfigurator
                     ->default('Default')
                     ->setupOptions(ConfiguratorTypeEnum::Widget)
                     ->withCreateConfiguratorAction(ConfiguratorTypeEnum::Widget),
+                Select::make(WidgetOpening::ADMIN_KEY)
+                    ->label(__('capell-layout-builder::form.opens_in'))
+                    ->helperText(__('capell-layout-builder::form.opens_in_helper'))
+                    ->options(WidgetOpeningEnum::class)
+                    ->default(WidgetOpeningEnum::Automatic->value)
+                    ->placeholder(WidgetOpeningEnum::Automatic->getLabel()),
                 IconPicker::make('icon')
                     ->label(__('capell-admin::form.admin_icon')),
                 AssetTypeSelect::make('asset_types')

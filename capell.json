@@ -24,7 +24,6 @@
         "supports": [
             "capell-app/ai-orchestrator",
             "capell-app/filament-peek",
-            "capell-app/frontend-authoring",
             "capell-app/html-cache",
             "capell-app/navigation",
             "capell-app/public-actions",
@@ -177,7 +176,8 @@
                 "2026_11_14_000001_grant_layout_builder_editor_permissions",
                 "2026_11_22_000001_store_widget_asset_keys_as_text",
                 "2026_12_23_000001_store_widget_asset_keys_without_padding_on_postgresql",
-                "2026_12_23_000020_repair_starter_main_areas_beside_sidebars"
+                "2026_12_23_000020_repair_starter_main_areas_beside_sidebars",
+                "2026_12_30_000010_index_the_columns_layout_builder_looks_up"
             ]
         },
         {
@@ -589,7 +589,7 @@
         "faq": [
             {
                 "question": "Can I undo a change I make in the layout view?",
-                "answer": "Moving and resizing a widget can be undone until you press Save Layout. Adding or removing a widget cannot be undone."
+                "answer": "Yes, until you press Save Layout. Undo covers moving, resizing, adding and removing a widget. Changes to a widget's own text and images save at once and are not part of it."
             },
             {
                 "question": "What happens if two editors change the same layout?",

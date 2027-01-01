@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Capell\LayoutBuilder\Livewire\Filament\Concerns;
 
 use BackedEnum;
+use Capell\ContentSections\Models\Section;
 use Capell\Core\Contracts\Pageable;
 use Capell\Core\Data\Database\SqlFragment;
 use Capell\Core\Facades\CapellCore;
@@ -14,7 +15,9 @@ use Capell\LayoutBuilder\Models\Widget;
 use Capell\LayoutBuilder\Models\WidgetAsset;
 use Capell\LayoutBuilder\Support\Assets\AssetVisibility;
 use Capell\LayoutBuilder\Support\Assets\PlaceableAssets;
+use Capell\LayoutBuilder\Support\ContentRights\WidgetContentAccess;
 use Capell\LayoutBuilder\Support\LayoutReviewGuard;
+use Capell\LayoutBuilder\Support\LayoutWidgetData;
 use Capell\LayoutBuilder\Support\SharedWidgetAccess;
 use Exception;
 use Filament\Facades\Filament;
@@ -213,8 +216,8 @@ trait ManagesAssets
         }
 
         return collect($assets)->contains(
-            fn (array $widgetAsset): bool => $widgetAsset['pageable_id'] === $this->pageContext()->getKey()
-                && $widgetAsset['pageable_type'] === $this->pageContext()->getMorphClass(),
+            fn (array $widgetAsset): bool => ($widgetAsset['pageable_id'] ?? null) === $this->pageContext()->getKey()
+                && ($widgetAsset['pageable_type'] ?? null) === $this->pageContext()->getMorphClass(),
         );
     }
 
@@ -229,6 +232,25 @@ trait ManagesAssets
     public function countWidgetAssets(string $containerKey, int $widgetIndex): int
     {
         return count($this->getWidgetAssets($containerKey, $widgetIndex));
+    }
+
+    /** The place after the last item, seen or not. Items that were removed leave gaps, so their number does not say where the last one stands. */
+    public function nextWidgetAssetOrder(string $containerKey, int $widgetIndex): int
+    {
+        $orders = array_map(
+            static fn (mixed $asset): int => is_array($asset) && is_numeric($asset['order'] ?? null) ? (int) $asset['order'] : 0,
+            $this->getWidgetAssets($containerKey, $widgetIndex),
+        );
+
+        $placement = LayoutWidgetData::normalize($this->containerWidgets($containerKey)[$widgetIndex] ?? null);
+        $hiddenIds = LayoutWidgetData::hiddenAssetIds($placement);
+
+        if ($hiddenIds !== []) {
+            // Items this person may not see are not in the editor, but keep their places.
+            $orders = [...array_values($orders), ...$this->pageOrSharedRows($hiddenIds)->get()->map(static fn (WidgetAsset $row): int => (int) $row->order)->all()];
+        }
+
+        return max([count($orders), ...array_values($orders)]) + 1;
     }
 
     /**
@@ -396,6 +418,12 @@ trait ManagesAssets
         $widget = $this->getContainerWidget($containerKey, $widgetIndex);
 
         $sharedAssets = $widget->assets()
+            ->with([
+                'asset' => fn (Relation $query): Relation => $query instanceof MorphTo
+                    ? $query->morphWith($this->getAssetRelations())
+                    : $query,
+                'media',
+            ])
             ->whereNull(['pageable_type', 'pageable_id'])
             ->where('occurrence', $this->getContainerWidgetOccurrence($containerKey, $widgetIndex))
             ->where('workspace_id', $this->getCurrentWidgetAssetWorkspaceId($widget))
@@ -417,8 +445,34 @@ trait ManagesAssets
         $editorAssets = $this->assets;
         $editorAssets[$containerKey][$widgetIndex] = $this->mapWidgetAssets($display, $containerKey);
         $this->assets = $editorAssets;
+        $this->containerWidgets = $this->withContainerEntry($this->containerWidgets, $containerKey, $widgetIndex, $display);
 
         return true;
+    }
+
+    /**
+     * A preset holds widgets and no items, and a widget shows its shared items wherever it is put.
+     *
+     * @param  array<int, string>  $knownContainerKeys
+     */
+    protected function showSharedItemsOfNewAreas(array $knownContainerKeys): void
+    {
+        $hasItems = false;
+
+        foreach (array_diff(array_keys($this->containers ?? []), $knownContainerKeys) as $containerKey) {
+            foreach (array_keys($this->containerWidgets($containerKey)) as $widgetIndex) {
+                if (! $this->showSharedAssetsInstead($containerKey, $widgetIndex)) {
+                    continue;
+                }
+
+                $hasItems = true;
+                $this->originalAssets = $this->withContainerEntry($this->originalAssets ?? [], $containerKey, $widgetIndex, $this->slotAssets($containerKey, $widgetIndex));
+            }
+        }
+
+        if ($hasItems) {
+            $this->layoutUpdated();
+        }
     }
 
     protected function updatePageAssets(string $containerKey, int $widgetIndex, ?bool $hasPageAssets = null): void
@@ -725,7 +779,7 @@ trait ManagesAssets
 
         $occurrence = $this->getContainerWidgetOccurrence($containerKey, $widgetIndex);
 
-        $order = $this->countWidgetAssets($containerKey, $widgetIndex);
+        $order = $this->nextWidgetAssetOrder($containerKey, $widgetIndex) - 1;
 
         $hasPageAssets = $hasPageAssets === true;
 
@@ -854,7 +908,14 @@ trait ManagesAssets
 
     protected function canUseAssetRecord(Model $record): bool
     {
-        return AssetVisibility::allows($record);
+        if (AssetVisibility::allows($record)) {
+            return true;
+        }
+
+        // Whoever may change the words of this page's sections sees them, without the right to the list of all sections.
+        $actor = Filament::auth()->user();
+
+        return $record instanceof Section && $actor !== null && $this->mayEditContentInDraft() && WidgetContentAccess::allowsSection($actor, $record);
     }
 
     /**

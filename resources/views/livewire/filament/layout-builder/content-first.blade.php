@@ -94,7 +94,7 @@
         </h2>
     </div>
 
-    @if ($this->fullScreen)
+    @if ($this->fullScreen && ! $this->inPageForm)
         <div
             x-data="{ inspectorUploading: false, showSavePress() {}, followPageLock() {} }"
         >

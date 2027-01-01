@@ -31,8 +31,9 @@ final readonly class UnsavedPanelValues
      * The same values without those this person may not change now.
      *
      * @param  callable(Widget): bool  $mayChangeWidget
+     * @param  bool  $byContentRight  see {@see WidgetItemAccess::assertCanChange()}
      */
-    public function allowedFor(Authenticatable $actor, callable $mayChangeWidget): self
+    public function allowedFor(Authenticatable $actor, callable $mayChangeWidget, bool $byContentRight = false): self
     {
         $values = $this->values;
         $widget = isset($values['widget']) ? Widget::query()->find($values['widget']['id']) : null;
@@ -41,7 +42,7 @@ final readonly class UnsavedPanelValues
             unset($values['widget'], $values['page']);
         }
 
-        if (isset($values['item']) && ! WidgetItemAccess::canChange($actor, $values['item']['types'][0] ?? '', $values['item']['id'])) {
+        if (isset($values['item']) && ! WidgetItemAccess::canChange($actor, $values['item']['types'][0] ?? '', $values['item']['id'], $byContentRight)) {
             unset($values['item']);
         }
 

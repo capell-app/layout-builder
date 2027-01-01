@@ -341,6 +341,39 @@ it('renders each image block from saved content through the contributor and depe
     'gallery' => ['gallery', []],
 ]);
 
+it('gives a title block one of the known heading levels', function (string $headingSize, string $tag): void {
+    $html = view('capell-layout-builder::components.layout-widgets.index', [
+        'widgets' => [['type' => 'title', 'data' => ['title' => 'Heading words', 'headingSize' => $headingSize]]],
+        'attributes' => new ComponentAttributeBag,
+    ])->render();
+
+    $document = new DOMDocument;
+    $document->loadHTML('<body>' . $html . '</body>', LIBXML_NOERROR | LIBXML_NOWARNING);
+
+    $heading = new DOMXPath($document)->query('//' . $tag . '[normalize-space(.)="Heading words"]');
+
+    expect($heading)->toHaveCount(1)
+        ->and($html)->not->toContain($headingSize === $tag ? '<h2' : $headingSize);
+})->with([
+    'a known level' => ['h4', 'h4'],
+    'an unknown level' => ['headline data-level=1', 'h2'],
+]);
+
+it('shows the title of a text block above its text', function (string $headingSize, string $tag): void {
+    $html = view('capell-layout-builder::components.layout-widgets.index', [
+        'widgets' => [['type' => 'content', 'data' => ['title' => 'Opening hours', 'titleHeadingSize' => $headingSize, 'content' => '<p>Every day</p>']]],
+        'attributes' => new ComponentAttributeBag,
+    ])->render();
+
+    $document = new DOMDocument;
+    $document->loadHTML('<body>' . $html . '</body>', LIBXML_NOERROR | LIBXML_NOWARNING);
+
+    expect(new DOMXPath($document)->query('//' . $tag . '[normalize-space(.)="Opening hours"]/following-sibling::p[normalize-space(.)="Every day"]'))->toHaveCount(1);
+})->with([
+    'a known level' => ['h3', 'h3'],
+    'an unknown level' => ['headline data-level=1', 'div'],
+]);
+
 function builderBlockPreparedDataStore(): BuilderBlockRenderDataStore
 {
     $contributor = resolve(PublicRenderDataContributorRegistry::class)->all()['builder_blocks'];

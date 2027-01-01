@@ -13,44 +13,61 @@ This guide is for editors who build pages and owners deciding how to use widgets
 5. If the Layout is shared, a change to it reaches every page that uses it. To change only this page, select **Use on this page only** beside the shared-layout note first. Otherwise, open the other affected Pages and check them before you finish.
 6. If published pages use the Layout and your role may not publish them, the builder says so and only **Use on this page only** is open to you.
 
+### How to change what is on a page
+
+1. Open the page in the admin and select the **Layout** tab. It lists what is on the page from top to bottom, each item with its first words, and shows the page below. On a phone, select **See the page** to show it.
+2. Select an item, in the list or on the page, and change it in the panel that opens. The item with the page's own text takes you to its fields in this form.
+3. To move an item, hide it or add one below it, use the menu with the three dots beside it. **Add to this page** adds one at the end.
+4. Select **Publish** at the top. The text and the layout go live together.
+
+With the right to edit content you change words, pictures and links. Moving, adding and removing sections, and how they look, take the right to edit layouts.
+
 ### How to open the full-screen visual editor
 
-1. Open the page in the admin.
-2. In the **Layout** tab, select **Change in visual editor** beside the list of the page's items. It shows when the page has a layout and you may change the layout.
-3. To start at one part of the page, open the tab of its area in that list and select the item instead. The editor opens with it chosen.
-4. The layout opens across the whole window, without the admin menu. Change it, then select **Save** at the top. It saves the layout and everything you typed in the panel. On a live page visitors see it at once. If other pages change too, you are asked first.
-5. The arrow beside **Save** has **Save as draft**, **Schedule** and **Unpublish**. With a draft, a line at the top says "You have changes that are not live", and the button is **Publish**. A page that is not live yet has **Publish** too. **Save draft** is behind the arrow then.
-6. Everything else is in the same menu, under the line: **Structure**, **Show as rows**, **Theme**, **Pages** and **View page**. Press `/` to open the structure and search it. **Show as rows** changes only the editor: each widget is a short row there, not the way it looks on the page.
-7. If the layout is used by other pages too, the bar says so under the page's name. The menu behind the arrow then has **Use on this page only**.
-8. Select **Page details** to open the page's fields: its name, address, dates and search settings. If you have unsaved layout changes, you are asked before leaving.
+1. In the **Layout** tab of the page, select **Full screen**. **Back to the page** or Escape returns to the form, with everything you did.
+2. To keep the page's form open beside it, select **Open in a new tab** instead. The rest of these steps are about that tab.
+3. The layout opens across the whole window, without the admin menu. Change it, then select **Save** at the top. It saves the layout and everything you typed in the panel. On a live page visitors see it at once. If other pages change too, you are asked first.
+4. The arrow beside **Save** has **Save as draft**, **Schedule** and **Unpublish**. With a draft, a line at the top says "You have changes that are not live", and the button is **Publish**. A page that is not live yet has **Publish** too. **Save draft** is behind the arrow then.
+5. Everything else is in the same menu, under the line: **Structure**, **Show as rows**, **Theme**, **Pages** and **View page**. Press `/` to open the structure and search it. **Show as rows** changes only the editor: each widget is a short row there, not the way it looks on the page.
+6. If the layout is used by other pages too, the bar says so under the page's name. The menu behind the arrow then has **Use on this page only**.
+7. Select **Page details** to open the page's fields: its name, address, dates and search settings. If you have unsaved layout changes, you are asked before leaving.
 
-### Which editor a page opens in
+### Where a page opens
 
-A click on a page opens the editor that holds its words. That is so in the Pages list, the search, the dashboard, after setup and with "Edit this page" on the site.
+A click on a page opens its details: in the Pages list, the search, the dashboard and with "Edit this page" on the site. The visual editor stands there, in the **Layout** tab. To go straight to it, select **Visual editor** beside **Edit** in the row of the page.
 
-- A page built from sections opens in the visual editor. So does a home page with a section.
-- A page with its words in **Content** or **Hero text**, such as an article, opens in the page form.
-- On a phone, for a page in the bin, and for somebody who may not change the layout, every page opens in the page form.
-
-You can choose for yourself. **Always open pages in the visual editor** is in the **Layout** tab, below **Change in visual editor**. **Always open pages in the page form** is in the menu behind the arrow in the visual editor. Select it again to take the choice back. It changes nothing for anybody else, and a page the visual editor cannot open still opens in the page form.
-
-Each editor has one button to the other: **Change in visual editor** in the form's **Layout** tab, **Page details** in the visual editor. On the form of a page built from sections, **Hero text** and **Content** are closed while they are empty. Select the line above them to open them.
+**Page details** in the visual editor opens the page's form. On the form of a page built from sections, **Hero text** and **Content** wait closed under **Page text** while they are empty.
 
 ### How to add a widget to a page
 
-1. Open the page in the admin and select **Change in visual editor** in its **Layout** tab.
-2. From the widget panel, drag a widget (for example a text block, image, or button) onto your page, or select **Add widget** at the end of a container.
-3. Drop it where you want it to appear.
-4. Select **Save** at the top.
+1. Open the page in the admin and select its **Layout** tab.
+2. Select **Add to this page**, or **Add below** in the menu of the item it should follow.
+3. Choose what to add and fill it in.
+4. Select **Publish** at the top.
 
 ![Edit a layout and its widget containers.](screenshots/layout-builder-editor-main-sidebar.png)
 
 ### How to edit a widget's text, image, or colour
 
-1. Click the words on the page. The panel opens with that field ready to type in.
-2. Change them and select **Save** at the top.
-3. For a picture, button, colour or other option, open its group in the same panel. Each group says what it holds now. The same button saves everything you changed.
-4. The panel says when the text or the widget is also used in other places. To change only this widget's settings, open the three-dot menu and choose **Make a separate copy** first. The text of a section or another item in it stays shared with the other places.
+1. Click the widget on the page. A small widget opens in the panel beside the page, with the words you clicked ready to type in. A widget with a list or many fields opens full screen, with all its fields.
+2. Change what you want and select **Save changes** in the full screen, or **Save** at the top for the panel. **Cancel** and Escape ask before anything you typed is lost.
+3. To see every field of a widget in the panel, select **Edit full screen**. What you typed comes along. The arrow beside the widget's name opens the widget in a new tab.
+4. In the panel, for a picture or a button, open its group. Each group says what it holds now. Colours, spacing and other options are in the full screen. The panel says how many of them were changed. The same button saves everything you changed.
+5. The panel says when the text or the widget is also used in other places. To change only this widget's settings, open the three-dot menu and choose **Change only this one** first. The text of a section or another item in it stays shared with the other places.
+
+### How to see how a widget works
+
+Each widget has a badge in the **Add a widget** window, in the panel and in the full screen:
+
+- **You write it**: type its words and add its pictures or rows in the widget.
+- **You choose what it shows**: pick the pages, the menu, the form or the sections.
+- **Fills itself**: there is nothing to add. It finds its items by itself.
+- **Shows the page’s own text**: click the text on the page, or choose **Edit text**. The page’s title, summary, text and description open over the page. **Save changes** keeps them in the draft, and **Publish** puts them live.
+
+### How to choose where a kind of widget opens
+
+1. Go to **Blueprints** and open the widget's type.
+2. On the **Admin** tab, set **Opens in** to **Side panel** or **Full screen**. **Automatic** picks full screen for a widget with a list or more than five fields.
 
 ### How to reorder widgets
 
@@ -120,7 +137,7 @@ The same applies when the widget that shows the page's text is switched off, exp
 
 A section is stored once, so a change to it shows on every page that has it.
 
-1. Open the section. If you may publish those pages, change it and select **Save and publish**.
+1. Open the section. If you may publish those pages, change it and select **Save and Publish**.
 2. If you may not, the screen says so. Change it and select **Save as draft**, then send the draft for review.
 3. On a site without drafts, make a copy with the Replicate button at the top, and use the copy on your own page.
 

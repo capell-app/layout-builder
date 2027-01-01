@@ -59,7 +59,8 @@ class HeroSectionConfigurator extends DefaultSectionConfigurator
     protected function getOptionFormSchema(Schema $configurator): array
     {
         return [
-            ...($configurator->getOperation() === 'create' ? DetailsSchema::make($configurator) : []),
+            // A new section needs its name and type first, in the New section window too.
+            ...($configurator->getOperation() === 'createOption' ? [...DetailsSchema::make($configurator), ...SettingsSchema::make($configurator)] : []),
             Tabs::make()
                 ->columnSpanFull()
                 ->tabs([
@@ -74,7 +75,7 @@ class HeroSectionConfigurator extends DefaultSectionConfigurator
                         ->key('actions')
                         ->statePath('meta'),
                     $this->settingsTab($configurator, components: [
-                        ...($configurator->getOperation() !== 'create' ? DetailsSchema::make($configurator) : []),
+                        ...($configurator->getOperation() !== 'createOption' ? DetailsSchema::make($configurator) : []),
                     ]),
                 ]),
             PublishSchema::make($configurator),
@@ -96,11 +97,15 @@ class HeroSectionConfigurator extends DefaultSectionConfigurator
                     Tabs::make()
                         ->tabs([
                             $this->translationsTab($configurator),
+                            // Each tab has a key of its own: their shared state path would otherwise open all three as one.
                             $this->mediaTab($configurator)
+                                ->key('media', isInheritable: false)
                                 ->statePath('meta'),
                             $this->relatedTab($configurator)
+                                ->key('related', isInheritable: false)
                                 ->statePath('meta'),
                             $this->actionsTab()
+                                ->key('actions', isInheritable: false)
                                 ->statePath('meta'),
                             $this->settingsTab($configurator),
                         ]),

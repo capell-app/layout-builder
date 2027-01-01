@@ -9,7 +9,9 @@ use Capell\Admin\Filament\Actions\ReplicateAction;
 use Capell\Admin\Filament\Concerns\HasAncestorBreadcrumbs;
 use Capell\Admin\Filament\Concerns\HasBlueprintRelationManagers;
 use Capell\Admin\Filament\Concerns\HasExtensibleRecordHeading;
+use Capell\Admin\Filament\Concerns\KeepsTypedWork;
 use Capell\Admin\Support\AdminSurfaceLookup;
+use Capell\Admin\Support\Notifications\FailureReason;
 use Capell\ContentSections\Actions\BuildSectionRevisionSnapshotAction;
 use Capell\ContentSections\Actions\BuildSectionUsageSummaryAction;
 use Capell\ContentSections\Actions\CancelScheduledSectionUnpublishAction;
@@ -74,6 +76,7 @@ class EditSection extends EditRecord
         getAllRelationManagers as private everyRelationManager;
     }
     use HasExtensibleRecordHeading;
+    use KeepsTypedWork;
 
     /** @var array{drafts: bool, version: string}|null What the form was opened on. */
     #[Locked]
@@ -105,11 +108,9 @@ class EditSection extends EditRecord
 
         $recordTitle = $this->getRecordTitle();
 
-        return new HtmlString(
-            __(
-                'capell-layout-builder::sections.heading.edit_content_record',
-                ['name' => Str::limit($recordTitle instanceof Htmlable ? $recordTitle->toHtml() : $recordTitle, 40)],
-            ),
+        return (string) __(
+            'capell-layout-builder::sections.heading.edit_content_record',
+            ['name' => Str::limit($recordTitle instanceof Htmlable ? strip_tags($recordTitle->toHtml()) : $recordTitle, 40)],
         );
     }
 
@@ -520,7 +521,7 @@ class EditSection extends EditRecord
                 } catch (Throwable $throwable) {
                     Notification::make()
                         ->title(__('capell-layout-builder::sections.message.publish_failed'))
-                        ->body($throwable->getMessage())
+                        ->body(FailureReason::of($throwable)->toHtml())
                         ->danger()
                         ->send();
 
@@ -660,6 +661,7 @@ class EditSection extends EditRecord
         try {
             $result = DB::transaction(function () use ($user): ?array {
                 $this->refuseUnlessCurrent();
+                $this->askBeforeReplacingNewerSave('saveSectionDraft');
 
                 return $this->saveFormAsDraft($user);
             });
@@ -670,6 +672,8 @@ class EditSection extends EditRecord
         if ($result === null) {
             return;
         }
+
+        $this->forgetTypedWork();
 
         Notification::make()
             ->title(__('capell-layout-builder::sections.message.saved_as_draft', ['workspace' => $result['workspaceName']]))

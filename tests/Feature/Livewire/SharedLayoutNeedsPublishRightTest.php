@@ -158,7 +158,7 @@ $layoutWays = [
 ];
 
 $widgetWays = [
-    'its settings in the panel' => [static fn (Testable $builder): Testable => $builder->call('openInspectorWidget', 'main', 0)->set('inspectorWidgetData', [...(array) $builder->get('inspectorWidgetData'), 'name' => 'Changed'])->call('saveInspectorWidget')],
+    'its settings in the panel' => [static fn (Testable $builder): Testable => $builder->call('openInspectorWidget', 'main', 0)->set('inspectorWidgetData', [...(array) $builder->get('inspectorWidgetData'), 'name' => 'Changed', 'translations' => array_map(static fn (mixed $words): array => [...(array) $words, 'title' => 'Changed'], (array) data_get($builder->get('inspectorWidgetData'), 'translations'))])->call('saveInspectorWidget')],
     'its words on the canvas' => [static fn (Testable $builder): Testable => $builder->call('saveCanvasWidgetHeading', 'main', 0, Widget::query()->where('key', 'banner')->firstOrFail()->getKey(), 'Changed')],
     'its form' => [static fn (Testable $builder): Testable => $builder->mountAction('editWidget', ['containerKey' => 'main', 'widgetIndex' => 0])->set('mountedActions.0.data.name', 'Changed')->callMountedAction()],
     'the words of an item all pages share' => [static function (Testable $builder): void {
@@ -346,7 +346,7 @@ it('refuses the change wherever it is stored from', function (Closure $write): v
     'a shared item' => [static fn (Layout $layout, Widget $widget, WidgetAsset $item): bool => $item->update(['meta' => ['note' => 'Changed']])],
     'a shared item added' => [static fn (Layout $layout, Widget $widget, WidgetAsset $item): bool => $item->replicate()->forceFill(['order' => 9, 'occurrence' => 2])->save()],
     'a shared item removed' => [static fn (Layout $layout, Widget $widget, WidgetAsset $item): ?bool => $item->delete()],
-    'a shared item made one page\'s own' => [static fn (Layout $layout, Widget $widget, WidgetAsset $item): bool => $item->update(['pageable_type' => (new Page)->getMorphClass(), 'pageable_id' => $item->asset_id])],
+    "a shared item made one page's own" => [static fn (Layout $layout, Widget $widget, WidgetAsset $item): bool => $item->update(['pageable_type' => (new Page)->getMorphClass(), 'pageable_id' => $item->asset_id])],
 ]);
 
 it('does not let them add a widget under a key that a live layout still names', function (): void {
@@ -429,6 +429,7 @@ it('still closes it to an editor of one site who is an author on the site that s
     signInWithRole($elsewhere, RoleTemplate::Editor, ARRANGES_LAYOUTS);
     $person = signInWithRole($site, RoleTemplate::Author, ARRANGES_LAYOUTS);
     $person->assignRoleForSite($elsewhere, PersonOnSite::roleName(RoleTemplate::Editor));
+
     resolve(PermissionRegistrar::class)->setPermissionsTeamId($atTheOtherSite ? $elsewhere->id : $site->id);
     $person = User::query()->whereKey($person->id)->firstOrFail();
 

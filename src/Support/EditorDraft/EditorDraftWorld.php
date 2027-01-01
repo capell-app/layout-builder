@@ -114,7 +114,7 @@ final class EditorDraftWorld
         $this->page = $page;
         $this->layoutId = $layoutId;
         $this->rows = $rows;
-        $this->headline = self::headlineIn($part);
+        $this->headline = EditorDraftHeadline::withoutSetBack($page, self::headlineIn($part));
         $this->level = DB::transactionLevel();
         $this->cacheSetting = config('capell.disable_cache');
         $this->withCache(false);
@@ -151,7 +151,7 @@ final class EditorDraftWorld
         $shown = EditorDraftRows::of($page, $this->layoutId, $widgetKeys);
         $items = $this->itemClasses($shown + $this->rows);
         $this->beside->look();
-        $saved = $this->beside->inDraft($items);
+        $saved = $this->beside->inDraft($page, $items);
         // What was made in the draft stays in it when it is taken off the page, so that it can be put back.
         $draft = $this->withNamed($this->withNamed($this->withNamed($shown, $this->live), $this->rows), $saved);
         $forEverybody = $this->beside->forEverybody($page, $items);
@@ -239,7 +239,11 @@ final class EditorDraftWorld
         DB::rollBack($this->level);
         $this->withCache(true);
         $this->page = null;
-        $this->rows = $this->headline = $this->live = $this->liveHeadline = $this->lasting = [];
+        $this->rows = [];
+        $this->headline = [];
+        $this->live = [];
+        $this->liveHeadline = [];
+        $this->lasting = [];
         $this->isChanged = false;
         $this->beside->forget();
     }

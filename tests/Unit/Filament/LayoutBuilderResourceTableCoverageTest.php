@@ -7,9 +7,7 @@ use Capell\Core\Models\Blueprint;
 use Capell\Core\Models\Language;
 use Capell\Core\Models\Layout;
 use Capell\Core\Models\Page;
-use Capell\LayoutBuilder\Enums\ConfiguratorTypeEnum;
 use Capell\LayoutBuilder\Filament\Components\Forms\WidgetSelect;
-use Capell\LayoutBuilder\Filament\Resources\Layouts\LayoutResource;
 use Capell\LayoutBuilder\Filament\Resources\Layouts\Tables\LayoutsTable;
 use Capell\LayoutBuilder\Filament\Resources\Widgets\Pages\ListWidgets;
 use Capell\LayoutBuilder\Filament\Resources\Widgets\RelationManagers\WidgetAssetsRelationManager;
@@ -19,15 +17,12 @@ use Capell\LayoutBuilder\Filament\Resources\Widgets\Tables\WidgetsTable;
 use Capell\LayoutBuilder\Filament\Resources\Widgets\WidgetResource;
 use Capell\LayoutBuilder\Models\Widget;
 use Capell\LayoutBuilder\Models\WidgetAsset;
-use Capell\LayoutBuilder\Support\LayoutPreviews\LayoutPreviewMetaKey;
 use Capell\Tests\Support\Concerns\CreatesAdminUser;
 use Capell\Tests\Support\Filament\AdminSurfaceAssertions;
 use Capell\Tests\Support\RenderedHtml;
 use Capell\Tests\Support\SchemaStateHarness;
 use Filament\Actions\Action;
-use Filament\Actions\CreateAction;
 use Filament\Forms\Components\Select;
-use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\Column;
 use Filament\Tables\Columns\TextColumn;
@@ -56,7 +51,7 @@ function createEnglishLayoutBuilderLanguage(): Language
     ]);
 }
 
-it('exposes widget resource metadata search details and soft-deleted query scope', function (): void {
+it('finds widgets by their translated title and keeps deleted ones in reach', function (): void {
     $language = createEnglishLayoutBuilderLanguage();
     $widget = Widget::factory()->create(['name' => 'Hero Widget', 'key' => 'hero-widget']);
     $widget->translations()->create([
@@ -65,22 +60,12 @@ it('exposes widget resource metadata search details and soft-deleted query scope
     ]);
     $widget->load('translation');
 
-    expect(WidgetResource::getModel())->toBe(Widget::class)
-        ->and(WidgetResource::getResourceType())->toBe(ConfiguratorTypeEnum::Widget)
-        ->and(WidgetResource::getNavigationLabel())->toBe(__('capell-layout-builder::navigation.widgets'))
-        ->and(WidgetResource::getNavigationGroup())->toBe(NavigationGroupEnum::Design)
-        ->and(WidgetResource::getNavigationParentItem())->toBeNull()
-        ->and(WidgetResource::getNavigationIcon())->toBe('heroicon-o-puzzle-piece')
-        ->and(WidgetResource::getActiveNavigationIcon())->toBe('heroicon-s-puzzle-piece')
-        ->and(WidgetResource::getSlug())->toBe('layout-builder/widgets')
-        ->and(WidgetResource::getModelLabel())->toBe(__('capell-layout-builder::model_labels.widget'))
-        ->and(WidgetResource::getPluralModelLabel())->toBe(__('capell-layout-builder::model_labels.widgets'))
+    expect(WidgetResource::getNavigationGroup())->toBe(NavigationGroupEnum::Design)
         ->and(WidgetResource::shouldRegisterNavigation())->toBeFalse()
         ->and(WidgetResource::getGloballySearchableAttributes())->toContain('translations.title')
         ->and(WidgetResource::getGlobalSearchResultDetails($widget))->toBe([
             __('capell-admin::generic.title') => 'Promo Hero',
-        ])
-        ->and(LayoutResource::getModel())->toBe(Layout::class);
+        ]);
 
     $widget->delete();
 
@@ -183,12 +168,9 @@ it('links widget usage to layouts by key and preselects the bulk change source',
 it('describes an empty widget table with translated filter-safe copy', function (): void {
     $table = configureLayoutBuilderWidgetsTable();
 
-    expect(__('capell-layout-builder::table.widgets_empty_heading'))->toBe('No widgets found')
-        ->and(__('capell-layout-builder::table.widgets_empty_description'))
-        ->toBe('No widgets are available for the current selection. Try adjusting your search or filters.')
-        ->and($table->getEmptyStateHeading())->toBe('No widgets found')
+    expect($table->getEmptyStateHeading())->toBe(__('capell-layout-builder::table.widgets_empty_heading'))
         ->and($table->getEmptyStateDescription())
-        ->toBe('No widgets are available for the current selection. Try adjusting your search or filters.');
+        ->toBe(__('capell-layout-builder::table.widgets_empty_description'));
 });
 
 it('keeps the widget empty state truthful when a real filter excludes an existing widget', function (): void {
@@ -216,7 +198,7 @@ it('keeps the widget empty state truthful when a real filter excludes an existin
         ->and($filteredQuery->count())->toBe(0)
         ->and($filteredQuery->whereKey($widget)->exists())->toBeFalse()
         ->and($table->getEmptyStateDescription())
-        ->toBe('No widgets are available for the current selection. Try adjusting your search or filters.');
+        ->toBe(__('capell-layout-builder::table.widgets_empty_description'));
 });
 
 it('includes soft-deleted unused widgets when the unused and trashed filters are combined', function (): void {
@@ -260,12 +242,9 @@ it('describes an empty widget asset table with translated filter-safe copy', fun
 
     expect($query->whereKey($asset)->exists())->toBeTrue()
         ->and($filteredQuery->whereKey($asset)->exists())->toBeFalse()
-        ->and(__('capell-layout-builder::table.widget_assets_empty_heading'))->toBe('No widget assets found')
-        ->and(__('capell-layout-builder::table.widget_assets_empty_description'))
-        ->toBe('No assets are available for this widget. Try adjusting your search or filters.')
-        ->and($table->getEmptyStateHeading())->toBe('No widget assets found')
+        ->and($table->getEmptyStateHeading())->toBe(__('capell-layout-builder::table.widget_assets_empty_heading'))
         ->and($table->getEmptyStateDescription())
-        ->toBe('No assets are available for this widget. Try adjusting your search or filters.');
+        ->toBe(__('capell-layout-builder::table.widget_assets_empty_description'));
 });
 
 it('covers widget asset table lookup and type helper branches', function (): void {
@@ -316,7 +295,6 @@ it('filters indicates and creates widget assets through the widget assets table 
         'name' => 'Campaign Landing Page',
         'blueprint_id' => $pageType->getKey(),
     ]);
-    $secondPage = Page::factory()->create(['name' => 'Secondary Landing Page']);
     $widget = Widget::factory()->create(['name' => 'Campaign Hero']);
     $existingAsset = WidgetAsset::factory()
         ->widget($widget)
@@ -408,21 +386,6 @@ it('filters indicates and creates widget assets through the widget assets table 
     $brokenReferenceIds = $integrityFilter->apply(WidgetAsset::query(), ['value' => 'broken_reference'])->pluck('id');
     $unscopedIds = $integrityFilter->apply(WidgetAsset::query(), ['value' => 'unscoped'])->pluck('id');
 
-    $createAction = collect($table->getHeaderActions())
-        ->first(fn (mixed $action): bool => $action instanceof CreateAction);
-    expect($createAction)->toBeInstanceOf(CreateAction::class);
-
-    $relationManager = new RelationManager;
-    $relationManager->ownerRecord = $widget;
-
-    layoutBuilderWidgetAsset($createAction->process(null, [
-        'data' => [
-            'asset_id' => [$page->getKey(), $secondPage->getKey()],
-            'asset_type' => $page->getMorphClass(),
-        ],
-        'livewire' => $relationManager,
-    ]));
-
     $pageId = $page->getKey();
     throw_unless(is_int($pageId), RuntimeException::class);
     expect($pageOptions)->toHaveKey($page->getMorphClass() . ':' . $pageId)
@@ -434,8 +397,7 @@ it('filters indicates and creates widget assets through the widget assets table 
         ->and($unscopedIds)->toContain($partialTypeScopedAsset->getKey())
         ->and($unscopedIds)->toContain($partialIdScopedAsset->getKey())
         ->and($unscopedIds)->not->toContain($orphanedAsset->getKey())
-        ->and(WidgetAsset::query()->where('widget_id', $widget->getKey())->count())->toBe(7);
-
+        ->and(WidgetAsset::query()->where('widget_id', $widget->getKey())->count())->toBe(5);
 });
 
 it('keeps disabled widget state visible while selection and select labels distinguish usage', function (): void {
@@ -523,24 +485,17 @@ it('uses actor-scoped layout usage projections without per-widget count queries 
         ->and($selectedLabelUsageQueries[0])->toContain('layout_usage');
 });
 
-it('adds layout-builder specific layout table filters columns and query relations', function (): void {
-    $widget = Widget::factory()->create(['key' => 'hero', 'name' => 'Hero']);
+it('lists only the layouts that hold the chosen widget', function (): void {
+    Widget::factory()->create(['key' => 'hero', 'name' => 'Hero']);
+    $withHero = Layout::factory()->create(['containers' => ['main' => ['widgets' => [['widget_key' => 'hero', 'occurrence' => 1]]]]]);
+    Layout::factory()->create(['containers' => ['main' => ['widgets' => []]]]);
 
     $table = LayoutsTable::configure(AdminSurfaceAssertions::table()->query(Layout::query()));
-    $filters = layoutBuilderTableComponents(array_values($table->getFilters()));
-    $columns = array_values($table->getColumns());
-    $query = $table->getQuery();
-    $bulkChangeAction = collect($table->getHeaderActions())->first(fn (mixed $action): bool => $action instanceof Action && $action->getName() === 'bulkChangeLayouts');
+    $widgetFilter = firstLayoutBuilderTableComponent(layoutBuilderTableComponents(array_values($table->getFilters())), 'widget_key', SelectFilter::class);
+    throw_unless($widgetFilter instanceof SelectFilter, RuntimeException::class, 'Expected a widget filter.');
 
-    $widgetFilter = firstLayoutBuilderTableComponent($filters, 'widget_key', SelectFilter::class);
-
-    expect($widgetFilter)->not->toBeNull()
-        ->and($columns)->not->toBeEmpty()
-        ->and($query)->toBeInstanceOf(Builder::class)
-        ->and($bulkChangeAction)->toBeInstanceOf(Action::class)
-        ->and(layoutBuilderTableAction($bulkChangeAction)->getName())->toBe('bulkChangeLayouts')
-        ->and($widget->exists)->toBeTrue()
-        ->and(layoutBuilderTableContainsColumn($columns, ['layoutWidgets.name', 'admin.' . LayoutPreviewMetaKey::STATUS]))->toBeBool();
+    expect($widgetFilter->getOptions())->toBe(['hero' => 'Hero'])
+        ->and($widgetFilter->apply(Layout::query(), ['value' => 'hero'])->pluck('id')->all())->toBe([$withHero->getKey()]);
 });
 
 /**
@@ -648,13 +603,6 @@ function layoutBuilderTableObject(mixed $value): object
 function layoutBuilderTableAction(mixed $value): Action
 {
     throw_unless($value instanceof Action, RuntimeException::class, 'Expected a Filament table action.');
-
-    return $value;
-}
-
-function layoutBuilderWidgetAsset(mixed $value): WidgetAsset
-{
-    throw_unless($value instanceof WidgetAsset, RuntimeException::class, 'Expected a widget asset.');
 
     return $value;
 }

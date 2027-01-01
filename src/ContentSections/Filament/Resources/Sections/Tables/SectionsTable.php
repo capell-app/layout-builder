@@ -36,6 +36,7 @@ use Capell\Core\Models\Site;
 use Capell\Core\Support\Database\TextKey;
 use Capell\Core\Support\TableName;
 use Capell\LayoutBuilder\Models\WidgetAsset;
+use Capell\LayoutBuilder\Support\ContentRights\OtherSites;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\DeleteAction;
@@ -91,7 +92,8 @@ class SectionsTable implements TableConfigurator
                     ->tap(self::withUsageCounts(...))
                     ->withoutGlobalScopes([
                         SoftDeletingScope::class,
-                    ]),
+                    ])
+                    ->afterQuery(OtherSites::rows(...)),
             )
             ->defaultSort('updated_at', 'desc')
             ->columns(static::getTableColumns())
@@ -115,13 +117,16 @@ class SectionsTable implements TableConfigurator
             ])
             ->toolbarActions([
                 DeleteBulkAction::make('delete')
+                    ->authorizeIndividualRecords('delete')
                     ->modalHeading(__('capell-layout-builder::sections.section.delete_bulk_modal.heading'))
                     ->modalDescription(fn (EloquentCollection $records): HtmlString => self::bulkUsageDescription(
                         $records,
                         'capell-layout-builder::sections.section.delete_bulk_modal.description',
                     )),
-                RestoreBulkAction::make('restore'),
+                RestoreBulkAction::make('restore')
+                    ->authorizeIndividualRecords('restore'),
                 ForceDeleteBulkAction::make('forceDelete')
+                    ->authorizeIndividualRecords('forceDelete')
                     ->modalHeading(__('capell-layout-builder::sections.section.force_delete_bulk_modal.heading'))
                     ->modalDescription(fn (EloquentCollection $records): HtmlString => self::bulkUsageDescription(
                         $records,
@@ -536,7 +541,7 @@ class SectionsTable implements TableConfigurator
         $label = '';
 
         if (($siteId === null || (int) $siteId === 0) && $section->site !== null) {
-            $label .= $section->site->name . ' &raquo; ';
+            $label .= e($section->site->name) . ' &raquo; ';
         }
 
         $visibleAncestors = $section->ancestors
@@ -544,12 +549,12 @@ class SectionsTable implements TableConfigurator
 
         if ($visibleAncestors->isNotEmpty()) {
             $label .= $visibleAncestors->pluck('name')
-                ->map(fn (string $item): string => Str::limit($item, 30))
+                ->map(fn (string $item): string => e(Str::limit($item, 30)))
                 ->implode(' &raquo; ')
                 . ' &raquo; ';
         }
 
-        return $label . Str::limit($section->name, 40);
+        return $label . e(Str::limit($section->name, 40));
     }
 
     /**

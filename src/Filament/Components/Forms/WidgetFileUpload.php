@@ -4,11 +4,21 @@ declare(strict_types=1);
 
 namespace Capell\LayoutBuilder\Filament\Components\Forms;
 
+use Capell\Core\Support\Media\StorableUploadRule;
 use Filament\Forms\Components\FileUpload;
 use Override;
 
 final class WidgetFileUpload extends FileUpload
 {
+    /** The picture is served from the site's own address, so it passes the same check as one in the media library. */
+    #[Override]
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->rule(new StorableUploadRule);
+    }
+
     /** @return array<mixed> */
     #[Override]
     public function getValidationRules(): array

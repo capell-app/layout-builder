@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Capell\LayoutBuilder\Data;
 
+use Capell\Core\Contracts\Media\MediaContract;
 use Spatie\LaravelData\Data;
-use Spatie\MediaLibrary\MediaCollections\Models\Media;
 
 final class AdminWidgetPreviewData extends Data
 {
@@ -14,7 +14,7 @@ final class AdminWidgetPreviewData extends Data
         public string $label,
         public ?string $title,
         public ?string $excerpt,
-        public ?Media $image,
+        public ?MediaContract $image,
         public ?string $typeLabel,
         public ?string $icon,
         public int $assetCount,

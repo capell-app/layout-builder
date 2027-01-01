@@ -35,6 +35,8 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
 
+use function Pest\Laravel\travelTo;
+
 /**
  * @phpstan-type SectionPage array{page: Page, layout: Layout, language: Language, url: string}
  */
@@ -87,6 +89,8 @@ function visitorSees(array $shown): string
  */
 function storePageForVisitors(array $shown): void
 {
+    // Recorded without a request, so by time: for five seconds after a save, a page that shows the record is not kept.
+    travelTo(now()->addSeconds(10));
     resolve(RetrievedModelStore::class)->flushToUrl('');
     visitorSees($shown);
     resolve(RetrievedModelStore::class)->flushToUrl($shown['url']);
@@ -125,7 +129,7 @@ function liveSection(Section $section): Section
 
 function publishSectionWords(Section $live, string $words): Section
 {
-    resolve(Publisher::class)->publish(draftSectionWords($live, $words), User::factory()->create(), bypassWindow: true);
+    resolve(Publisher::class)->publish(draftSectionWords($live, $words), bypassWindow: true);
 
     return liveSection($live);
 }

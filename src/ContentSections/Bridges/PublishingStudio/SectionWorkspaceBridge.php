@@ -6,6 +6,8 @@ namespace Capell\ContentSections\Bridges\PublishingStudio;
 
 use Capell\ContentSections\Models\Section;
 use Capell\Core\Facades\CapellCore;
+use Capell\LayoutBuilder\Support\ContentRights\OtherSites;
+use Capell\PublishingStudio\Enums\PublishingStudioPermission;
 use Capell\PublishingStudio\Enums\WorkspaceStatusEnum;
 use Capell\PublishingStudio\Filament\Actions\PublishingRevisionsHeaderAction;
 use Capell\PublishingStudio\Filament\Resources\PublishingStudio\Actions\ApproveAction;
@@ -23,6 +25,7 @@ use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Schema;
 
@@ -79,6 +82,23 @@ final class SectionWorkspaceBridge
         }
 
         return $workspace instanceof Workspace && Gate::allows('publish', $workspace);
+    }
+
+    /**
+     * Which of these drafts another site shows, where this person may not publish workspaces.
+     *
+     * @param  Collection<int, Section>  $drafts
+     * @return Collection<int, Section>
+     */
+    public static function draftsOfOtherSites(Authenticatable $actor, Collection $drafts): Collection
+    {
+        if (! CapellCore::isPackageAvailable('capell-app/publishing-studio')) {
+            return new Collection;
+        }
+
+        OtherSites::rows($drafts);
+
+        return $drafts->filter(static fn (Section $draft): bool => OtherSites::showSection($actor, $draft, PublishingStudioPermission::PublishWorkspace->value))->values();
     }
 
     public static function isReadyToPublish(?Model $workspace): bool

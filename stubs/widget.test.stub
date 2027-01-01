@@ -3,8 +3,9 @@
 declare(strict_types=1);
 
 it('renders the {{ name }} widget', function (): void {
-    $html = view('components.widgets.{{ name }}', ['widget' => (object) ['name' => '{{ headline }}']])->render();
+    $html = view('components.widgets.{{ name }}', ['widget' => (object) ['translation' => (object) ['title' => '{{ headline }}', 'content' => '<p>Text of the widget</p>']]])->render();
 
     expect($html)->toContain('capell-layout-widget-{{ name }}')
-        ->toContain('{{ headline }}');
+        ->toContain('{{ headline }}')
+        ->toContain('<p>Text of the widget</p>');
 });

@@ -84,6 +84,7 @@
                     id: Number(option.dataset.widget),
                     name: option.querySelector('b').textContent.trim(),
                     description: option.querySelector('b + span').textContent.trim(),
+                    next: option.querySelector('[data-widget-next]')?.dataset.widgetNext ?? '',
                     icon: option.querySelector('.capell-widget-picker-icon').innerHTML,
                 };
                 this.showPicture(this.chosen.id);

@@ -109,7 +109,6 @@ trait ManagesContainers
 
         $containerKey = $this->uniqueContainerKey();
 
-        $this->rememberLayoutMutation();
         $this->addContainer($containerKey, $position);
         $this->containers[$containerKey]['meta'] = ['area' => LayoutAreaRegistry::MAIN];
         $this->selectContainer($containerKey);

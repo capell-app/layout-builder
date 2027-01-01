@@ -5,14 +5,13 @@ declare(strict_types=1);
 namespace Capell\LayoutBuilder\Support\Assets;
 
 use Capell\Core\Contracts\Pageable;
-use Capell\Core\Enums\ContentStructure;
 use Capell\Core\Models\Page;
 use Capell\Frontend\Contracts\FrontendWidgetResourceUsageContributor;
 use Capell\Frontend\Data\Assets\FrontendWidgetResourceUsageData;
 use Capell\Frontend\Data\FrontendRenderContextData;
 use Capell\LayoutBuilder\Actions\LayoutWidgets\BuildLayoutWidgetResourceUsagesAction;
-use Capell\LayoutBuilder\Actions\ResolvePageContentStructureAction;
 use Capell\LayoutBuilder\Enums\LayoutWidgetTarget;
+use Capell\LayoutBuilder\Support\ContentBlocks\StoredContentBlocks;
 use Override;
 
 class PageContentLayoutWidgetResourceUsageContributor implements FrontendWidgetResourceUsageContributor
@@ -29,14 +28,10 @@ class PageContentLayoutWidgetResourceUsageContributor implements FrontendWidgetR
             return [];
         }
 
-        if (ResolvePageContentStructureAction::run($page) !== ContentStructure::Blocks) {
-            return [];
-        }
+        // What is stored is what visitors see, also after "Edit with blocks" or "Edit as HTML" and before the next save.
+        $content = StoredContentBlocks::in($page->relationLoaded('translation') ? $page->translation?->content : null);
 
-        $translation = $page->relationLoaded('translation') ? $page->translation : null;
-        $content = $translation?->content;
-
-        if (! is_array($content)) {
+        if ($content === null) {
             return [];
         }
 

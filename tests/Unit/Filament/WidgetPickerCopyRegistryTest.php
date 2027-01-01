@@ -60,7 +60,7 @@ it('reads closure copy when asked, not when registered', function (): void {
     });
     $word = 'second';
 
-    expect($registry->forComponent('sample.timeline'))->toBe(['name' => 'second', 'description' => 'second text', 'icon' => null, 'words' => '']);
+    expect($registry->forComponent('sample.timeline'))->toBe(['name' => 'second', 'description' => 'second text', 'icon' => null, 'words' => '', 'source' => null]);
 });
 
 it('takes the icon and the words a package gives, and finds something sensible when it gives none', function (): void {

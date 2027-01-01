@@ -67,6 +67,7 @@ it('allows globally permitted users to manage layout presets without a site role
         ->and((new LayoutPresetPolicy)->deleteAny($user))->toBeFalse();
 });
 
+// Outcome: nobody saves a layout preset on a site they have no rights on, even past the screen's own refusal.
 it('enforces the preset create policy in the layout builder component', function (): void {
     $site = Site::factory()->create();
     $user = User::factory()->create();
@@ -84,6 +85,7 @@ it('enforces the preset create policy in the layout builder component', function
     $assertCanCreatePreset($site);
 })->throws(AuthorizationException::class);
 
+// Outcome: nobody places a preset of a site they have no rights on, even past the screen's own refusal.
 it('enforces the preset apply policy in the layout builder component', function (): void {
     $site = Site::factory()->create();
     $user = User::factory()->create();

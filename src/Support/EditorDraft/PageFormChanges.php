@@ -26,6 +26,8 @@ final class PageFormChanges
         }
 
         $names = [];
+        $isAnyShown = false;
+        $shown = EditorDraftWorld::headlineIn($draft->part(EditorDraftPart::KEY));
 
         if (is_string($form['name'] ?? null) && $form['name'] !== $page->name) {
             $names[] = (string) __('capell-layout-builder::message.form_changed_name', ['words' => $form['name']]);
@@ -40,11 +42,15 @@ final class PageFormChanges
                 $heading = is_array($hero) ? self::words($hero) : data_get($typed, 'meta.hero_title');
                 $liveHeading = is_array($hero) ? self::words(data_get($live->meta, 'hero')) : data_get($live->meta, 'hero_title');
 
-                if (is_string($title) && $title !== $live->title) {
+                // What was saved in the editor since stands in both parts, and the canvas shows it.
+                $isShown = static fn (string $key): bool => isset($shown[$live->id][$key]) && self::isSame(data_get($typed, $key), $shown[$live->id][$key]['now']);
+                $isAnyShown = $isAnyShown || $isShown('title') || $isShown('content');
+
+                if (is_string($title) && $title !== $live->title && ! $isShown('title')) {
                     $names[] = (string) __('capell-layout-builder::message.form_changed_title', ['words' => $title]);
                 }
 
-                if (array_key_exists('content', $typed) && self::letters($typed['content']) !== self::letters($live->content)) {
+                if (array_key_exists('content', $typed) && ! self::isSame($typed['content'], $live->content) && ! $isShown('content')) {
                     $names[] = (string) __('capell-layout-builder::message.form_changed_text');
                 }
 
@@ -55,13 +61,13 @@ final class PageFormChanges
         }
 
         // The form can hold more than is compared here, such as an address or a setting.
-        return $names === [] ? [(string) __('capell-admin::page_drafts.part_form')] : array_values(array_unique($names));
+        return $names === [] && ! $isAnyShown ? [(string) __('capell-admin::page_drafts.part_form')] : array_values(array_unique($names));
     }
 
     /** The form keeps a text with a toolbar as a document, and the page keeps it as HTML. */
     public static function isSame(mixed $one, mixed $other): bool
     {
-        return $one === $other || ((is_array($one) || is_array($other)) && self::letters($one) === self::letters($other));
+        return KeptText::isSame($one, $other);
     }
 
     /** For comparing: what stands between two paragraphs differs with the way a text is kept. */

@@ -17,6 +17,12 @@ enum HeadingTag: string implements HasLabel
     case Div = 'div';
     case Paragraph = 'p';
 
+    /** The tag to print for a saved heading size: one of this list, or the given level when it is not on it. */
+    public static function known(mixed $saved, self $otherwise): string
+    {
+        return (is_string($saved) ? self::tryFrom($saved) : null)->value ?? $otherwise->value;
+    }
+
     public function getLabel(): string
     {
         return $this->value;

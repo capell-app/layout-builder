@@ -26,7 +26,7 @@
             data-layout-builder-surface="inspector-fields-note"
             @if ($whenSettingsChanged !== null) x-show="{{ $whenSettingsChanged }}" x-cloak @endif
         >
-            {{ $hasWords ? __('capell-layout-builder::message.inspector_settings_used_elsewhere') : __('capell-layout-builder::message.inspector_used_elsewhere') }}
+            {{ $hasWords ? __('capell-layout-builder::message.inspector_settings_used_elsewhere') : __('capell-layout-builder::message.' . ($this->canEditLayout() ? 'inspector_used_elsewhere' : 'inspector_used_elsewhere_ask')) }}
         </p>
     @endif
 

@@ -161,12 +161,45 @@
 
                 const wanted = root.clbInspectorWanted;
 
-                this.$wire.openInspectorWidget(action.containerKey, action.widgetIndex, this.isInspectorWords(wanted) ? wanted : '');
+                const clicked = root.clbWidgetClicked === this.selectedNode;
+
+                root.clbWidgetClicked = null;
+                this.$wire.openInspectorWidget(action.containerKey, action.widgetIndex, this.isInspectorWords(wanted) ? wanted : '', clicked);
+            },
+            // Some widgets open over the page instead of in the panel. The server says which, once it knows the widget.
+            openClickedWidget() {
+                const root = this.$root;
+
+                if (this.selectedPreviewAction()?.opensPageText) return this.editPageText();
+
+                if (!this.inspectorFieldsShown()) {
+                    root.clbWidgetClicked = this.selectedNode;
+
+                    return;
+                }
+
+                if (this.editorWire().inspectorOpensFullScreen) this.editFullScreen();
+            },
+            // The page's own text belongs to no widget, so it has a window of its own.
+            editPageText() {
+                if (this.uploadsInInspector() || !this.mayLeaveInspectorText(['Words', 'Widget'])) return;
+
+                if (this.$wire.inPageForm) return this.showPageTextFields(window.capellClickedWords ?? '');
+
+                return this.editorWire().mountAction('editPageText');
+            },
+            // What is typed for the widget itself goes along. The words of one of its items are saved in the panel.
+            editFullScreen() {
+                if (this.uploadsInInspector() || !this.mayLeaveInspectorText(['Words'])) return;
+
+                if (this.editorRoot) this.editorRoot.clbInspectorWanted = null;
+
+                return this.editorWire().editInspectorWidgetFullScreen();
             },
             isInspectorWords(wanted) {
                 return Boolean(wanted) && !wanted.startsWith('*');
             },
-            // A click asks for the words clicked, '*' for the first field, or '*picture ' and the address of a picture.
+            // A click asks for the words clicked, '*' for the first field, '*picture ' and the address of a picture, or '*fill ' and what an empty widget lacks.
             wantInspectorField(wanted) {
                 const root = this.$root;
 
@@ -279,6 +312,17 @@
             inspectorFieldsInSight(root) {
                 return this.inspectorFields(root).filter((field) => field.offsetParent !== null);
             },
+            // A widget that lists things is filled with the add button, any other with its title.
+            inspectorPlaceToFill(root, kind) {
+                // Until the widget's own panel is there, what stands in it belongs to the widget before.
+                const isLoading = root.querySelector('[data-layout-builder-surface="inspector"] .layout-builder-inspector-loading')?.offsetParent;
+
+                if (isLoading || this.$wire?.inspectorWidgetId !== this.selectedPreviewAction()?.widgetId) return null;
+
+                if (kind === 'items') return root.querySelector('[data-layout-builder-surface="inspector-add-content"] summary');
+
+                return this.inspectorFields(root).find((field) => /\.translations\.[^.]+\.title$/.test(field.id)) ?? this.inspectorFieldsInSight(root)[0];
+            },
             // Every group and row around a field opens on "expand", as it does for a field with an error.
             openGroupsAround(field) {
                 for (let around = field; around; around = around.parentElement) {
@@ -318,11 +362,20 @@
 
                 if (!wanted) return;
 
+                // The form over the page has the focus. The hint of an empty widget stays in the panel.
+                if (this.$wire?.inspectorOpensFullScreen && !wanted.startsWith('*fill ')) {
+                    root.clbInspectorWanted = null;
+
+                    return;
+                }
+
                 const field = this.isInspectorWords(wanted)
                     ? this.inspectorFieldHolding(root, wanted)
                     : wanted === '*'
                       ? this.inspectorFieldsInSight(root)[0]
-                      : this.inspectorPicture(root, wanted.slice('*picture '.length));
+                      : wanted.startsWith('*fill ')
+                        ? this.inspectorPlaceToFill(root, wanted.slice('*fill '.length))
+                        : this.inspectorPicture(root, wanted.slice('*picture '.length));
 
                 if (!field) {
                     if (attempt < 50) window.setTimeout(() => this.focusInspectorField(root, attempt + 1), 100);
@@ -335,6 +388,8 @@
                 const reach = () => {
                     field.focus({ preventScroll: true });
                     field.scrollIntoView({ block: 'nearest' });
+                    // The name the widget was installed with gives way to what is typed.
+                    if (wanted.startsWith('*fill ')) field.select?.();
                 };
 
                 if (field.offsetParent !== null) return reach();

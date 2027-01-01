@@ -27,7 +27,7 @@
             },
             // The theme or the assistant stays open when the editor starts again.
             leaveRoomForOtherPanels() {
-                if (this.$wire.themeRailOpen || document.querySelector?.('.layout-builder-assistant')?.dataset.open === 'true') this.selectedNode = null;
+                if (this.$wire.themeRailOpen || document.querySelector?.('[data-capell-assistant="editor"]')?.dataset.open === 'true') this.selectedNode = null;
             },
             // One panel at a time on the right: the assistant takes the place of the panel of the chosen widget.
             toggleAssistant() {
@@ -39,7 +39,7 @@
                     this.markSelectedTreeNode();
                 }
 
-                window.dispatchEvent(new CustomEvent('capell-assistant-toggle'));
+                window.dispatchEvent(new CustomEvent('capell-ai-assistant-toggle', { detail: { place: 'editor' } }));
             },
             // Full screen, Structure and Theme stand in the bar's closed menu, so the focus goes to the arrow instead.
             toolbarButton(button = null) {

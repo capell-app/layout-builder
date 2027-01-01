@@ -15,6 +15,7 @@ use Capell\LayoutBuilder\Models\LayoutBulkChangeResult;
 use Capell\LayoutBuilder\Models\LayoutBulkChangeRun;
 use Capell\LayoutBuilder\Models\Widget;
 use Capell\LayoutBuilder\Models\WidgetAsset;
+use Capell\LayoutBuilder\Support\LayoutBulkChangeNote;
 use Capell\LayoutBuilder\Support\StoredJson;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
@@ -144,7 +145,7 @@ final class PreviewLayoutBulkChangeAction
             $fromOccurrence = $this->integerValue($assetMove['from_occurrence'] ?? null, 1);
 
             if (WidgetAsset::query()->where('widget_id', $widget->id)->where('occurrence', $fromOccurrence)->whereNull('pageable_type')->whereNull('pageable_id')->exists()) {
-                $warnings[] = sprintf('Default assets for widget [%s] occurrence [%d] would become ambiguous after this move.', $widgetKey, $fromOccurrence);
+                $warnings[] = LayoutBulkChangeNote::store('would_lose_shared_items', ['widget' => $widgetKey]);
             }
         }
 
@@ -157,7 +158,7 @@ final class PreviewLayoutBulkChangeAction
      */
     private function removedAssetWarnings(Layout $layout, LayoutBulkWidgetOperationData $operation, array $assetRemovals): array
     {
-        if ($operation->typeEnum() !== LayoutBulkWidgetOperationType::RemoveWidget || $operation->removeWidgetAssetMode !== 'warn') {
+        if ($operation->typeEnum() !== LayoutBulkWidgetOperationType::RemoveWidget) {
             return [];
         }
 
@@ -167,7 +168,12 @@ final class PreviewLayoutBulkChangeAction
             return [];
         }
 
-        return [sprintf('Removing this widget will leave %d page-scoped widget asset%s unused. Select auto-delete page-scoped assets to remove them during apply.', $assetCount, $assetCount === 1 ? '' : 's')];
+        // No bin holds a deleted item and Revert puts back the layout only, so the person reads how many go before they approve.
+        if ($operation->removeWidgetAssetMode !== 'warn') {
+            return [LayoutBulkChangeNote::store('items_deleted', ['count' => $assetCount])];
+        }
+
+        return [LayoutBulkChangeNote::store('items_unused', ['count' => $assetCount])];
     }
 
     /**

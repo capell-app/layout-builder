@@ -4,15 +4,20 @@ declare(strict_types=1);
 
 namespace Capell\LayoutBuilder\Console\Commands;
 
+use Capell\Core\Models\Blueprint;
+use Capell\Core\Models\Language;
 use Capell\LayoutBuilder\Actions\MakeWidgetAction;
+use Capell\LayoutBuilder\Enums\LayoutTypeEnum;
+use Capell\LayoutBuilder\Models\Widget;
 use Illuminate\Console\Command;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
 
 /**
  * Scaffolds a Layout Builder widget view (and, with --livewire, its component), the provider that registers
- * its renderable and a test that renders it, then prints the seeder snippet that creates the widget record, so a site builder or an agent gets a
- * working, tested widget in one command.
+ * its renderable and a test that renders it, and stores the widget, so a site builder or an agent can place a
+ * working, tested widget after one command. The seeder snippet it prints makes the same widget on another server.
  */
 final class MakeWidgetCommand extends Command
 {
@@ -21,7 +26,7 @@ final class MakeWidgetCommand extends Command
         {--livewire : Also create a Livewire component and its view}
         {--force : Overwrite files that already exist}';
 
-    protected $description = 'Create a Layout Builder widget view and its test, and print the seeder snippet that registers it';
+    protected $description = 'Create a Layout Builder widget you can place on a page, with its view and its test';
 
     public function handle(): int
     {
@@ -48,11 +53,54 @@ final class MakeWidgetCommand extends Command
         }
 
         $this->writeTest(Str::studly($name), $force);
+        $this->storeWidget(Str::studly($name));
         $this->line(__('capell-layout-builder::message.make_widget_register'));
         $this->newLine();
         $this->line($result->seederSnippet);
+        $this->newLine();
+        $this->components->info(__('capell-layout-builder::message.make_widget_edit_next', ['path' => Str::after($result->viewPath, base_path() . DIRECTORY_SEPARATOR)]));
 
         return self::SUCCESS;
+    }
+
+    /** A widget can be placed only once it is stored. One that is there already may be on pages, so it stays as it is. */
+    private function storeWidget(string $studly): void
+    {
+        $key = Str::kebab($studly);
+        $name = Str::headline($studly);
+
+        try {
+            if (Widget::query()->where('key', $key)->exists()) {
+                $this->components->info(__('capell-layout-builder::message.make_widget_record_kept', ['key' => $key]));
+
+                return;
+            }
+
+            $blueprint = Blueprint::query()->firstOrCreate(
+                ['type' => LayoutTypeEnum::Widget->value, 'key' => $key],
+                // Without the configurator the widget's form has no title and no text to write in.
+                ['name' => $name, 'status' => true, 'admin' => ['type_configurator' => 'Widget']],
+            );
+
+            $widget = Widget::query()->create([
+                'blueprint_id' => $blueprint->getKey(),
+                'key' => $key,
+                'name' => $name,
+                'status' => true,
+                'component' => 'widgets.' . $key,
+            ]);
+
+            foreach (Language::query()->get() as $language) {
+                $widget->translations()->create(['language_id' => $language->getKey(), 'title' => $name]);
+            }
+        } catch (QueryException $queryException) {
+            // The files are written and useful without a database, for example before the first migration.
+            $this->components->warn(__('capell-layout-builder::message.make_widget_record_missing', ['reason' => $queryException->getPrevious()?->getMessage() ?? $queryException->getMessage()]));
+
+            return;
+        }
+
+        $this->components->info(__('capell-layout-builder::message.make_widget_record_created', ['name' => $name]));
     }
 
     private function writeTest(string $studly, bool $force): void

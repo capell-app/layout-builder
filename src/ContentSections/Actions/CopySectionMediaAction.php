@@ -20,7 +20,8 @@ use Throwable;
 /**
  * Copies a section's media, files and alt text included, onto another section.
  *
- * That is the image and video collections plus the block media collection. Section meta refers to
+ * That is the image and video collections, the block media collection, and the pictures of content blocks, which the
+ * text of each language keeps. Section meta refers to
  * block media by uuid and media uuids are unique, so every copy gets a fresh uuid and the target's
  * meta references are remapped to it. The two sections never share a record. An external video has no
  * file, so only its row is copied.
@@ -47,10 +48,15 @@ final class CopySectionMediaAction
         // source's media until it is reloaded.
         $target->unsetRelation('media');
 
-        $items = collect(self::COLLECTIONS)
-            ->flatMap(static fn (string $collection): array => $source->getMedia($collection)->all());
+        $items = [
+            ...collect(self::COLLECTIONS)
+                ->flatMap(static fn (string $collection): array => $source->getMedia($collection)->all())
+                ->map(static fn (Media $media): array => [$media, $target])
+                ->all(),
+            ...$this->blockPictures($source, $target),
+        ];
 
-        if ($items->isEmpty()) {
+        if ($items === []) {
             return;
         }
 
@@ -59,8 +65,8 @@ final class CopySectionMediaAction
         $map = [];
 
         try {
-            foreach ($items as $media) {
-                $copy = $this->copyFile($media, $target);
+            foreach ($items as [$media, $owner]) {
+                $copy = $this->copyFile($media, $owner);
 
                 if (! $copy instanceof Media) {
                     continue;
@@ -86,7 +92,32 @@ final class CopySectionMediaAction
         }
     }
 
-    private function copyFile(Media $media, Section $target): ?Media
+    /**
+     * The copy of each language's text keeps the names of its blocks, so their pictures are found again.
+     *
+     * @return list<array{Media, Translation}>
+     */
+    private function blockPictures(Section $source, Section $target): array
+    {
+        $copies = $target->translations()->get()->keyBy('language_id');
+        $pictures = [];
+
+        foreach ($source->translations()->get() as $translation) {
+            $copy = $copies->get($translation->language_id);
+
+            if (! $translation instanceof Translation || ! $copy instanceof Translation) {
+                continue;
+            }
+
+            foreach ($translation->getMedia('media') as $media) {
+                $pictures[] = [$media, $copy];
+            }
+        }
+
+        return $pictures;
+    }
+
+    private function copyFile(Media $media, Section|Translation $target): ?Media
     {
         if ($media instanceof CoreMedia && $media->isExternalVideo()) {
             $copy = $media->replicate();

@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Capell\LayoutBuilder\Enums;
 
-enum LayoutBulkChangeRunStatus: string
+use Filament\Support\Contracts\HasLabel;
+
+enum LayoutBulkChangeRunStatus: string implements HasLabel
 {
     case Previewed = 'previewed';
     case Blocked = 'blocked';
@@ -15,4 +17,9 @@ enum LayoutBulkChangeRunStatus: string
     case Reverted = 'reverted';
     case PartiallyReverted = 'partially_reverted';
     case Failed = 'failed';
+
+    public function getLabel(): string
+    {
+        return __('capell-layout-builder::generic.bulk_change_states.' . $this->value);
+    }
 }

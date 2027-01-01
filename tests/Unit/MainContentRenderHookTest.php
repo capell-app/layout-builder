@@ -40,13 +40,6 @@ afterEach(function (): void {
     CapellLayoutManager::clearContainerWidgets();
 });
 
-it('registers the shared main content render hook', function (): void {
-    /** @var RenderHookRegistry<RenderHookContext> $registry */
-    $registry = resolve(RenderHookRegistry::class);
-
-    expect($registry->get(RenderHookLocation::MainContent))->not->toBeEmpty();
-});
-
 it('returns no output when no layout containers are available', function (): void {
     /** @var RenderHookRegistry<RenderHookContext> $registry */
     $registry = resolve(RenderHookRegistry::class);

@@ -65,6 +65,7 @@ beforeEach(function (): void {
     $layouts = resolve(LayoutViewRegistry::class);
     $layouts->registerLayout('lb-prepared::layout', 'Prepared layout');
     $layouts->registerLayout('lb-prepared::with-area', 'Prepared layout with area');
+
     resolve(RenderableRegistry::class)->register(new RenderableDefinitionData(
         key: 'prepared-test-widget',
         type: 'layout-widget',
@@ -227,6 +228,7 @@ it('draws a widget that holds sections as itself, with its title and every word 
         'widgets' => [['widget_key' => $widget->key, 'occurrence' => 1]],
     ]];
     $context->publicRenderData->layoutGraph = resolve(PublicLayoutGraphBuilder::class)->build($context->layout, $context->page, $context->language);
+
     $queries = [];
     DB::listen(function (QueryExecuted $query) use (&$queries): void {
         if (resolve(PublicViewQueryGuard::class)->isActive()) {
@@ -343,11 +345,29 @@ it('leaves out a widget that cannot be drawn, names it in the log and shows the 
     Exceptions::assertReportedCount(1);
 })->with(['fails', 'reads the database']);
 
+it('leaves out a section of empty widgets without putting the page text in its place', function (): void {
+    [$context] = preparedLayoutFixture();
+    assert($context->layout instanceof Layout);
+    resolve(RenderableRegistry::class)->register(new RenderableDefinitionData(key: 'blank-test-widget', type: 'layout-widget', blade: 'lb-prepared::blank'));
+    $blank = Widget::factory()->create(['key' => 'blank-probe', 'component' => 'blank-test-widget']);
+    $context->layout->containers = ['main' => ['meta' => [], 'widgets' => [['widget_key' => $blank->key, 'occurrence' => 1]]]];
+    resolve(LayoutLoaded::class)->handle('loadedLayout', new stdClass);
+
+    $dom = HTMLDocument::createFromString(renderPreparedLayout($context), LIBXML_NOERROR);
+
+    expect($dom->querySelectorAll('#layout-container-0d6e4079e36703eb')->length)->toBe(0)
+        ->and($dom->querySelectorAll('.layout-widget')->length)->toBe(0)
+        ->and($dom->querySelectorAll('h1')->length)->toBe(0);
+});
+
 it('tells the owner in the preview which widget is left out', function (): void {
     $widget = Widget::factory()->create(['name' => 'Opening hours']);
     $reader = Mockery::mock(FrontendContextReader::class);
     $reader->shouldReceive('page')->andReturn(null);
+    $reader->shouldReceive('language')->andReturn(null);
     $reader->shouldReceive('renderPayload')->andReturn(FrontendRenderPayload::fromBag(['renderAudience' => FrontendRenderAudience::Preview]));
+    $reader->shouldReceive('getFrontendData')->andReturn(null);
+    $reader->shouldReceive('setFrontendData')->andReturnSelf();
     app()->instance(FrontendContextReader::class, $reader);
     Exceptions::fake();
     app()->detectEnvironment(static fn (): string => 'production');

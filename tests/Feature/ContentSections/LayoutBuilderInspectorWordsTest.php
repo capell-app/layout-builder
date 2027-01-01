@@ -213,15 +213,15 @@ it('saves the words and the settings with one press, and only what was changed',
     [$path] = inspectorWords($component);
     $component
         ->set($path . '.title', 'After')
-        ->set('inspectorWidgetData.meta.size', 'sm')
+        ->set('inspectorWidgetData.meta.actions', ['new' => ['label' => 'Book', 'type' => 'link', 'url' => 'https://example.com/book']])
         ->call('saveInspector', $words, $settings)
         ->assertHasNoErrors();
 
     expect(sectionWords($section)->title)->toBe($words ? 'After' : 'Before')
-        ->and(data_get($widget->fresh(), 'meta.size'))->toBe($settings ? 'sm' : null)
+        ->and(data_get($widget->fresh(), 'meta.actions.0.label'))->toBe($settings ? 'Book' : null)
         // What was not saved is still there to save.
         ->and(inspectorWords($component)[1]['title'])->toBe('After')
-        ->and($component->get('inspectorWidgetData.meta.size'))->toBe('sm');
+        ->and(array_column((array) $component->get('inspectorWidgetData.meta.actions'), 'label'))->toBe(['Book']);
 })->with(['both' => [true, true], 'words only' => [true, false], 'settings only' => [false, true]]);
 
 it('shows the settings straight away for a widget with no items', function (): void {

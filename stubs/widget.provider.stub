@@ -6,16 +6,22 @@ namespace App\Providers\Widgets;
 
 use Capell\Core\Data\RenderableDefinitionData;
 use Capell\Core\Support\Renderables\RenderableRegistry;
+use Capell\LayoutBuilder\Enums\WidgetGeneralFieldEnum;
+use Capell\LayoutBuilder\Support\Widgets\WidgetPickerCopyRegistry;
 use Illuminate\Support\ServiceProvider;
 
 final class {{ class }}WidgetServiceProvider extends ServiceProvider
 {
-    public function boot(RenderableRegistry $renderables): void
+    public function boot(RenderableRegistry $renderables, WidgetPickerCopyRegistry $widgets): void
     {
         $renderables->register(new RenderableDefinitionData(
             key: 'widgets.{{ name }}',
             type: 'layout-widget',
             blade: 'widgets.{{ name }}',
         ));
+
+        // The view prints a title and a text, so the widget's form leaves out the button and the picture.
+        // Add them here once the view prints them too.
+        $widgets->registerDrawn('widgets.{{ name }}', WidgetGeneralFieldEnum::Words);
     }
 }

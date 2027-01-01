@@ -851,6 +851,73 @@
                     "selector": ".fi-sidebar.fi-sidebar-open"
                 }
             ]
+        },
+        {
+            "id": "layout-builder-close-up",
+            "title": "Close-up of the widget search.",
+            "package": "layout-builder",
+            "surface": "admin",
+            "targetType": "admin-surface",
+            "target": "/screenshot-fixtures/layout-builder-admin-editor",
+            "url": "/screenshot-fixtures/layout-builder-admin-editor",
+            "required": false,
+            "fixtureKind": "installed-app-disposable-seed",
+            "scenario": "admin-form",
+            "waitFor": "[data-publish-menu]",
+            "interactions": [
+                {
+                    "type": "press",
+                    "selector": "body",
+                    "value": "/"
+                },
+                {
+                    "type": "click",
+                    "selector": "[data-layout-builder-action=\"tree-add-widget\"]:visible"
+                },
+                {
+                    "type": "waitFor",
+                    "selector": ".fi-modal-window:visible"
+                },
+                {
+                    "type": "fill",
+                    "selector": ".fi-modal-window input[placeholder*=\"Try photo\"]:visible",
+                    "value": "photo"
+                },
+                {
+                    "type": "waitFor",
+                    "selector": ".fi-modal-window :text(\"Made for a page of a sample\"):visible"
+                }
+            ],
+            "requiredViewport": {
+                "width": 480,
+                "height": 1000
+            },
+            "colorSchemes": ["light"],
+            "closeUp": {
+                "selector": ".fi-modal-window",
+                "width": 480,
+                "height": 460,
+                "frame": {
+                    "ground": "mint",
+                    "part": {
+                        "x": 17,
+                        "y": 21,
+                        "width": 446,
+                        "height": 288
+                    },
+                    "focus": {
+                        "x": 47,
+                        "y": 196,
+                        "width": 386,
+                        "height": 51
+                    },
+                    "fade": ["bottom"],
+                    "zoom": 1.18
+                }
+            },
+            "useCase": "Someone choosing an extension sees the widget picker, large enough to read on a phone.",
+            "notes": "Leads the Marketplace gallery. The frame's part and focus are CSS pixels of the capture: look at the picture after a change to the screen.",
+            "screenshotPath": "packages/layout-builder/docs/screenshots/layout-builder-close-up.webp"
         }
     ]
 }

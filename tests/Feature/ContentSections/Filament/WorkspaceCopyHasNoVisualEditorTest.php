@@ -31,7 +31,7 @@ it('offers no visual editor on a copy that waits in a workspace, and says how to
     $line = __('capell-layout-builder::message.page_waits_in_workspace');
 
     Livewire::test(EditPage::class, ['record' => $page->getRouteKey()])
-        ->assertSeeHtml('data-layout-builder-action="change-in-visual-editor"')
+        ->assertSeeHtml('capell-layout-builder::filament.layout-builder')
         ->assertDontSeeText($line);
 
     $workspace = Workspace::factory()->create();
@@ -42,10 +42,10 @@ it('offers no visual editor on a copy that waits in a workspace, and says how to
     Livewire::test(EditPage::class, ['record' => $copy->getRouteKey()])
         ->assertSuccessful()
         ->assertSeeText($line)
-        ->assertDontSeeHtml('data-layout-builder-action="change-in-visual-editor"')
+        ->assertDontSeeHtml('capell-layout-builder::filament.layout-builder')
         ->assertDontSeeHtml(VisualEditorPage::getUrl(['record' => $copy]));
 
-    expect(ResolvePageEditorProviderAction::run($copy)['url'])->toBe(EditPage::getUrl(['record' => $copy]))
+    expect(resolve(ResolvePageEditorProviderAction::class)->editorUrl($copy))->toBeNull()
         ->and(VisualEditorPage::offersEditorFor($page->refresh()))->toBeTrue();
 
     // Also not by its address, while the workspace itself is open.

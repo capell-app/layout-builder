@@ -13,6 +13,11 @@
         </h2>
     @endif
 
+    <x-capell-block-library::picture
+        :image="$meta['image'] ?? null"
+        style="max-width:min(100%,48rem);width:auto;height:auto;max-height:32rem;object-fit:contain;margin-bottom:1.5rem;border-radius:var(--capell-block-radius,0.625rem)"
+    />
+
     @if ($summary)
         <div class="prose max-w-[var(--capell-block-measure,68ch)] text-lg">
             @safeBlockHtml($summary)

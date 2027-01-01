@@ -4,18 +4,25 @@ declare(strict_types=1);
 
 namespace Capell\LayoutBuilder\Livewire\Filament\Concerns;
 
+use Capell\Admin\Support\Pages\RecordSaves;
+use Capell\Core\Enums\PublishVisibilityStateEnum;
+use Capell\Core\EventSourcing\Aggregates\CapellAggregateRoot;
 use Capell\Core\Exceptions\PageDraftSavedMeanwhileException;
 use Capell\Core\Models\Page;
 use Capell\Core\Models\PageDraft;
 use Capell\Core\Support\Publishing\PageReviewGuard;
 use Capell\LayoutBuilder\Actions\EditorDrafts\SaveEditorDraftAction;
 use Capell\LayoutBuilder\Exceptions\PageItemsNotSavedException;
+use Capell\LayoutBuilder\Filament\Resources\Pages\Pages\VisualEditorPage;
 use Capell\LayoutBuilder\Support\EditorDraft\EditorDraftPart;
 use Capell\LayoutBuilder\Support\EditorDraft\EditorDraftWorld;
 use Capell\LayoutBuilder\Support\LayoutWidgetData;
+use Filament\Actions\Action;
 use Filament\Facades\Filament;
 use Filament\Notifications\Notification;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
@@ -44,7 +51,18 @@ trait SavesInThePageDraft
     #[Locked]
     public ?string $restOfDraftPrint = null;
 
+    /** The colleague who changed that since. Once this person saves the editor's part, the draft names them as the last one. */
+    #[Locked]
+    public ?string $restOfDraftBy = null;
+
+    /** The version of the page itself when the editor was opened. */
+    #[Locked]
+    public int $pageVersionOpen = 0;
+
     private ?string $whyDraftIsNotTheOpenedOne = null;
+
+    /** The colleague who saved the page itself since. */
+    private ?string $pageSavedBy = null;
 
     /**
      * What this answers with a message goes on, and so does the draft. Anything else ends the request.
@@ -74,8 +92,12 @@ trait SavesInThePageDraft
             && ! $this->page->trashed()
             && ! PageReviewGuard::isStagedCopy($this->page)
             // Where a copy of the page can hold them, changes wait there. Everybody else who may edit the page shares its draft.
-            && ! (PageReviewGuard::canStage($this->page) && PageReviewGuard::requiresReview($actor, $this->page))
+            && (! PageReviewGuard::canStage($this->page) || ! PageReviewGuard::requiresReview($actor, $this->page))
             && Gate::forUser($actor)->allows('update', $this->page);
+
+        if ($this->savesInPageDraft && $this->page instanceof Page) {
+            $this->pageVersionOpen = RecordSaves::version($this->page);
+        }
 
         $this->showPageDraft(isOpening: true);
     }
@@ -91,6 +113,9 @@ trait SavesInThePageDraft
 
         if ($isOpening) {
             $this->restOfDraftPrint = $this->printOfRest($draft);
+        } elseif ($draft instanceof PageDraft && $this->printOfRest($draft) !== $this->restOfDraftPrint
+            && (string) $draft->saved_by !== (string) Filament::auth()->id()) {
+            $this->restOfDraftBy = $this->nameOf($draft->savedBy);
         }
 
         if ($isOpening || $this->printOf($part) === $this->pageDraftPrint) {
@@ -130,22 +155,79 @@ trait SavesInThePageDraft
         throw_if($this->draftHasUnseenWords(), PageDraftSavedMeanwhileException::class, $this->page instanceof Page ? PageDraft::of($this->page) : null);
     }
 
+    /**
+     * Where visitors do not see the page, Save draft in its form changes the page itself, and nothing of it is in the
+     * draft. Whoever puts the page live must have seen that too. Asked inside the transaction that does it.
+     *
+     * @throws PageDraftSavedMeanwhileException
+     */
+    protected function refuseUnseenPage(Page $page, Authenticatable $actor): void
+    {
+        // Somebody who is saving it this moment is waited for, and then counts.
+        Page::query()->withoutGlobalScopes()->whereKey($page->getKey())->toBase()->lockForUpdate()->value('id');
+
+        if ($page->refresh()->publishVisibilityState() === PublishVisibilityStateEnum::published) {
+            return;
+        }
+
+        foreach (RecordSaves::versionsAfter($page, $this->pageVersionOpen)->orderByDesc('aggregate_version')->lockForUpdate()->pluck('meta_data') as $version) {
+            $editor = is_string($version) ? data_get(json_decode($version, true), CapellAggregateRoot::META_ACTOR_ID) : null;
+
+            // What nobody was signed in for, such as a scheduled job, is no colleague's.
+            if ((is_int($editor) || is_string($editor)) && (string) $editor !== (string) $actor->getAuthIdentifier()) {
+                $this->pageSavedBy = $this->nameOf($actor instanceof Model ? $actor->newQuery()->find($editor) : null);
+
+                throw new PageDraftSavedMeanwhileException(PageDraft::of($page));
+            }
+        }
+    }
+
+    /** Says who changed what this person has not seen, and lets them look at it. What they typed is not saved, so that comes first. */
+    protected function tellWhoChangedIt(?PageDraft $draft): void
+    {
+        $isUnseen = $this->pageSavedBy !== null || $this->draftHasUnseenWords();
+        $by = $this->pageSavedBy ?? $this->restOfDraftBy;
+        $canLook = $isUnseen && ! $this->hasUnsavedChanges() && $this->page instanceof Page;
+
+        Notification::make('page-not-saved')
+            ->title(match (true) {
+                $this->pageSavedBy !== null => (string) __('capell-layout-builder::message.page_saved_meanwhile', ['name' => e($by)]),
+                $isUnseen && $by !== null => (string) __('capell-admin::page_drafts.saved_meanwhile', ['name' => e($by)]),
+                default => e($this->draftMovedOn($draft)),
+            })
+            ->body(match (true) {
+                $canLook => (string) __('capell-layout-builder::message.look_at_changes_first'),
+                $isUnseen => (string) __('capell-layout-builder::message.draft_has_unseen_words'),
+                default => null,
+            })
+            ->actions($canLook ? [
+                Action::make('lookAtChanges')
+                    ->label(__('capell-layout-builder::message.look_at_changes'))
+                    ->button()
+                    ->url(VisualEditorPage::getUrl(['record' => $this->page])),
+            ] : [])
+            ->warning()
+            ->persistent()
+            ->send();
+    }
+
     /** Before the editor is drawn, so that the page around it hears of the save. */
     protected function keepPageDraft(): void
     {
-        resolve(EditorDraftWorld::class)->keep(fn (?array $part) => $this->storePageDraft($part), $this->widgetKeysOnScreen());
+        // Text that is set back to what visitors see is no change here, and the page form's part has to hear of it all the same.
+        resolve(EditorDraftWorld::class)->keep(fn (?array $part) => $this->storePageDraft($part), $this->widgetKeysOnScreen(), always: $this->savedPageText !== []);
     }
 
     protected function leavePageDraft(): void
     {
         ['changed' => $changed, 'part' => $part] = resolve(EditorDraftWorld::class)->leave($this->widgetKeysOnScreen());
 
-        if ($changed) {
+        if ($changed || $this->savedPageText !== []) {
             $this->storePageDraft($part);
         }
     }
 
-    /** @param  array{layout: int, rows: array<string, array<int, array{was: array<string, bool|float|int|string|null>|null, now: array<string, bool|float|int|string|null>|null}>>, headline: array<int, array<string, array{was: mixed, now: mixed}>>}|null  $part */
+    /** @param  array{layout: int, rows: array<string, array<int, array{was: array<string, bool|float|int|string|null>|null, now: array<string, bool|float|int|string|null>|null}>>, headline: array<int, array<string, array{was: mixed, now: mixed, inForm?: true}>>}|null  $part */
     private function storePageDraft(?array $part): void
     {
         $actor = Filament::auth()->user();
@@ -160,8 +242,10 @@ trait SavesInThePageDraft
             return;
         }
 
+        $hasSeenTheRest = ! $this->draftHasUnseenWords();
+
         try {
-            $draft = SaveEditorDraftAction::run($this->page, $actor, $part, $this->pageDraftRevision);
+            $draft = SaveEditorDraftAction::run($this->page, $actor, $part, $this->pageDraftRevision, $this->savedPageText);
         } catch (PageDraftSavedMeanwhileException $exception) {
             $this->tellDraftWasNotSaved($this->draftMovedOn($exception->draft));
 
@@ -172,24 +256,39 @@ trait SavesInThePageDraft
             return;
         }
 
+        $this->savedPageText = [];
         $this->pageDraftRevision = $draft?->revision;
+        // Read earlier in this request, before there was a draft: the bar would go on offering Save.
+        unset($this->pageSaving);
+
+        if ($hasSeenTheRest) {
+            // This person's own text, in the page form's part, is not somebody else's.
+            $this->restOfDraftPrint = $this->printOfRest($draft);
+        }
+
         $this->pageDraftPrint = $this->printOf($draft?->part(EditorDraftPart::KEY));
         $this->dispatch('capell-layout-builder-page-draft-saved', revision: $this->pageDraftRevision);
+        $this->tellPageForm();
     }
 
     private function draftMovedOn(?PageDraft $draft): string
     {
-        $name = $draft?->savedBy?->getAttribute('name');
-
         return $draft instanceof PageDraft
-            ? (string) __('capell-admin::page_drafts.saved_meanwhile', ['name' => is_string($name) ? $name : __('capell-admin::page_drafts.deleted_account')])
+            ? (string) __('capell-admin::page_drafts.saved_meanwhile', ['name' => $this->nameOf($draft->savedBy)])
             : (string) __('capell-admin::page_drafts.gone_meanwhile');
+    }
+
+    private function nameOf(mixed $person): string
+    {
+        $name = data_get($person, 'name');
+
+        return is_string($name) && $name !== '' ? $name : (string) __('capell-admin::page_drafts.deleted_account');
     }
 
     private function tellDraftWasNotSaved(string $reason): void
     {
         Notification::make('page-draft-not-saved')
-            ->title($reason)
+            ->title(e($reason))
             ->body(__('capell-layout-builder::message.draft_not_saved'))
             ->danger()
             ->persistent()

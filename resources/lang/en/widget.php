@@ -19,10 +19,11 @@ return [
     ],
     'force_delete_bulk_modal' => [
         'heading' => 'Permanently delete these widgets?',
-        'description' => 'Each selected widget and its uploaded media are permanently removed. Layout references may be left without a widget. This cannot be undone.',
+        'description' => 'Each selected widget, its uploaded media and the items pages placed in it are permanently removed. Layout references may be left without a widget. This cannot be undone.',
     ],
     'force_delete_modal' => [
         'heading' => 'Permanently delete this widget?',
         'description' => 'This permanently removes the widget and its uploaded media. Layout references may be left without a widget. This cannot be undone.',
+        'page_items' => '{1} One page placed items in this widget. They go too.|[2,*] :count pages placed items in this widget. They go too.',
     ],
 ];

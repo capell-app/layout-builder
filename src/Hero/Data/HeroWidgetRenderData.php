@@ -4,9 +4,10 @@ declare(strict_types=1);
 
 namespace Capell\Hero\Data;
 
-use Capell\Core\Models\Media;
+use Capell\Core\Contracts\Media\MediaContract;
 use Capell\Frontend\Support\SafeHtml;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Support\Collection;
 
 final readonly class HeroWidgetRenderData
@@ -43,7 +44,7 @@ final readonly class HeroWidgetRenderData
         public ?string $height,
         public string $mediaPosition,
         public string $mediaSize,
-        public ?Media $pageBackgroundImage,
+        public ?MediaContract $pageBackgroundImage,
         public ?string $pageBackgroundColor,
         public string $pageBackgroundSize,
         public string $pageBackgroundPosition,
@@ -60,5 +61,9 @@ final readonly class HeroWidgetRenderData
         public Collection $slides,
         public int $total,
         public bool $shouldRender,
+        /** What stands in the h1: the page's hero heading with the formatting it may have, or its plain words. */
+        public Htmlable|string|null $pageHeroHeading = null,
+        /** The one slide made of words and a picture, for a hero that has no slides. */
+        public bool $hasFallbackSlide = false,
     ) {}
 }

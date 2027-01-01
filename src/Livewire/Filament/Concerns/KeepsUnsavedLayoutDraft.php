@@ -5,14 +5,16 @@ declare(strict_types=1);
 namespace Capell\LayoutBuilder\Livewire\Filament\Concerns;
 
 use Capell\Core\Models\Layout;
+use Capell\LayoutBuilder\Models\WidgetAsset;
 use Capell\LayoutBuilder\Support\EditorDraft\EditorDraftWorld;
 use Filament\Facades\Filament;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Cache;
 use Livewire\Attributes\Locked;
 
 /**
  * Unsaved layout changes survive a closed tab or an expired session. They are kept per person, page and layout, and
- * offered back only while the saved layout is still the one they were made on.
+ * offered back only while the saved layout, and the items the page has in it, are still what they were made on.
  */
 trait KeepsUnsavedLayoutDraft
 {
@@ -31,12 +33,19 @@ trait KeepsUnsavedLayoutDraft
         }
 
         $this->ensureLoaded();
-        $this->rememberLayoutMutation();
+        // It also runs when the editor opens, before any call from the browser.
+        $this->beginLayoutAction();
 
         $this->containers = $draft['containers'];
         $this->assets = $draft['assets'];
         $this->originalAssets = $draft['originalAssets'];
         $this->removedAssetRows = $draft['removedAssetRows'];
+
+        // An area added in the earlier visit is not in the stored layout, and a save refuses keys it does not know.
+        foreach (array_keys($draft['containers']) as $containerKey) {
+            $this->trackKnownContainerKey((string) $containerKey);
+        }
+
         $this->rebuildLoadedContainerWidgets();
         $this->refreshLayoutChanges();
         $this->refreshLayoutDiagnostics();
@@ -101,6 +110,8 @@ trait KeepsUnsavedLayoutDraft
 
         $unsaved = [
             'base' => $this->expectedLayoutUpdatedAt,
+            // Saving only items leaves the time of the layout as it is.
+            'items' => $this->expectedPageItems,
             'containers' => $this->containers ?? [],
             'assets' => $this->assets,
             'originalAssets' => $this->originalAssets ?? [],
@@ -128,7 +139,7 @@ trait KeepsUnsavedLayoutDraft
         $key = $this->unsavedLayoutDraftKey();
         $draft = $key === null ? null : Cache::get($key);
 
-        if (! is_array($draft) || ($draft['base'] ?? null) !== $this->expectedLayoutUpdatedAt || ! is_array($draft['assets'] ?? null) || ! is_array($draft['originalAssets'] ?? null) || ! is_array($draft['containers'] ?? null)) {
+        if (! is_array($draft) || ($draft['base'] ?? null) !== $this->expectedLayoutUpdatedAt || ($draft['items'] ?? $this->expectedPageItems) !== $this->expectedPageItems || ! is_array($draft['assets'] ?? null) || ! is_array($draft['originalAssets'] ?? null) || ! is_array($draft['containers'] ?? null)) {
             return null;
         }
 
@@ -139,6 +150,20 @@ trait KeepsUnsavedLayoutDraft
             'removedAssetRows' => array_filter(is_array($draft['removedAssetRows'] ?? null) ? $draft['removedAssetRows'] : [], fn (mixed $itemItself, int|string $id): bool => is_bool($itemItself) && is_int($id), ARRAY_FILTER_USE_BOTH),
             'restoreOnOpen' => ($draft['restoreOnOpen'] ?? false) === true,
         ];
+    }
+
+    private function pageItemsNow(): string
+    {
+        if (! $this->page instanceof Model) {
+            return '';
+        }
+
+        return hash('xxh128', WidgetAsset::query()
+            ->where('pageable_type', $this->page->getMorphClass())
+            ->where('pageable_id', $this->page->getKey())
+            ->orderBy('id')
+            ->get(['id', 'container', 'occurrence', 'order'])
+            ->toJson());
     }
 
     private function unsavedLayoutDraftKey(): ?string

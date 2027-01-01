@@ -1,11 +1,10 @@
 @php
-    use Capell\LayoutBuilder\Enums\LayoutBulkChangeResultStatus;
     use Capell\LayoutBuilder\Models\LayoutBulkChangeRun;
-    use Illuminate\Support\Str;
+    use Capell\LayoutBuilder\Support\LayoutBulkChangeReview;
 
     /** @var LayoutBulkChangeRun|null $run */
     $summary = $run?->summary ?? [];
-    $results = $run?->results ?? collect();
+    $rows = $run instanceof LayoutBulkChangeRun ? LayoutBulkChangeReview::rows($run) : [];
 @endphp
 
 @if (! $run instanceof LayoutBulkChangeRun)
@@ -43,7 +42,7 @@
                     {{ __('capell-layout-builder::generic.status') }}
                 </dt>
                 <dd class="text-lg font-semibold text-gray-950 dark:text-white">
-                    {{ Str::headline($run->status->value) }}
+                    {{ $run->status->getLabel() }}
                 </dd>
             </div>
         </dl>
@@ -64,7 +63,7 @@
                         <th
                             class="px-3 py-2 text-left font-semibold text-gray-950 dark:text-white"
                         >
-                            {{ __('capell-layout-builder::generic.pages') }}
+                            {{ __('capell-layout-builder::generic.notes') }}
                         </th>
                         <th
                             class="px-3 py-2 text-left font-semibold text-gray-950 dark:text-white"
@@ -84,66 +83,35 @@
                         <th
                             class="px-3 py-2 text-left font-semibold text-gray-950 dark:text-white"
                         >
-                            {{ __('capell-layout-builder::generic.notes') }}
+                            {{ __('capell-layout-builder::generic.pages') }}
                         </th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-gray-100 dark:divide-white/10">
-                    @foreach ($results as $result)
-                        @php
-                            $changes = $result->changes ?? [];
-                            $warnings = $result->warnings ?? [];
-                            $formatDiffSide = fn (string $side): string => collect($changes['container_diffs'] ?? [])
-                                ->map(fn (array $diff): string => (string) ($diff['container'] ?? '') . ': ' . implode(', ', $diff[$side] ?? []))
-                                ->filter()
-                                ->implode(' | ');
-                        @endphp
-
+                    {{-- The sentences are what a person has to read, so they stand beside the layout and stay wide enough on a phone. --}}
+                    @foreach ($rows as $row)
                         <tr>
                             <td
                                 class="px-3 py-3 align-top text-gray-950 dark:text-white"
                             >
                                 <div class="font-medium">
-                                    {{ $result->layout?->name ?? __('capell-layout-builder::generic.unknown') }}
+                                    {{ $row['layout'] ?? __('capell-layout-builder::generic.unknown') }}
                                 </div>
                                 <div
                                     class="text-xs text-gray-500 dark:text-gray-400"
                                 >
-                                    {{ $result->layout?->key }}
+                                    {{ $row['key'] }}
                                 </div>
                             </td>
                             <td
+                                style="min-width: 13rem"
                                 class="px-3 py-3 align-top text-gray-700 dark:text-gray-300"
                             >
-                                {{ $result->page_count }}
-                            </td>
-                            <td
-                                class="px-3 py-3 align-top text-gray-700 dark:text-gray-300"
-                            >
-                                {{ Str::headline($result->status->value) }}
-                            </td>
-                            <td
-                                class="max-w-xs px-3 py-3 align-top text-gray-700 dark:text-gray-300"
-                            >
-                                {{ $formatDiffSide('before') }}
-                            </td>
-                            <td
-                                class="max-w-xs px-3 py-3 align-top text-gray-700 dark:text-gray-300"
-                            >
-                                {{ $formatDiffSide('after') }}
-                            </td>
-                            <td
-                                class="px-3 py-3 align-top text-gray-700 dark:text-gray-300"
-                            >
-                                @if ($result->skipped_reason)
-                                    <div>{{ $result->skipped_reason }}</div>
-                                @endif
-
-                                @foreach (($changes['messages'] ?? []) as $message)
-                                    <div>{{ $message }}</div>
+                                @foreach ($row['notes'] as $note)
+                                    <div>{{ $note }}</div>
                                 @endforeach
 
-                                @foreach ($warnings as $warning)
+                                @foreach ($row['warnings'] as $warning)
                                     <div
                                         class="text-danger-600 dark:text-danger-400 font-medium"
                                     >
@@ -151,11 +119,35 @@
                                     </div>
                                 @endforeach
 
-                                @if ($result->status === LayoutBulkChangeResultStatus::Changed && $warnings === [])
+                                @if ($row['isReady'])
                                     <div>
                                         {{ __('capell-layout-builder::message.bulk_change_ready_to_apply') }}
                                     </div>
                                 @endif
+                            </td>
+                            <td
+                                class="px-3 py-3 align-top text-gray-700 dark:text-gray-300"
+                            >
+                                {{ $row['status'] }}
+                            </td>
+                            <td
+                                class="max-w-xs px-3 py-3 align-top text-gray-700 dark:text-gray-300"
+                            >
+                                @foreach ($row['before'] as $line)
+                                    <div>{{ $line }}</div>
+                                @endforeach
+                            </td>
+                            <td
+                                class="max-w-xs px-3 py-3 align-top text-gray-700 dark:text-gray-300"
+                            >
+                                @foreach ($row['after'] as $line)
+                                    <div>{{ $line }}</div>
+                                @endforeach
+                            </td>
+                            <td
+                                class="px-3 py-3 align-top text-gray-700 dark:text-gray-300"
+                            >
+                                {{ $row['pages'] }}
                             </td>
                         </tr>
                     @endforeach

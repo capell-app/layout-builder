@@ -108,7 +108,9 @@ trait EditsThemeInEditor
         ];
         $fields = [];
 
-        foreach (self::themeColourLabels() as $key => $label) {
+        $themes = resolve(EditorThemeProfile::class);
+
+        foreach (array_diff_key(self::themeColourLabels(), array_flip($this->coloursTheThemeLeavesOut())) as $key => $label) {
             $fields[] = ColorPicker::make($key)
                 ->label($label)
                 ->regex(EditorThemeProfile::COLOUR_PATTERN)
@@ -122,15 +124,16 @@ trait EditsThemeInEditor
             $fields[] = ToggleButtons::make($key)->label($label)->enum($options)->options($options)->inline()->live();
         }
 
-        $decidedElsewhere = resolve(EditorThemeProfile::class)->decidedElsewhere($this->editorTheme(), $this->editorSite());
+        $theme = $this->editorTheme();
+        $decidedElsewhere = $themes->decidedElsewhere($theme, $this->editorSite());
 
-        return $schema->columns(1)->components(array_map(static function (Field $field) use ($decidedElsewhere): Field {
+        return $schema->columns(1)->components(array_map(static function (Field $field) use ($decidedElsewhere, $themes, $theme): Field {
             $owner = $decidedElsewhere[$field->getName()] ?? null;
 
             return $field->required()->disabled($owner !== null)->helperText(match ($owner) {
                 'site' => (string) __('capell-layout-builder::message.theme_set_in_site_branding'),
                 'theme' => (string) __('capell-layout-builder::message.theme_set_on_themes_screen'),
-                default => null,
+                default => $themes->useOf($field->getName(), $theme) ?: null,
             });
         }, $fields));
     }
@@ -162,7 +165,8 @@ trait EditsThemeInEditor
         $saved = $this->savedThemeValues();
         $values = $themes->values($profile);
         $backgroundChanged = strcasecmp($values['surfaceColor'], $saved['surfaceColor']) !== 0;
-        $hardToRead = $themes->unreadable($profile);
+        // Nobody can change a colour that is not in the window, so it does not stop a save.
+        $hardToRead = array_values(array_diff($themes->unreadable($profile), $this->coloursTheThemeLeavesOut()));
         // A colour that was already there does not stop somebody from saving something else.
         $unreadable = array_values(array_filter(
             $hardToRead,
@@ -234,7 +238,10 @@ trait EditsThemeInEditor
     public function themeModified(): bool
     {
         return $this->themeRailOpen
-            && array_diff_assoc($this->savedThemeValues(), $this->plainThemeValues($this->themeData ?? [])) !== [];
+            && array_diff_assoc(
+                array_diff_key($this->savedThemeValues(), array_flip($this->coloursTheThemeLeavesOut())),
+                $this->plainThemeValues($this->themeData ?? []),
+            ) !== [];
     }
 
     /** @return array<string, string> */
@@ -247,6 +254,19 @@ trait EditsThemeInEditor
             'surfaceColor' => (string) __('capell-admin::form.theme_studio_surface_color'),
             'foregroundColor' => (string) __('capell-admin::form.theme_studio_foreground_color'),
         ];
+    }
+
+    /**
+     * Colours that no part of the theme uses. They are not offered, and what is stored for them stays.
+     *
+     * @return list<string>
+     */
+    private function coloursTheThemeLeavesOut(): array
+    {
+        return array_values(array_filter(
+            EditorThemeProfile::COLOURS,
+            fn (string $colour): bool => resolve(EditorThemeProfile::class)->useOf($colour, $this->editorTheme()) === false,
+        ));
     }
 
     /** The values the canvas shows, or null when the page there has them already. */

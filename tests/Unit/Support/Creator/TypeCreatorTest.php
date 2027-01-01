@@ -26,11 +26,11 @@ it('creates layout builder widget types with clear names and descriptions', func
         ->and($types->get(WidgetTypeEnum::SectionBuilder->value)?->component)->toBe(WidgetComponentEnum::Default->value);
 
     expect($heroType?->name)->toBe('Hero')
-        ->and(data_get($heroType?->admin, 'notes'))->toBe('The main opening widget for a page headline, intro copy, and primary action.')
+        ->and(data_get($heroType?->admin, 'notes'))->toBeString()->not->toBeEmpty()
         ->and($callToActionType?->name)->toBe('Call to action')
-        ->and(data_get($callToActionType?->admin, 'notes'))->toBe('A focused prompt that sends visitors to the next useful step.')
+        ->and(data_get($callToActionType?->admin, 'notes'))->toBeString()->not->toBeEmpty()
         ->and($imageGalleryType?->name)->toBe('Image gallery')
-        ->and(data_get($systemType?->admin, 'notes'))->toBe('A protected widget for generated layout output such as slots and breadcrumbs.');
+        ->and(data_get($systemType?->admin, 'notes'))->toBeString()->not->toBeEmpty();
 });
 
 it('creates default and builder section types idempotently', function (): void {

@@ -59,8 +59,15 @@ class TestimonialSectionConfigurator extends DefaultSectionConfigurator
         return [
             Section::make()
                 ->columns()
-                ->schema(SettingsSchema::make($configurator)),
+                ->schema([
+                    ...DetailsSchema::make($configurator),
+                    ...SettingsSchema::make($configurator),
+                ]),
             TranslationsRepeater::make($configurator),
+            Grid::make()
+                ->statePath('meta')
+                ->columnSpanFull()
+                ->schema($this->getMetaSchema()),
         ];
     }
 
@@ -70,6 +77,7 @@ class TestimonialSectionConfigurator extends DefaultSectionConfigurator
     protected function getCreateOptionFormSchema(Schema $configurator): array
     {
         return [
+            ...DetailsSchema::make($configurator),
             ...SettingsSchema::make($configurator),
             TranslationsRepeater::make($configurator),
             Grid::make()

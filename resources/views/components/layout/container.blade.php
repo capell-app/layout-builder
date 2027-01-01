@@ -65,6 +65,12 @@
     >
 @endif
 
+@php
+    // A section whose widgets are all left empty goes whole, with its background and space.
+    ob_start();
+    $leftEmpty = false;
+@endphp
+
 <div
     id="layout-container-{{ substr(hash('sha256', (string) $containerKey), 0, 16) }}"
     @class([
@@ -84,6 +90,10 @@
         'lg:hidden' => ! $hideOnMobile && ! $hideOnTablet && $hideOnDesktop,
     ])
 >
+    @php
+        $sectionShows = false;
+    @endphp
+
     @foreach (LayoutWidgetData::fromContainer($container) as $widgetIndex => $widgetData)
         @php
             $widgetKey = LayoutWidgetData::key($widgetData);
@@ -126,13 +136,18 @@
         @endphp
 
         @if ($errorRecoveryOutput !== '')
+            @php
+                $sectionShows = true;
+            @endphp
+
             <div class="capell-error-recovery">
                 {!! $errorRecoveryOutput !!}
             </div>
         @endif
 
         {{-- One widget that fails is left out; the rest of the page is shown. --}}
-        {!! RenderLayoutWidgetAction::run($widget, $__env, [
+        @php
+            $widgetOutput = RenderLayoutWidgetAction::run($widget, $__env, [
             ...Arr::except(get_defined_vars(), ['__data', '__path']),
             'component' => $component,
             'containerColspan' => $colspan,
@@ -149,13 +164,22 @@
             'widgetKey' => $widgetKey,
             'publicRenderData' => $publicRenderData ?? null,
             'pageSlot' => $pageSlot,
-        ]) !!}
+        ]);
+            $sectionShows = $sectionShows || trim($widgetOutput) !== '';
+            $leftEmpty = $leftEmpty || $widgetOutput === '';
+        @endphp
+
+        {!! $widgetOutput !!}
 
         @if ($widgetKey === 'page-content')
             @php
                 $errorRecoveryOutput = $errorRecovery();
             @endphp
             @if ($errorRecoveryOutput !== '')
+                @php
+                    $sectionShows = true;
+                @endphp
+
                 <div class="capell-error-recovery">
                     {!! $errorRecoveryOutput !!}
                 </div>
@@ -170,10 +194,25 @@
             && is_string($widgetExtensionData['type'] ?? null)
             && resolve(WidgetExtensionRegistry::class)->definition($widgetExtensionData['type']) !== null
         )
+            @php
+                $sectionShows = true;
+            @endphp
+
             {!! resolve(RenderPublicWidgetExtensionAction::class)->render($widgetExtensionData) !!}
         @endif
     @endforeach
 </div>
+
+@php
+    $sectionHtml = ob_get_clean();
+@endphp
+
+@if ($sectionShows || ! $leftEmpty || resolve(\Capell\LayoutBuilder\Support\Canvas\LayoutCanvasRenderScope::class)->isActive())
+    {!! $sectionHtml !!}
+@else
+    {{-- Printed so that a layout of empty widgets is not taken for no layout, which shows the page's own text. --}}
+    <!-- -->
+@endif
 
 @if ($colspan !== 12)
     </div>

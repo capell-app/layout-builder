@@ -12,7 +12,13 @@
 >
     @if ($previewData->image)
         <div class="absolute inset-0 overflow-hidden rounded-lg">
-            {{ $previewData->image->img(MediaConversionEnum::Thumbnail->value)->lazy()->attributes(['alt' => '', 'aria-hidden' => 'true', 'class' => 'h-full w-full object-cover opacity-20']) }}
+            <img
+                src="{{ $previewData->image->getUrl(MediaConversionEnum::Thumbnail->value) }}"
+                alt=""
+                aria-hidden="true"
+                loading="lazy"
+                class="h-full w-full object-cover opacity-20"
+            />
         </div>
     @endif
 

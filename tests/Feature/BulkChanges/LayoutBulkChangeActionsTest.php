@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Capell\Core\Contracts\Permissions\UserAccess;
 use Capell\Core\Data\PageVariationData;
 use Capell\Core\Facades\CapellCore;
 use Capell\Core\Models\CapellExtension;
@@ -24,13 +25,16 @@ use Capell\LayoutBuilder\Models\LayoutBulkChangeRun;
 use Capell\LayoutBuilder\Models\Widget;
 use Capell\LayoutBuilder\Models\WidgetAsset;
 use Capell\LayoutBuilder\Support\LayoutBuilderPermissionRegistrar;
+use Capell\LayoutBuilder\Support\LayoutBulkChangeNote;
 use Capell\LayoutBuilder\Tests\Fixtures\LayoutBuilderDemoContentPage;
 use Capell\LayoutBuilder\Tests\Fixtures\LayoutBulkChangeScopedUser;
 use Capell\Tests\Fixtures\Models\User;
+use Illuminate\Notifications\DatabaseNotification;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Queue;
 use Spatie\Permission\Models\Permission;
+use Spatie\Permission\Models\Role;
 
 /**
  * @param  array<string, mixed>  $containers
@@ -181,7 +185,7 @@ function bulkResultWarnings(LayoutBulkChangeResult $result): array
 
     foreach ($warnings as $warning) {
         if (is_string($warning)) {
-            $normalizedWarnings[] = $warning;
+            $normalizedWarnings[] = LayoutBulkChangeNote::show($warning);
         }
     }
 
@@ -404,7 +408,7 @@ it('warns about removed page-scoped assets unless auto delete is selected', func
     ]));
 
     expect($warningRun->status)->toBe(LayoutBulkChangeRunStatus::Previewed)
-        ->and(bulkResultWarnings(bulkFirstResult($warningRun))[0] ?? null)->toContain('page-scoped widget asset');
+        ->and(bulkResultWarnings(bulkFirstResult($warningRun))[0] ?? null)->toBe(trans_choice('capell-layout-builder::message.bulk_change_notes.items_unused', 1));
 
     $deleteRun = PreviewLayoutBulkChangeAction::run(bulkCriteria(['layout_keys' => [$layout->key]]), bulkWidgetOperation([
         'type' => LayoutBulkWidgetOperationType::RemoveWidget->value,
@@ -415,6 +419,23 @@ it('warns about removed page-scoped assets unless auto delete is selected', func
     ApplyLayoutBulkChangeRunAction::run($deleteRun);
 
     expect(WidgetAsset::query()->whereKey($asset->getKey())->exists())->toBeFalse();
+});
+
+it('says before auto delete is approved that the items pages placed in the widget go for good', function (): void {
+    $breadcrumbs = Widget::factory()->create(['key' => 'breadcrumbs']);
+    $layout = bulkLayout(['main' => ['widgets' => [['widget_key' => 'breadcrumbs', 'container' => 'main', 'occurrence' => 1], ['widget_key' => 'hero', 'container' => 'main', 'occurrence' => 1]]]]);
+    $page = Page::factory()->create(['layout_id' => $layout->id]);
+    WidgetAsset::factory()->widget($breadcrumbs)->asset($page)->page($page, 'main', 1)->create();
+
+    $run = PreviewLayoutBulkChangeAction::run(bulkCriteria(['layout_keys' => [$layout->key]]), bulkWidgetOperation([
+        'type' => LayoutBulkWidgetOperationType::RemoveWidget->value,
+        'source_widget_key' => 'breadcrumbs',
+        'remove_widget_asset_mode' => 'delete_page_scoped',
+    ]));
+
+    // Said, not refused: deleting them is what the person chose.
+    expect($run->status)->toBe(LayoutBulkChangeRunStatus::Previewed)
+        ->and(bulkResultWarnings(bulkFirstResult($run))[0] ?? null)->toBe(trans_choice('capell-layout-builder::message.bulk_change_notes.items_deleted', 1));
 });
 
 it('deletes removed widget assets only for pages using the selected layout', function (): void {
@@ -472,7 +493,7 @@ it('deletes removed widget assets only for pages using the selected layout', fun
     ]));
 
     expect(bulkResultWarnings(bulkFirstResult($warningRun)))->toBe([
-        'Removing this widget will leave 3 page-scoped widget assets unused. Select auto-delete page-scoped assets to remove them during apply.',
+        trans_choice('capell-layout-builder::message.bulk_change_notes.items_unused', 3),
     ]);
 
     $run = PreviewLayoutBulkChangeAction::run(bulkCriteria(['layout_keys' => [$layout->key]]), bulkWidgetOperation([
@@ -531,10 +552,10 @@ it('counts removed page-scoped assets separately for each selected layout', func
 
     expect($results)->toHaveCount(2)
         ->and(bulkResultWarnings($firstResult))->toBe([
-            'Removing this widget will leave 1 page-scoped widget asset unused. Select auto-delete page-scoped assets to remove them during apply.',
+            trans_choice('capell-layout-builder::message.bulk_change_notes.items_unused', 1),
         ])
         ->and(bulkResultWarnings($secondResult))->toBe([
-            'Removing this widget will leave 2 page-scoped widget assets unused. Select auto-delete page-scoped assets to remove them during apply.',
+            trans_choice('capell-layout-builder::message.bulk_change_notes.items_unused', 2),
         ]);
 
     foreach ($assets as $asset) {
@@ -710,7 +731,7 @@ it('counts duplicate removal tuples once so preview matches deleted asset rows',
 
     expect($deleted)->toBe(3)
         ->and(bulkResultWarnings(bulkFirstResult($warningRun)))->toBe([
-            sprintf('Removing this widget will leave %d page-scoped widget assets unused. Select auto-delete page-scoped assets to remove them during apply.', $deleted),
+            trans_choice('capell-layout-builder::message.bulk_change_notes.items_unused', $deleted),
         ]);
 });
 
@@ -765,6 +786,7 @@ it('queues a preview run for asynchronous apply', function (): void {
 });
 
 it('does not apply a queued bulk change after its actor is deleted or de-authorized', function (bool $deleteActor): void {
+    Queue::fake();
     $layout = bulkLayout(['main' => ['widgets' => [['widget_key' => 'breadcrumbs', 'container' => 'main', 'occurrence' => 1], ['widget_key' => 'hero', 'container' => 'main', 'occurrence' => 1]]]]);
     $run = PreviewLayoutBulkChangeAction::run(bulkCriteria(['layout_keys' => [$layout->key]]), bulkWidgetOperation([
         'type' => LayoutBulkWidgetOperationType::MoveWidget->value,
@@ -859,6 +881,53 @@ it('applies a redelivered queued bulk change only once', function (): void {
         ->and(bulkFreshRun($queuedRun)->summary)->toMatchArray(['applied_layouts' => 1])
         ->and(bulkWidgetKeys($layout, 'main'))->toBe(['hero', 'breadcrumbs']);
 });
+
+it('tells the person who approved a queued bulk change how it ended', function (string $end, string $title): void {
+    // Catches: the change ends in the background, and nobody learns that it failed or that a layout was left out.
+    // Only the change waits: the message in the bell is sent through the queue as well.
+    Queue::fake([ApplyLayoutBulkChangeRunJob::class]);
+    $containers = ['main' => ['widgets' => [['widget_key' => 'breadcrumbs', 'container' => 'main', 'occurrence' => 1], ['widget_key' => 'hero', 'container' => 'main', 'occurrence' => 1]]]];
+    $site = Site::factory()->create();
+    $layout = bulkLayout($containers, ['site_id' => $site->getKey()]);
+    $changedSince = bulkLayout($containers, ['site_id' => $site->getKey()]);
+    Permission::findOrCreate(LayoutBuilderPermissionRegistrar::bulkMutateLayoutsPermission(), 'web');
+    $actor = User::factory()->createOne();
+    $actor->givePermissionTo(LayoutBuilderPermissionRegistrar::bulkMutateLayoutsPermission());
+
+    resolve(UserAccess::class)->assignOnSite($actor, $site, Role::findOrCreate('layout-editor', 'web'));
+    $run = QueueLayoutBulkChangeRunAction::run(PreviewLayoutBulkChangeAction::run(
+        bulkCriteria(['layout_keys' => $end === 'in part' ? [$layout->key, $changedSince->key] : [$layout->key]]),
+        bulkWidgetOperation([
+            'type' => LayoutBulkWidgetOperationType::MoveWidget->value,
+            'source_widget_key' => 'breadcrumbs',
+            'target_widget_key' => 'hero',
+            'placement' => 'after',
+        ]),
+    ), bulkLayoutTestInteger($actor->getKey()));
+    $job = new ApplyLayoutBulkChangeRunJob(bulkLayoutTestInteger($run->getKey()), bulkLayoutTestInteger($actor->getKey()));
+
+    match ($end) {
+        'in part' => $changedSince->update(['containers' => ['main' => ['widgets' => []]]]),
+        'not allowed' => $actor->revokePermissionTo(LayoutBuilderPermissionRegistrar::bulkMutateLayoutsPermission()),
+        default => null,
+    };
+
+    if ($end === 'failed') {
+        $job->failed(new RuntimeException('The database went away.'));
+    } else {
+        $job->handle();
+        // A second delivery changes nothing, so it has nothing to say.
+        $job->handle();
+    }
+
+    expect($actor->notifications()->get()->map(static fn (DatabaseNotification $notification): mixed => data_get($notification->getAttribute('data'), 'title'))->unique()->all())
+        ->toBe([__($title)]);
+})->with([
+    'everywhere' => ['everywhere', 'capell-layout-builder::message.bulk_change_applied'],
+    'left one out' => ['in part', 'capell-layout-builder::message.bulk_change_applied_in_part'],
+    'failed' => ['failed', 'capell-layout-builder::message.bulk_change_failed'],
+    'no longer allowed' => ['not allowed', 'capell-layout-builder::message.bulk_change_failed'],
+]);
 
 it('applies no queued bulk change once Layout Builder is disabled elsewhere, and applies it after re-enable', function (): void {
     Queue::fake();

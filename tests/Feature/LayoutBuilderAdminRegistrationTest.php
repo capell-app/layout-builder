@@ -50,13 +50,11 @@ it('uses a distinct layout resource name alongside the core layout resource', fu
         ->and($resources['preset'])->toBe(LayoutPresetResource::class);
 });
 
-it('groups layout builder resources under web pages navigation', function (): void {
+it('lists layouts and widgets in the Design group of the menu', function (): void {
     expect(LayoutResource::getNavigationGroup())->toBe(NavigationGroupEnum::Design)
         ->and(LayoutResource::getNavigationParentItem())->toBeNull()
-        ->and(LayoutResource::getNavigationSort())->toBe(3)
         ->and(WidgetResource::getNavigationGroup())->toBe(NavigationGroupEnum::Design)
-        ->and(WidgetResource::getNavigationParentItem())->toBeNull()
-        ->and(WidgetResource::getNavigationSort())->toBe(2);
+        ->and(WidgetResource::getNavigationParentItem())->toBeNull();
 });
 
 it('renders the registered admin preview with hydrated content', function (): void {

@@ -1,4 +1,4 @@
-@if ($this->fullScreen)
+@if ($this->fullScreen && ! $this->inPageForm)
     @include('capell-layout-builder::livewire.filament.layout-builder.visual-editor.bar.full-screen')
 @else
     <div
@@ -20,7 +20,9 @@
                 </span>
             </div>
 
-            @include('capell-layout-builder::livewire.filament.layout-builder.visual-editor.bar.rows')
+            @unless ($this->inPageForm)
+                @include('capell-layout-builder::livewire.filament.layout-builder.visual-editor.bar.rows')
+            @endunless
 
             @include('capell-layout-builder::livewire.filament.layout-builder.visual-editor.bar.history')
 
@@ -30,6 +32,7 @@
                 title="{{ __('capell-layout-builder::heading.layout_structure') }}"
                 data-layout-builder-action="toggle-structure"
                 x-ref="treeToggle"
+                @if ($this->inPageForm) x-show="fullWindow" @endif
                 x-on:click="compactPanels ? openTree($event.currentTarget) : toggleTreeCollapsed()"
                 x-bind:aria-pressed="compactPanels ? (treeOpen ? 'true' : 'false') : (treeCollapsed ? 'false' : 'true')"
             >
@@ -53,8 +56,12 @@
                 >
             @endif
 
+            @if ($this->inPageForm)
+                @include('capell-layout-builder::livewire.filament.layout-builder.visual-editor.bar.more-room')
+            @endif
+
             <div class="layout-builder-command-save">
-                @if ($this->saveLayoutAction->isVisible())
+                @if (! $this->inPageForm && $this->saveLayoutAction->isVisible())
                     {{ $this->saveLayoutAction }}
                 @endif
             </div>

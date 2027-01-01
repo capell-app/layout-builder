@@ -21,7 +21,6 @@ use Filament\Support\Icons\Heroicon;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Gate;
-use Illuminate\Support\HtmlString;
 
 class WidgetSelect extends Select
 {
@@ -130,16 +129,16 @@ class WidgetSelect extends Select
         )
             ->editOptionAction(
                 fn (Action $action): Action => $action
-                    ->modalHeading(function (string $context, self $component, ?int $state): ?HtmlString {
+                    ->modalHeading(function (string $context, self $component, ?int $state): ?string {
                         if ($state === null || $state === 0) {
                             return null;
                         }
 
                         $name = $component->getSelectedRecord()?->getAttribute('name');
 
-                        return new HtmlString(__('capell-layout-builder::heading.edit_widget_record', [
+                        return (string) __('capell-layout-builder::heading.edit_widget_record', [
                             'name' => is_scalar($name) ? (string) $name : '',
-                        ]));
+                        ]);
                     })
                     ->modalWidth(Width::ScreenLarge)
                     ->slideOver()

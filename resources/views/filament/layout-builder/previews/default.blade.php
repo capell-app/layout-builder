@@ -15,7 +15,13 @@
         <div
             class="h-28 overflow-hidden rounded-t-lg bg-gray-100 dark:bg-gray-800"
         >
-            {{ $previewData->image->img(MediaConversionEnum::Thumbnail->value)->lazy()->attributes(['class' => 'h-full w-full object-cover']) }}
+            <img
+                src="{{ $previewData->image->getUrl(MediaConversionEnum::Thumbnail->value) }}"
+                alt=""
+                aria-hidden="true"
+                loading="lazy"
+                class="h-full w-full object-cover"
+            />
         </div>
     @endif
 

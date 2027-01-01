@@ -30,6 +30,7 @@ final class CapellLayoutBuilderManager
             '2026_11_22_000001_store_widget_asset_keys_as_text',
             '2026_12_23_000001_store_widget_asset_keys_without_padding_on_postgresql',
             '2026_12_23_000020_repair_starter_main_areas_beside_sidebars',
+            '2026_12_30_000010_index_the_columns_layout_builder_looks_up',
         ];
     }
 }

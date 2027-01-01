@@ -7,6 +7,7 @@ namespace Capell\LayoutBuilder\Filament\Components\Forms\Inspector;
 use Capell\Admin\Filament\Components\Forms\ImageSourcePicker;
 use Capell\Core\Actions\ResolveImageSourceDataAction;
 use Capell\Core\Data\ImageSourceData;
+use Capell\LayoutBuilder\Support\ContentRights\WidgetContentFields;
 use Filament\Schemas\Components\Component;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\View;
@@ -30,6 +31,7 @@ final class PictureFromElsewhere
         return [
             View::make('capell-layout-builder::filament.components.picture-from-elsewhere')
                 ->viewData(static fn (Component $component): array => ['address' => self::address($component->getRecord(), $otherwise)])
+                ->meta(WidgetContentFields::SHOWS_CONTENT, true)
                 ->visible($isInSight),
             $picker->hidden($isInSight),
         ];

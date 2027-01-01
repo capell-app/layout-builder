@@ -14,6 +14,7 @@ use Capell\LayoutBuilder\Models\LayoutBulkChangeResult;
 use Capell\LayoutBuilder\Models\LayoutBulkChangeRun;
 use Capell\LayoutBuilder\Models\Widget;
 use Capell\LayoutBuilder\Models\WidgetAsset;
+use Capell\LayoutBuilder\Support\LayoutBulkChangeNote;
 use Capell\LayoutBuilder\Support\LayoutWidgetData;
 use Capell\LayoutBuilder\Support\PageItemsLock;
 use Illuminate\Support\Facades\Date;
@@ -34,7 +35,7 @@ final class ApplyLayoutBulkChangeRunAction
     /** @return array<string, mixed> */
     public function handle(LayoutBulkChangeRun $run, ?int $actorId = null): array
     {
-        throw_if($run->status === LayoutBulkChangeRunStatus::Blocked, LogicException::class, 'This bulk layout change is blocked by preview warnings and cannot be applied.');
+        throw_if($run->status === LayoutBulkChangeRunStatus::Blocked, LogicException::class, __('capell-layout-builder::message.bulk_change_blocked'));
 
         if (in_array($run->status, [LayoutBulkChangeRunStatus::Applied, LayoutBulkChangeRunStatus::PartiallyApplied], true)) {
             return $run->summary ?? [];
@@ -61,7 +62,7 @@ final class ApplyLayoutBulkChangeRunAction
 
                 if (! $layout instanceof Layout) {
                     $skipped++;
-                    $result->update(['status' => LayoutBulkChangeResultStatus::Skipped, 'skipped_reason' => 'The layout is unavailable or outside the current actor scope.']);
+                    $result->update(['status' => LayoutBulkChangeResultStatus::Skipped, 'skipped_reason' => LayoutBulkChangeNote::store('out_of_reach')]);
 
                     continue;
                 }
@@ -71,7 +72,7 @@ final class ApplyLayoutBulkChangeRunAction
                 // The stored hash of an older run may have been made another way, so the stored areas are compared.
                 if (PreviewLayoutBulkChangeAction::hashContainers($current) !== PreviewLayoutBulkChangeAction::hashContainers($result->original_containers ?? [])) {
                     $drifted++;
-                    $result->update(['status' => LayoutBulkChangeResultStatus::Drifted, 'skipped_reason' => 'The layout changed after this preview was generated.']);
+                    $result->update(['status' => LayoutBulkChangeResultStatus::Drifted, 'skipped_reason' => LayoutBulkChangeNote::store('changed_after_preview')]);
 
                     continue;
                 }

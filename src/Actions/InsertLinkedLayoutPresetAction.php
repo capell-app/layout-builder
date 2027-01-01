@@ -50,9 +50,11 @@ final class InsertLinkedLayoutPresetAction
             }
 
             $containers = $this->insertAfter($containers, $targetContainerKey, $containerKey, $container);
-            $assets[$containerKey] = [];
-            $originalAssets[$containerKey] = [];
-            $selectedRecords[$containerKey] = [];
+            // Every widget has a place for its items from the start: the editor counts them before the next request.
+            $noItemsYet = array_fill(0, count(is_array($container['widgets'] ?? null) ? $container['widgets'] : []), []);
+            $assets[$containerKey] = $noItemsYet;
+            $originalAssets[$containerKey] = $noItemsYet;
+            $selectedRecords[$containerKey] = $noItemsYet;
             $insertedKeys[] = $containerKey;
             $targetContainerKey = $containerKey;
         }

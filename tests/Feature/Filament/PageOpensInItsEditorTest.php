@@ -6,7 +6,6 @@ use Capell\Admin\Actions\Pages\ResolvePageEditorProviderAction;
 use Capell\Admin\Filament\Resources\Pages\PageResource;
 use Capell\Admin\Filament\Resources\Pages\Pages\EditPage;
 use Capell\Admin\Filament\Resources\Pages\Pages\ListPages;
-use Capell\Admin\Support\Pages\NarrowScreen;
 use Capell\Core\Models\Blueprint;
 use Capell\Core\Models\Language;
 use Capell\Core\Models\Layout;
@@ -72,12 +71,10 @@ function pageWithSections(array $areas, ?string $content = null, ?string $hero =
         ->refresh();
 }
 
-function opensInVisualEditor(Page $page): bool
+/** Whether the page form says that this page's words are in the visual editor, and the person may open it. */
+function wordsAreInVisualEditor(Page $page): bool
 {
-    $url = ResolvePageEditorProviderAction::run($page)['url'];
-    expect($url)->toBeIn([VisualEditorPage::urlFor($page), EditPage::getUrl(['record' => $page])]);
-
-    return $url === VisualEditorPage::urlFor($page);
+    return resolve(ResolvePageEditorProviderAction::class)->wordsEditor($page)?->url !== null;
 }
 
 /** Signs in somebody whose role on the page's site holds these permissions and no others. */
@@ -92,20 +89,22 @@ function signInWithOnly(Page $page, string ...$permissions): void
 
     $role = Role::findOrCreate('page-only-editor', 'web');
     $role->givePermissionTo($permissions);
+
     $site = $page->site;
     throw_unless($site instanceof Site, RuntimeException::class, 'Expected the page to have a site.');
 
     $editor = User::factory()->create();
     $editor->assignRoleForSite($site, $role);
+
     resolve(PermissionRegistrar::class)->setPermissionsTeamId($site);
 
     test()->actingAs($editor);
 }
 
-it('opens a page in the editor that holds its words', function (array $areas, ?string $content, ?string $hero, bool $visualEditor): void {
+it('knows which editor holds the words of a page', function (array $areas, ?string $content, ?string $hero, bool $visualEditor): void {
     $this->actingAsAdmin();
 
-    expect(opensInVisualEditor(pageWithSections($areas, $content, $hero)))->toBe($visualEditor);
+    expect(wordsAreInVisualEditor(pageWithSections($areas, $content, $hero)))->toBe($visualEditor);
 })->with([
     'sections around an empty page text' => [['main' => ['banner', 'page-content', 'prices']], '<p></p>', null, true],
     'sections, and the page text is placed nowhere' => [['main' => ['banner', 'prices']], '<p>Nobody sees this</p>', null, true],
@@ -118,36 +117,32 @@ it('opens a page in the editor that holds its words', function (array $areas, ?s
     'a layout without widgets' => [['main' => []], null, null, false],
 ]);
 
-it('opens a home page with a section in the visual editor, also when the page holds words', function (): void {
+it('counts a home page with a section as made of sections, also when the page holds words', function (): void {
     $this->actingAsAdmin();
     $home = Blueprint::query()->firstWhere('key', 'home') ?? Blueprint::factory()->page()->create(['key' => 'home']);
     $attributes = ['blueprint_id' => $home->getKey()];
 
-    expect(opensInVisualEditor(pageWithSections(['main' => ['banner', 'page-content']], '<p>Welcome</p>', '<p>Vans</p>', $attributes)))->toBeTrue()
-        ->and(opensInVisualEditor(pageWithSections(['main' => ['page-content']], '<p>Welcome</p>', null, $attributes)))->toBeFalse();
+    expect(wordsAreInVisualEditor(pageWithSections(['main' => ['banner', 'page-content']], '<p>Welcome</p>', '<p>Vans</p>', $attributes)))->toBeTrue()
+        ->and(wordsAreInVisualEditor(pageWithSections(['main' => ['page-content']], '<p>Welcome</p>', null, $attributes)))->toBeFalse();
 });
 
-it('opens the form for somebody who may not change the layout, for a page in the bin and on a phone', function (): void {
+it('offers no visual editor to somebody who may not change the layout, and none for a page in the bin', function (): void {
     $page = pageWithSections(['main' => ['banner', 'page-content']]);
 
     $this->actingAsAdmin();
-    expect(opensInVisualEditor($page))->toBeTrue();
-
-    request()->cookies->set(NarrowScreen::COOKIE, '1');
-    expect(opensInVisualEditor($page))->toBeFalse();
-    request()->cookies->remove(NarrowScreen::COOKIE);
+    expect(wordsAreInVisualEditor($page))->toBeTrue();
 
     $page->delete();
-    expect(opensInVisualEditor($page))->toBeFalse();
+    expect(wordsAreInVisualEditor($page))->toBeFalse();
     $page->restore();
 
     signInWithOnly($page, 'View:Page', 'Update:Page', 'EditLayout:Page');
     expect(PageResource::canEdit($page))->toBeTrue()
         ->and(VisualEditorPage::offersEditorFor($page))->toBeFalse()
-        ->and(opensInVisualEditor($page))->toBeFalse();
+        ->and(wordsAreInVisualEditor($page))->toBeFalse();
 });
 
-it('links both kinds of page from the list without asking the database for each row', function (): void {
+it('leads from the list to the details of both kinds of page, with the visual editor beside them, without asking the database for each row', function (): void {
     $this->actingAsAdmin();
     $sections = pageWithSections(['main' => ['banner', 'page-content']]);
     $text = pageWithSections(['main' => ['banner', 'page-content']], '<p>Open on Sundays</p>');
@@ -162,9 +157,10 @@ it('links both kinds of page from the list without asking the database for each 
     };
 
     get(ListPages::getUrl())->assertOk()
-        ->assertSee('href="' . VisualEditorPage::urlFor($sections), escape: false)
+        ->assertSee('href="' . EditPage::getUrl(['record' => $sections]), escape: false)
         ->assertSee('href="' . EditPage::getUrl(['record' => $text]), escape: false)
-        ->assertDontSee(VisualEditorPage::urlFor($text), escape: false);
+        ->assertSee('href="' . VisualEditorPage::urlFor($sections), escape: false)
+        ->assertSee('href="' . VisualEditorPage::urlFor($text), escape: false);
 
     $queries();
     $short = $queries();
@@ -177,19 +173,21 @@ it('links both kinds of page from the list without asking the database for each 
     expect($queries())->toBe($short);
 });
 
-it('says on the form where the words are, with the empty boxes closed and written ones open', function (?string $content, ?string $hero, ?bool $closed): void {
+it('keeps the text of a page made of sections in one fold, closed while it is empty', function (?string $content, ?string $hero, ?bool $closed): void {
     $this->actingAsAdmin();
     $page = pageWithSections(['main' => ['banner', 'prices']], $content, $hero);
     $form = livewire(EditPage::class, ['record' => $page->getRouteKey()])->assertOk();
     $instance = $form->instance();
     throw_unless($instance instanceof EditPage, RuntimeException::class, 'Expected the page form.');
     $boxes = collect($instance->getSchema('form')?->getFlatComponents() ?? [])
-        ->first(fn (mixed $component): bool => $component instanceof Section && $component->getHeading() === __('capell-layout-builder::message.page_words_in_sections'));
-    throw_unless($boxes instanceof Section, RuntimeException::class, 'The form does not say where the words are.');
+        ->first(fn (mixed $component): bool => $component instanceof Section && $component->getHeading() === __('capell-layout-builder::generic.page_text'));
+    throw_unless($boxes instanceof Section, RuntimeException::class, 'The form has no fold for the text.');
 
     expect($boxes->isCollapsed())->toBe($closed)
         ->and(array_keys($boxes->getChildSchema()?->getFlatFields() ?? []))->toContain('content', 'meta.hero');
-    $form->assertSeeHtml('href="' . VisualEditorPage::urlFor($page) . '"');
+    // The editor stands in the form, so no button there sends anybody to it. The one way is in the menu of the page.
+    $form->assertActionHasUrl('visualEditor', VisualEditorPage::urlFor($page));
+    expect(substr_count($form->html(), 'href="' . VisualEditorPage::urlFor($page) . '"'))->toBe(1);
 })->with([
     'both are empty' => [null, null, true],
     'only empty paragraphs' => ['<p></p>', '<p></p>', true],

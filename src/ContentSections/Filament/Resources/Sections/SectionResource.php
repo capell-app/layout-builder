@@ -269,11 +269,11 @@ class SectionResource extends Resource implements DeclaresListKit
         $breadcrumbs = [];
 
         if ($record->site !== null && ! $record->site->default) {
-            $breadcrumbs[] = $record->site->name;
+            $breadcrumbs[] = e($record->site->name);
         }
 
         if ($record->ancestors->isNotEmpty()) {
-            $breadcrumbs[] = $record->ancestors->pluck('name')->implode(' &raquo; ');
+            $breadcrumbs[] = $record->ancestors->pluck('name')->map(fn (string $name): string => e($name))->implode(' &raquo; ');
         }
 
         if (filled($breadcrumbs)) {

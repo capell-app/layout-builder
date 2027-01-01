@@ -20,6 +20,9 @@ use Illuminate\Support\Arr;
  */
 final class WidgetPicture extends Component
 {
+    /** Marks the field that holds the address of the picture. */
+    public const string ADDRESS = 'picture-address';
+
     private const string UPLOAD = 'upload';
 
     private const string DESCRIPTION = 'description';
@@ -40,6 +43,12 @@ final class WidgetPicture extends Component
         $picture = resolve(self::class);
         $picture->configure();
         $picture->address = $address;
+
+        foreach ($more as $component) {
+            if ($component instanceof Field && $component->getName() === $address) {
+                $component->meta(self::ADDRESS, true);
+            }
+        }
 
         return $picture
             ->childComponents([$upload], self::UPLOAD)

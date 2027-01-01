@@ -23,6 +23,7 @@ return [
     'layout_gone' => 'The layout of this version is gone, so its sections cannot come back.',
     'section_stays' => ':section is used on another layout too, so it stays as it is now.',
     'section_not_yours' => 'You cannot change :section, so it stays as it is now.',
+    'section_in_bin' => ':section is in the bin. Restore it under Widgets first, then restore this version.',
     'section_gone' => ':section was deleted, so it cannot come back.',
     'picture_gone' => 'The earlier picture of :section was deleted, so the picture stays as it is now.',
 ];

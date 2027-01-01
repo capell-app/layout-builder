@@ -11,6 +11,8 @@ use Capell\ContentSections\Bridges\PublicActions\SectionPublicActionsBridge;
 use Capell\ContentSections\Enums\ActionColor;
 use Capell\ContentSections\Enums\ActionLinkEnum;
 use Capell\ContentSections\Enums\ActionTarget;
+use Capell\Core\Contracts\Pageable;
+use Capell\Core\Support\Permissions\SiteAccess;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
@@ -67,11 +69,11 @@ class ActionsRepeater extends Repeater
 
                         $modelClass = Relation::getMorphedModel($pageableType) ?? $pageableType;
 
-                        if (! is_string($modelClass) || ! is_subclass_of($modelClass, Model::class)) {
+                        if (! is_string($modelClass) || ! is_subclass_of($modelClass, Model::class) || ! is_subclass_of($modelClass, Pageable::class)) {
                             return null;
                         }
 
-                        $name = $modelClass::query()->whereKey($pageableId)->value('name');
+                        $name = SiteAccess::current()->scope($modelClass::query())->whereKey($pageableId)->value('name');
 
                         return is_string($name) ? $name : null;
                     })(),

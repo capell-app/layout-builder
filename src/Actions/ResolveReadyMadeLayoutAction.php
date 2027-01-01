@@ -46,6 +46,8 @@ final class ResolveReadyMadeLayoutAction
         $containers[$mainKey] = $main;
 
         $layout = $base->replicate(['default']);
+        // Said as the copy button says it, so that whoever listens knows which layout this one comes from.
+        event('cloner::cloning: ' . $layout::class, [$layout, $base]);
         $layout->forceFill([
             'name' => $readyMade->label(),
             'key' => $key,

@@ -80,11 +80,12 @@ class ContentSelect extends Select
                     search: $search,
                 );
             })
-            ->getOptionLabelUsing(fn (self $component, ?int $value): string => (string) Section::query()
+            // The list draws its labels as HTML, so a name is escaped to look as it was typed.
+            ->getOptionLabelUsing(fn (self $component, ?int $value): string => e((string) Section::query()
                 ->with(['blueprint'])
                 ->tap(fn (Builder $query): Builder => SectionSiteScope::applyForCurrentActor($query, TableName::resolve('sections') . '.site_id'))
                 ->find($value, ['id', 'name', 'blueprint_id'])
-                ?->name)
+                ?->name))
             ->options(fn (self $component): array => $component->getContentOptions());
     }
 
@@ -263,7 +264,7 @@ class ContentSelect extends Select
         $label = '';
 
         if (($siteId === null || $siteId === 0) && $record->site !== null) {
-            $label .= $record->site->name . ' &raquo; ';
+            $label .= e($record->site->name) . ' &raquo; ';
         }
 
         $ancestors = $record->relationLoaded('ancestors')
@@ -275,12 +276,12 @@ class ContentSelect extends Select
 
         if ($visibleAncestors->isNotEmpty()) {
             $label .= $visibleAncestors->pluck('name')
-                ->map(fn (string $name): string => Str::limit($name, 30))
+                ->map(fn (string $name): string => e(Str::limit($name, 30)))
                 ->implode(' &raquo; ')
                 . ' &raquo; ';
         }
 
-        return new HtmlString($label . Str::limit($record->name, 40));
+        return new HtmlString($label . e(Str::limit($record->name, 40)));
     }
 
     /**

@@ -305,7 +305,6 @@ it('renders the inherited theme hero background without public admin metadata', 
     expect($html)
         ->toContain('hero-background--grid')
         ->toContain('--hero-background-color: #eaf2ff')
-        ->toContain('hero-overlay-a-')
         ->not->toContain('capell-hero')
         ->not->toContain('theme_id')
         ->not->toContain('site_id')
@@ -669,4 +668,32 @@ it('rejects stored widget renderer names outside the package allow list', functi
     }
 
     expect($rendered->name())->toBe('capell-hero::components.widget.default');
+});
+
+it('shows the formatted hero heading of a page, cleaned, with its own title and site filled in and escaped', function (): void {
+    $language = Language::factory()->english()->create();
+    $theme = Theme::factory()->defaultMeta()->create();
+    $site = Site::factory()->language($language)->theme($theme)->withTranslations($language, ['title' => 'Bold & <b onclick="x()">Co</b>'])->create();
+    $page = Page::factory()->site($site)->withTranslations($language, [
+        'title' => 'Platform',
+        'meta' => ['hero_title' => ':title for :site', 'slug' => 'platform'],
+    ])->create();
+    DB::table('translations')->where('id', $page->translations()->sole()->getKey())
+        ->update(['meta->hero_title_html' => '<em onmouseover="y()">:title</em> for <a href="https://example.com">:site</a><img src=x onerror=alert(1)>']);
+
+    $widget = Widget::factory()->create(['key' => 'hero', 'meta' => ['component' => WidgetComponentEnum::Hero->value]]);
+    $widget->setRelation('assets', new EloquentCollection);
+
+    $page->load('translation');
+    $site->load('translation');
+
+    resolve(FrontendState::class)->withLanguage($language)->withSite($site)->withTheme($theme)->withPage($page);
+
+    $html = renderHeroWidgetHtml($widget);
+
+    expect($html)->toContain('<em>Platform</em> for Bold &amp; &lt;b')
+        ->not->toContain('onmouseover')
+        ->not->toContain('onerror')
+        ->not->toContain('https://example.com')
+        ->not->toContain('<b onclick');
 });

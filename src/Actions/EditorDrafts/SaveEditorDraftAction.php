@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace Capell\LayoutBuilder\Actions\EditorDrafts;
 
+use Capell\Admin\Support\PageDrafts\PageFormDraftPart;
 use Capell\Core\Actions\PageDrafts\SavePageDraftAction;
 use Capell\Core\Exceptions\PageDraftSavedMeanwhileException;
 use Capell\Core\Models\Media;
 use Capell\Core\Models\Page;
 use Capell\Core\Models\PageDraft;
+use Capell\LayoutBuilder\Support\EditorDraft\EditorDraftHeadline;
 use Capell\LayoutBuilder\Support\EditorDraft\EditorDraftPart;
 use Capell\LayoutBuilder\Support\EditorDraft\EditorDraftRows;
 use Capell\LayoutBuilder\Support\EditorDraft\EditorDraftWorld;
@@ -23,7 +25,7 @@ use Lorisleiva\Actions\Concerns\AsObject;
  *
  * @phpstan-import-type EditorPart from EditorDraftWorld
  *
- * @method static PageDraft|null run(Page $page, Authenticatable $actor, array<array-key, mixed>|null $part, string|null $openedRevision)
+ * @method static PageDraft|null run(Page $page, Authenticatable $actor, array<array-key, mixed>|null $part, string|null $openedRevision, array<int, array<string, mixed>> $pageText = [])
  */
 final class SaveEditorDraftAction
 {
@@ -32,15 +34,26 @@ final class SaveEditorDraftAction
 
     /**
      * @param  EditorPart|null  $part
+     * @param  array<int, array<string, mixed>>  $pageText  the page's text by its translation, when this request saved it: the page form's part gets it too
      *
      * @throws PageDraftSavedMeanwhileException
      */
-    public function handle(Page $page, Authenticatable $actor, ?array $part, ?string $openedRevision): ?PageDraft
+    public function handle(Page $page, Authenticatable $actor, ?array $part, ?string $openedRevision, array $pageText = []): ?PageDraft
     {
-        return DB::transaction(function () use ($page, $actor, $part, $openedRevision): ?PageDraft {
+        return DB::transaction(function () use ($page, $actor, $part, $openedRevision, $pageText): ?PageDraft {
             EditorDraftRows::waitToWrite();
-            $before = EditorDraftWorld::rowsIn(PageDraft::of($page, lock: true)?->part(EditorDraftPart::KEY));
-            $draft = SavePageDraftAction::run($page, $actor, [EditorDraftPart::KEY => $part], $openedRevision);
+            $stored = PageDraft::of($page, lock: true);
+            $before = EditorDraftWorld::rowsIn($stored?->part(EditorDraftPart::KEY));
+            $form = $pageText === [] ? null : $stored?->part(PageFormDraftPart::KEY);
+
+            if ($part !== null && $form !== null) {
+                $part['headline'] = EditorDraftHeadline::markInForm(EditorDraftWorld::headlineIn($part), $form, $pageText);
+            }
+
+            $draft = SavePageDraftAction::run($page, $actor, [
+                EditorDraftPart::KEY => $part,
+                ...($form === null ? [] : [PageFormDraftPart::KEY => EditorDraftHeadline::inForm($form, $pageText)]),
+            ], $openedRevision);
             $type = (new Media)->getMorphClass();
             $gone = array_keys(array_diff_key($before[Media::class] ?? [], $part['rows'][$type] ?? []));
 

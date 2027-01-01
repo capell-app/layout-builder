@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Capell\LayoutBuilder;
 
 use Capell\Admin\Contracts\Extenders\NewPageFormExtender;
+use Capell\Admin\Contracts\Extenders\PageCopyFormExtender;
 use Capell\Admin\Contracts\Themes\ThemeChangeNoteProvider;
 use Capell\Admin\Contracts\Widgets\ContentWidgetStateProcessor;
 use Capell\Admin\Facades\CapellAdmin;
@@ -47,7 +48,6 @@ use Capell\LayoutBuilder\Actions\RepointWidgetAssetReferencesAction;
 use Capell\LayoutBuilder\Actions\WidgetExtensions\BuildPublicWidgetPayloadsAction;
 use Capell\LayoutBuilder\Actions\WidgetSnapshots\BuildPublicWidgetInteractionLocatorsAction;
 use Capell\LayoutBuilder\Bridges\AiOrchestrator\LayoutBuilderAiOrchestratorRegistrar;
-use Capell\LayoutBuilder\Bridges\FrontendAuthoring\LayoutBuilderFrontendAuthoringRegistrar;
 use Capell\LayoutBuilder\Bridges\LayoutBuilderAdminBridge;
 use Capell\LayoutBuilder\Bridges\PublishingStudio\WidgetItemDraftBridge;
 use Capell\LayoutBuilder\Capabilities\LayoutBuilderWidgetHost;
@@ -75,9 +75,12 @@ use Capell\LayoutBuilder\Enums\LayoutTypeEnum;
 use Capell\LayoutBuilder\Enums\LayoutWidgetTarget;
 use Capell\LayoutBuilder\Enums\LivewireComponentsEnum;
 use Capell\LayoutBuilder\Enums\WidgetComponentEnum;
+use Capell\LayoutBuilder\Enums\WidgetGeneralFieldEnum;
+use Capell\LayoutBuilder\Enums\WidgetSourceEnum;
 use Capell\LayoutBuilder\Exceptions\LayoutNeedsPublishRightException;
 use Capell\LayoutBuilder\Exceptions\PageItemsNotSavedException;
 use Capell\LayoutBuilder\Filament\Extenders\LayoutBuilderNewPageFormExtender;
+use Capell\LayoutBuilder\Filament\Extenders\LayoutBuilderPageCopyFormExtender;
 use Capell\LayoutBuilder\Fragments\LayoutBuilderFragmentUrlResolver;
 use Capell\LayoutBuilder\Http\Controllers\LayoutCanvasController;
 use Capell\LayoutBuilder\Http\Controllers\LazyLayoutWidgetController;
@@ -88,6 +91,7 @@ use Capell\LayoutBuilder\Listeners\KeepItemsWithTheirWidgetListener;
 use Capell\LayoutBuilder\Listeners\LetDemoLayoutsFollowTheirSiteListener;
 use Capell\LayoutBuilder\Listeners\MaintainPublicWidgetSnapshotsListener;
 use Capell\LayoutBuilder\Listeners\RefuseUnreviewedLayoutChangeListener;
+use Capell\LayoutBuilder\Livewire\Filament\LayoutBuilder;
 use Capell\LayoutBuilder\Models\LayoutPreset;
 use Capell\LayoutBuilder\Models\Widget;
 use Capell\LayoutBuilder\Models\WidgetAsset;
@@ -104,6 +108,7 @@ use Capell\LayoutBuilder\Support\ContentGraph\Extractors\LayoutWidgetContentGrap
 use Capell\LayoutBuilder\Support\ContentGraph\Extractors\PageWidgetExtensionContentGraphExtractor;
 use Capell\LayoutBuilder\Support\ContentGraph\Extractors\WidgetAssetContentGraphExtractor;
 use Capell\LayoutBuilder\Support\ContentGraph\Extractors\WidgetContentGraphExtractor;
+use Capell\LayoutBuilder\Support\ContentRights\WidgetBeingSaved;
 use Capell\LayoutBuilder\Support\DefaultPublicLayoutWidgetPayloadResolver;
 use Capell\LayoutBuilder\Support\EditorDraft\EditorDraftPart;
 use Capell\LayoutBuilder\Support\EditorDraft\EditorDraftWorld;
@@ -135,6 +140,7 @@ use Capell\LayoutBuilder\Support\WidgetExtensions\WidgetExtensionRegistry;
 use Capell\LayoutBuilder\Support\WidgetExtensions\WidgetExtensionStateWalker;
 use Capell\LayoutBuilder\Support\WidgetExtensions\WidgetExtensionViewResolver;
 use Capell\LayoutBuilder\Support\WidgetPresentationPublicLayoutWidgetPayloadContributor;
+use Capell\LayoutBuilder\Support\Widgets\EmptyWidgetRules;
 use Capell\LayoutBuilder\Support\Widgets\WidgetPickerCopyRegistry;
 use Capell\LayoutBuilder\Support\WidgetSnapshots\CurrentWidgetSnapshotLocatorCipher;
 use Capell\LayoutBuilder\Support\WidgetSnapshots\PrebuiltWidgetInteractionLocatorResolver;
@@ -149,6 +155,9 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\View;
+
+use function Livewire\before;
+
 use Livewire\Livewire;
 use Override;
 use Spatie\LaravelPackageTools\Package;
@@ -191,7 +200,9 @@ final class LayoutBuilderServiceProvider extends AbstractPackageServiceProvider
                     static fn (string $stored): bool => $component->isInstalledName($stored),
                     $component->icon(),
                     static fn (): string => $component->searchWords(),
+                    $component->source(),
                 );
+                $registry->registerDrawn($component->value, ...$component->draws());
             }
 
             $registry->register(
@@ -200,13 +211,17 @@ final class LayoutBuilderServiceProvider extends AbstractPackageServiceProvider
                 static fn (): string => __('capell-layout-builder::widget_summary.pages_live'),
                 icon: 'heroicon-o-queue-list',
                 words: static fn (): string => __('capell-layout-builder::widget_words.pages_live'),
+                source: WidgetSourceEnum::Automatic,
             );
+            $registry->registerDrawn(LivewireComponentsEnum::PagesWidget->value, WidgetGeneralFieldEnum::Words);
 
             return $registry;
         });
         $this->app->singleton(PageTextWidgetRegistry::class);
         $this->app->singleton(OwnSectionWidgetRegistry::class);
+        $this->app->singleton(EmptyWidgetRules::class);
         $this->app->scoped(EditorDraftWorld::class);
+        $this->app->scoped(WidgetBeingSaved::class);
         $this->app->terminating(fn () => $this->app->make(EditorDraftWorld::class)->abandon());
         $this->app->tag([EditorDraftPart::class], PageDraftPart::TAG);
         $this->app->scoped(PageTextWidgetKeys::class);
@@ -303,6 +318,13 @@ final class LayoutBuilderServiceProvider extends AbstractPackageServiceProvider
     #[Override]
     protected function bootInstalledRuntime(): void
     {
+        // Before Livewire's own listeners: an event is carried out by one of them.
+        before('call', function (object $component): void {
+            if ($component instanceof LayoutBuilder) {
+                $component->beginLayoutAction();
+            }
+        });
+
         Event::listen(['eloquent.saved: *', 'eloquent.deleted: *'], function (string $event, array $models): void {
             $this->app->make(EditorDraftWorld::class)->saw($models[0]);
         });
@@ -333,13 +355,17 @@ final class LayoutBuilderServiceProvider extends AbstractPackageServiceProvider
         Gate::policy(LayoutPreset::class, LayoutPresetPolicy::class);
         // Installed runtime activation follows provider boot, preserving the host's policy.
         $this->registerDefaultWidgetPolicy();
-        $this->registerFrontendAuthoringIntegration();
         $this->registerConsoleCommands();
 
         $this->registerPageTypes();
         if (! $this->app->bound(LayoutBuilderNewPageFormExtender::class)) {
             $this->app->singleton(LayoutBuilderNewPageFormExtender::class);
             $this->app->tag([LayoutBuilderNewPageFormExtender::class], NewPageFormExtender::TAG);
+        }
+
+        if (! $this->app->bound(LayoutBuilderPageCopyFormExtender::class)) {
+            $this->app->singleton(LayoutBuilderPageCopyFormExtender::class);
+            $this->app->tag([LayoutBuilderPageCopyFormExtender::class], PageCopyFormExtender::TAG);
         }
 
         CapellCore::subscriberManager()->subscribe(WidgetSnapshotWorkflowSubscriber::class);
@@ -555,15 +581,6 @@ final class LayoutBuilderServiceProvider extends AbstractPackageServiceProvider
         }
 
         $this->app->make(ReservedFrontendPathRegistry::class)->reservePrefix('_capell/layout-widgets');
-    }
-
-    private function registerFrontendAuthoringIntegration(): void
-    {
-        if (! CapellCore::isPackageAvailable('capell-app/frontend-authoring')) {
-            return;
-        }
-
-        LayoutBuilderFrontendAuthoringRegistrar::register($this->app);
     }
 
     private function registerPageTypes(): void

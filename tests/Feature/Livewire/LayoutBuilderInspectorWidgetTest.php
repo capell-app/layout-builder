@@ -38,6 +38,11 @@ function inspectorWidgetFixture(): array
     return [$hero, $quote, Livewire::test(LayoutBuilder::class, ['layout' => $layout])];
 }
 
+function inspectorWidgetHeading(Widget $widget): string
+{
+    return 'inspectorWidgetData.translations.record-' . $widget->translations()->sole()->id . '.title';
+}
+
 it('loads the selected widget into the panel and saves what is typed there', function (): void {
     // Bug caught: the panel shows empty fields, or Save reports success without writing the widget.
     [$hero, $quote, $component] = inspectorWidgetFixture();
@@ -47,14 +52,14 @@ it('loads the selected widget into the panel and saves what is typed there', fun
         ->assertSet('inspectorWidgetId', $hero->getKey())
         ->assertSet('selectedContainerKey', 'main')
         ->assertSet('selectedWidgetIndex', 0)
-        ->assertSet('inspectorWidgetData.name', 'Hero banner')
-        ->set('inspectorWidgetData.name', 'Summer hero')
+        ->assertSet(inspectorWidgetHeading($hero), 'Hero banner')
+        ->set(inspectorWidgetHeading($hero), 'Summer hero')
         ->call('saveInspectorWidget')
         ->assertHasNoErrors()
         ->assertNotified(__('capell-layout-builder::message.widget_updated'));
 
-    expect($hero->refresh()->name)->toBe('Summer hero')
-        ->and($quote->refresh()->name)->toBe('Customer quote');
+    expect($hero->translations()->value('title'))->toBe('Summer hero')
+        ->and($quote->translations()->value('title'))->toBe('Customer quote');
 });
 
 it('does not write into another widget when the layout changed under the open panel', function (): void {
@@ -64,27 +69,29 @@ it('does not write into another widget when the layout changed under the open pa
 
     $component
         ->call('openInspectorWidget', 'main', 0)
-        ->set('inspectorWidgetData.name', 'Summer hero')
+        ->set(inspectorWidgetHeading($hero), 'Summer hero')
         ->call('removeWidget', 'main', 0)
         ->call('saveInspectorWidget')
         ->assertNotified(__('capell-layout-builder::message.inspector_widget_moved'))
         ->assertSet('inspectorWidgetId', null);
 
-    expect($hero->refresh()->name)->toBe('Hero banner')
-        ->and($quote->refresh()->name)->toBe('Customer quote');
+    expect($hero->translations()->value('title'))->toBe('Hero banner')
+        ->and($quote->translations()->value('title'))->toBe('Customer quote');
 });
 
-it('keeps the stored widget when a required field is cleared', function (): void {
+it('keeps the stored widget when a button has no address', function (): void {
     // Bug caught: the panel save skips the form's validation that the slide-over applies.
     [$hero, , $component] = inspectorWidgetFixture();
 
     $component
         ->call('openInspectorWidget', 'main', 0)
-        ->set('inspectorWidgetData.name', '')
+        ->set(inspectorWidgetHeading($hero), 'Summer hero')
+        ->set('inspectorWidgetData.meta.actions', ['new' => ['label' => 'Book', 'type' => 'link', 'url' => '']])
         ->call('saveInspectorWidget')
-        ->assertHasErrors(['inspectorWidgetData.name']);
+        ->assertHasErrors(['inspectorWidgetData.meta.actions.new.url']);
 
-    expect($hero->refresh()->name)->toBe('Hero banner');
+    expect($hero->translations()->value('title'))->toBe('Hero banner')
+        ->and(data_get($hero->refresh(), 'meta.actions'))->toBeEmpty();
 });
 
 it('puts the widget form in the inspector, ahead of the action buttons', function (): void {

@@ -16,13 +16,16 @@ use Capell\Core\Models\SiteDomain;
  */
 trait SaysSiteHasNoAddress
 {
-    /** Whether the page's site has no active domain in its own language, which is the one the canvas shows. */
+    /**
+     * Whether the page's site has no domain in its own language, which is the one the canvas shows. A domain that is
+     * switched off still gives the page an address to be drawn with, as on a site that is not open yet.
+     */
     public function siteHasNoAddress(): bool
     {
         $site = $this->page instanceof Page ? $this->page->site : null;
 
-        return $site instanceof Site && ! $site->siteDomains->contains(
-            static fn (SiteDomain $domain): bool => $domain->status && $domain->language_id === $site->language_id,
+        return $site instanceof Site && $site->siteDomains->doesntContain(
+            static fn (SiteDomain $domain): bool => $domain->language_id === $site->language_id,
         );
     }
 

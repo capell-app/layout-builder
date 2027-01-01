@@ -2,7 +2,8 @@
 
 @php
     $features = is_array($meta['features'] ?? null) ? $meta['features'] : [];
-    $columns = (string) ($meta['columns'] ?? '3');
+    // A section that was a comparison still holds its list of columns under this name.
+    $columns = is_scalar($meta['columns'] ?? null) ? (string) $meta['columns'] : '3';
 @endphp
 
 @include('capell-block-library::blocks.tokens')

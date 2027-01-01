@@ -10,6 +10,7 @@ use Capell\LayoutBuilder\Enums\LayoutBulkChangeResultStatus;
 use Capell\LayoutBuilder\Enums\LayoutBulkChangeRunStatus;
 use Capell\LayoutBuilder\Models\LayoutBulkChangeResult;
 use Capell\LayoutBuilder\Models\LayoutBulkChangeRun;
+use Capell\LayoutBuilder\Support\LayoutBulkChangeNote;
 use Capell\LayoutBuilder\Support\LayoutWidgetData;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
@@ -49,7 +50,7 @@ final class RevertLayoutBulkChangeRunAction
                         $drifted++;
                         $result->update([
                             'status' => LayoutBulkChangeResultStatus::RevertDrifted,
-                            'skipped_reason' => 'The layout no longer exists.',
+                            'skipped_reason' => LayoutBulkChangeNote::store('layout_gone'),
                         ]);
 
                         return;
@@ -61,7 +62,7 @@ final class RevertLayoutBulkChangeRunAction
                         $drifted++;
                         $result->update([
                             'status' => LayoutBulkChangeResultStatus::RevertDrifted,
-                            'skipped_reason' => 'The layout changed after this run was applied.',
+                            'skipped_reason' => LayoutBulkChangeNote::store('changed_after_apply'),
                         ]);
 
                         return;

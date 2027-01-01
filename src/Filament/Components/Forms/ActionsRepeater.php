@@ -7,9 +7,12 @@ namespace Capell\LayoutBuilder\Filament\Components\Forms;
 use Capell\Admin\Filament\Components\Forms\IconPicker;
 use Capell\Admin\Filament\Components\Forms\PageSelect;
 use Capell\Admin\Filament\Components\Forms\SiteSelect;
+use Capell\Core\Contracts\Pageable;
+use Capell\Core\Support\Permissions\SiteAccess;
 use Capell\LayoutBuilder\Enums\ActionColorEnum;
 use Capell\LayoutBuilder\Enums\ActionLinkEnum;
 use Capell\LayoutBuilder\Enums\ActionTargetEnum;
+use Capell\LayoutBuilder\Filament\Components\Forms\Widget\WordsInOtherLanguages;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
@@ -65,11 +68,11 @@ class ActionsRepeater extends Repeater
 
                         $modelClass = Relation::getMorphedModel($pageableType) ?? $pageableType;
 
-                        if (! is_string($modelClass) || ! is_subclass_of($modelClass, Model::class)) {
+                        if (! is_string($modelClass) || ! is_subclass_of($modelClass, Model::class) || ! is_subclass_of($modelClass, Pageable::class)) {
                             return null;
                         }
 
-                        $name = $modelClass::query()->whereKey($pageableId)->value('name');
+                        $name = SiteAccess::current()->scope($modelClass::query())->whereKey($pageableId)->value('name');
 
                         return is_string($name) ? $name : null;
                     })(),
@@ -86,7 +89,7 @@ class ActionsRepeater extends Repeater
 
                 return __('capell-layout-builder::generic.inspector_buttons');
             })
-            ->schema([
+            ->schema(WordsInOtherLanguages::offer([
                 ToggleButtons::make('type')
                     ->label(__('capell-admin::form.type'))
                     ->required()
@@ -153,7 +156,7 @@ class ActionsRepeater extends Repeater
                             ->label(__('capell-admin::form.url_target'))
                             ->options(ActionTargetEnum::class),
                     ]),
-            ]);
+            ]));
     }
 
     private function getItemType(string $key): ?ActionLinkEnum

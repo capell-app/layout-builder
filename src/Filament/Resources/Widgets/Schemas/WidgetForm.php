@@ -12,6 +12,7 @@ use Capell\Core\Models\Blueprint;
 use Capell\LayoutBuilder\Enums\ConfiguratorTypeEnum;
 use Capell\LayoutBuilder\Filament\Configurators\Widgets\DefaultWidgetConfigurator;
 use Capell\LayoutBuilder\Models\Widget;
+use Capell\LayoutBuilder\Support\Widgets\WidgetDrawnFields;
 use Filament\Actions\Exceptions\ActionNotResolvableException;
 use Filament\Schemas\Schema;
 use Illuminate\Contracts\Support\Arrayable;
@@ -39,7 +40,7 @@ class WidgetForm implements FormConfigurator
         $own = $record instanceof Widget ? self::ownConfigurator($record) : null;
 
         if ($own !== null) {
-            return AdminSurfaceLookup::configurator(ConfiguratorTypeEnum::Widget, $own)::configure($configurator)->columns();
+            return self::fitted(AdminSurfaceLookup::configurator(ConfiguratorTypeEnum::Widget, $own)::configure($configurator), $record);
         }
 
         $type = null;
@@ -64,7 +65,13 @@ class WidgetForm implements FormConfigurator
             ? $resolver->resolveForType($type, ConfiguratorTypeEnum::Widget, DefaultWidgetConfigurator::getKey())
             : DefaultWidgetConfigurator::class;
 
-        return $adminType::configure($configurator)->columns();
+        return self::fitted($adminType::configure($configurator), $record);
+    }
+
+    /** What the widget does not show on the page is not asked for. */
+    private static function fitted(Schema $form, mixed $record): Schema
+    {
+        return ($record instanceof Widget && $record->exists ? WidgetDrawnFields::keep($form, $record) : $form)->columns();
     }
 
     /** The widget's own "Configurator" choice. Null when it has none, or when the package that gave it is gone. */

@@ -21,6 +21,7 @@ use Capell\Frontend\Data\PublicRenderDataCacheDependencyData;
 use Capell\Frontend\Data\PublicRenderDataContributionData;
 use Capell\Frontend\Data\PublicRenderDataContributionMetadataData;
 use Capell\LayoutBuilder\Models\Widget;
+use Capell\LayoutBuilder\Support\ContentBlocks\StoredContentBlocks;
 use Capell\LayoutBuilder\Support\Loader\LayoutLoader;
 use Illuminate\Database\Eloquent\Collection as ModelCollection;
 use Illuminate\Database\Eloquent\Model;
@@ -158,8 +159,8 @@ final class BuilderBlockPublicRenderDataContributor implements PublicRenderDataC
         $store = $this->renderData;
         foreach ($owners as $owner) {
             $translation = $owner->getRelation('translation');
-            $content = $translation instanceof Translation ? $translation->content : null;
-            if (! $translation instanceof Translation || ! is_array($content)) {
+            $content = $translation instanceof Translation ? StoredContentBlocks::in($translation->content) : null;
+            if (! $translation instanceof Translation || $content === null) {
                 continue;
             }
 

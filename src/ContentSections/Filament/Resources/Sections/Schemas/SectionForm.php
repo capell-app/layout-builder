@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace Capell\ContentSections\Filament\Resources\Sections\Schemas;
 
 use Capell\Admin\Data\Configurators\ConfiguratorContextData;
+use Capell\Admin\Filament\Components\Forms\KeepsUnshownValues;
 use Capell\Admin\Filament\Contracts\FormConfigurator;
 use Capell\Admin\Support\Configurators\ConfiguratorResolver;
 use Capell\ContentSections\Actions\ResolveRequestedSectionBlueprintAction;
 use Capell\ContentSections\Enums\ConfiguratorTypeEnum;
 use Capell\ContentSections\Filament\Configurators\Sections\DefaultSectionConfigurator;
+use Capell\ContentSections\Models\Section;
 use Capell\Core\Models\Blueprint;
 use Filament\Schemas\Schema;
 use Illuminate\Contracts\Support\Arrayable;
@@ -46,6 +48,6 @@ class SectionForm implements FormConfigurator
             ? $resolver->resolveForType($blueprint, ConfiguratorTypeEnum::Section, DefaultSectionConfigurator::getKey())
             : DefaultSectionConfigurator::class;
 
-        return $adminType::configure($configurator->columns());
+        return KeepsUnshownValues::addTo($adminType::configure($configurator->columns()), Section::class);
     }
 }

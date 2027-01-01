@@ -224,7 +224,6 @@ class WidgetCreator
                 'language_id' => $language->id,
             ], [
                 'title' => __('capell-admin::heading.latest_pages'),
-                'content' => '<p>' . __('capell-layout-builder::generic.latest_pages_description') . '</p>',
             ]);
         });
 
@@ -581,9 +580,7 @@ class WidgetCreator
         $typeModel = Blueprint::class;
 
         $navigationType = $typeModel::query()->navigationType()->default()->first();
-        if ($navigationType === null) {
-            $navigationType = resolve(BlueprintCreator::class)->createNavigationType();
-        }
+        $navigationType ??= resolve(BlueprintCreator::class)->createNavigationType();
 
         $navigation = null;
 

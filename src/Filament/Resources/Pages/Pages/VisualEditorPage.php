@@ -15,6 +15,7 @@ use Capell\Core\Models\Page;
 use Capell\Core\Models\PageDraft;
 use Capell\Core\Support\Publishing\PageReviewGuard;
 use Capell\LayoutBuilder\Enums\LivewireComponentsEnum;
+use Capell\LayoutBuilder\Support\ContentRights\WidgetContentAccess;
 use Capell\LayoutBuilder\Support\EditorDraft\PageFormChanges;
 use Filament\Facades\Filament;
 use Filament\Notifications\Notification;
@@ -97,13 +98,13 @@ class VisualEditorPage extends FilamentPage
     /**
      * Whether the page form offers the way into the visual editor and the page outline: the
      * page has a layout its site may use, the page's form offers its layout, the layout
-     * has not switched the builder off, and the person may change the layout.
+     * has not switched the builder off, and the person may change the layout or the content.
      */
     public static function offersEditorFor(?Model $page): bool
     {
         return $page instanceof Page
             && ! PageReviewGuard::isStagedCopy($page)
-            && self::mayChangeLayoutOf($page);
+            && self::mayChangeSectionsOf($page);
     }
 
     /** Whether the page is a copy waiting in a workspace, for somebody who is offered the editor once it is published. */
@@ -111,7 +112,7 @@ class VisualEditorPage extends FilamentPage
     {
         return $page instanceof Page
             && PageReviewGuard::isStagedCopy($page)
-            && self::mayChangeLayoutOf($page);
+            && self::mayChangeSectionsOf($page);
     }
 
     /**
@@ -255,14 +256,14 @@ class VisualEditorPage extends FilamentPage
         return PageEditingMode::forPage($page)->showsLayout() && static::getResource()::canEdit($page);
     }
 
-    private static function mayChangeLayoutOf(Page $page): bool
+    private static function mayChangeSectionsOf(Page $page): bool
     {
         $layout = static::layoutFor($page);
 
         return $layout instanceof Layout
             && data_get($layout->admin ?? [], 'disable_layout_builder') !== true
             && self::mayEditLayoutPage($page)
-            && PageLayoutEditAccess::allows(Filament::auth()->user(), $page, $layout);
+            && (PageLayoutEditAccess::allows(Filament::auth()->user(), $page, $layout) || WidgetContentAccess::allows(Filament::auth()->user(), $page, $layout));
     }
 
     /** One section key, of the length layouts store; the builder ignores a key the layout lacks. */

@@ -50,7 +50,7 @@ trait OffersWaysToSaveThePage
         return $this->barButton('savePageDraft', SaveButtonEnum::SaveDraft)
             // Alone it is the main button; otherwise it stands behind the arrow.
             ->color(fn (): string => $this->pageSaving?->main === SaveButtonEnum::SaveDraft ? 'primary' : 'gray')
-            ->icon(fn () => $this->pageSaving?->main === SaveButtonEnum::SaveDraft ? null : SaveMenuEnum::SaveDraft->getIcon())
+            ->icon(fn (): ?string => $this->pageSaving?->main === SaveButtonEnum::SaveDraft ? null : SaveMenuEnum::SaveDraft->getIcon())
             ->visible(fn (): bool => $this->savesInPageDraft && $this->pageSaving?->offers(SaveButtonEnum::SaveDraft) === true)
             ->action(fn (): bool => $this->savePageAs(SaveButtonEnum::SaveDraft));
     }
@@ -168,9 +168,15 @@ trait OffersWaysToSaveThePage
             ->modalSubmitActionLabel(fn (): string => ($this->saveQuestion['live'] ?? false)
                 ? (string) __('capell-admin::page_drafts.live_changed_replace')
                 : (string) $this->askedWay()?->getLabel())
-            ->action(function (Action $action): void {
+            // Where visitors would see the change at once, the draft is one press away.
+            ->extraModalFooterActions(fn (Action $action): array => $this->askedWay() === SaveButtonEnum::Save && $this->pageSaving?->offers(SaveMenuEnum::SaveAsDraft) === true
+                ? [$action->makeModalSubmitAction('saveAsDraftInstead', ['asDraft' => true])
+                    ->label(SaveMenuEnum::SaveAsDraft->getLabel())
+                    ->color('gray')]
+                : [])
+            ->action(function (Action $action, array $arguments): void {
                 $question = $this->saveQuestion;
-                $way = $this->askedWay();
+                $way = ($arguments['asDraft'] ?? false) === true ? SaveMenuEnum::SaveAsDraft : $this->askedWay();
                 $this->saveQuestion = null;
 
                 if ($question === null || $way === null) {

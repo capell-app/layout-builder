@@ -129,7 +129,7 @@ function headlineCanvasVersion(Testable $component): string
 
 function headlineInputCount(Testable $component): int
 {
-    return new RenderedHtml($component->html())->count('//input[@*[name()="wire:model" and contains(., "page_headline") and not(contains(., "page_headline_seen"))]]');
+    return new RenderedHtml($component->html())->count('//input[@*[name()="wire:model" and contains(., "page_headline") and not(contains(., "page_headline_"))]]');
 }
 
 function headlineFor(Testable $component): PageHeadline
@@ -237,7 +237,7 @@ it('puts the headline field in the panel, ahead of the widget fields', function 
     $document = new RenderedHtml($component->call('openInspectorWidget', 'main', 0)->html());
     $form = '//form[@data-layout-builder-surface="inspector-fields"]';
 
-    $field = '//input[@*[name()="wire:model" and contains(., "inspectorWidgetData.page_headline") and not(contains(., "page_headline_seen"))]]';
+    $field = '//input[@*[name()="wire:model" and contains(., "inspectorWidgetData.page_headline") and not(contains(., "page_headline_"))]]';
 
     expect($document->count($form . $field))->toBe(1)
         ->and($document->count($form . '//label[@for="inspectorWidgetForm.page_headline"][contains(., "' . __('capell-layout-builder::form.page_headline') . '")]'))->toBe(1)
@@ -245,18 +245,17 @@ it('puts the headline field in the panel, ahead of the widget fields', function 
 });
 
 it('leaves the stored heading alone when the headline is left as it was or cleared', function (?string $submitted): void {
-    // Bug caught: the field is required, so a user who only wants to rename the widget cannot save the panel at all.
-    [, $translation, $hero, , $component] = headlineFixture();
+    // Bug caught: the field is required, so a user who only wants to change a button cannot save the panel at all.
+    [, $translation, , , $component] = headlineFixture();
 
     $component
         ->call('openInspectorWidget', 'main', 0)
         ->set('inspectorWidgetData.page_headline', $submitted ?? 'Welcome to Capell Demo')
-        ->set('inspectorWidgetData.name', 'Home hero')
         ->call('saveInspectorWidget')
-        ->assertHasNoErrors();
+        ->assertHasNoErrors()
+        ->assertNotified(__('capell-layout-builder::message.widget_updated'));
 
-    expect(headlineText($translation))->toBe('Welcome to Capell Demo')
-        ->and($hero->refresh()->name)->toBe('Home hero');
+    expect(headlineText($translation))->toBe('Welcome to Capell Demo');
 })->with([
     'left as it was' => [null],
     'cleared' => [''],
@@ -265,7 +264,7 @@ it('leaves the stored heading alone when the headline is left as it was or clear
 
 it('offers no headline when the page has no heading and no single plain paragraph, and still saves the panel', function (array $meta): void {
     // Bug caught: the field edits text the Hero never shows as its heading, or blocks Save on a page with nothing to edit.
-    [, $translation, $hero, , $component] = headlineFixture(['hero_title' => null, ...$meta]);
+    [, $translation, , , $component] = headlineFixture(['hero_title' => null, ...$meta]);
     $before = $translation->refresh()->meta;
 
     $component->call('openInspectorWidget', 'main', 0);
@@ -273,12 +272,11 @@ it('offers no headline when the page has no heading and no single plain paragrap
     expect(headlineInputCount($component))->toBe(0);
 
     $component
-        ->set('inspectorWidgetData.name', 'Home hero')
         ->call('saveInspectorWidget')
-        ->assertHasNoErrors();
+        ->assertHasNoErrors()
+        ->assertNotified(__('capell-layout-builder::message.widget_updated'));
 
-    expect($hero->refresh()->name)->toBe('Home hero')
-        ->and($translation->refresh()->meta)->toBe($before);
+    expect($translation->refresh()->meta)->toBe($before);
 })->with([
     'rich hero with other tags' => [['hero' => '<p>Welcome to <strong>Capell</strong></p>']],
     'two paragraphs' => [['hero' => '<p>One</p><p>Two</p>']],
@@ -355,7 +353,7 @@ it('leaves the stored text byte for byte when the headline is not changed', func
 
     $component
         ->call('openInspectorWidget', 'main', 0)
-        ->set('inspectorWidgetData.name', 'Home hero')
+        ->set('inspectorWidgetData.meta.actions', ['new' => ['label' => 'Book', 'type' => 'link', 'url' => 'https://example.com/book']])
         ->call('saveInspectorWidget')
         ->assertHasNoErrors();
 
@@ -463,14 +461,14 @@ it('refuses a heading that changed on the page after the panel was opened, and s
     $component
         ->call('openInspectorWidget', 'main', 0)
         ->set('inspectorWidgetData.page_headline', 'My heading')
-        ->set('inspectorWidgetData.name', 'Home hero');
+        ->set('inspectorWidgetData.meta.actions', ['new' => ['label' => 'Book', 'type' => 'link', 'url' => 'https://example.com/book']]);
 
     $translation->update(['meta' => [...(is_array($translation->meta) ? $translation->meta : []), 'hero_title' => 'Their heading']]);
 
     $component->call('saveInspectorWidget');
 
     expect(headlineText($translation))->toBe('Their heading')
-        ->and($hero->refresh()->name)->toBe('Hero');
+        ->and(data_get($hero->refresh(), 'meta.actions'))->toBeEmpty();
 });
 
 it('saves no widget translation either when the headline is refused', function (): void {
@@ -517,7 +515,7 @@ it('refuses the headline, and saves nothing, when someone takes the page after t
     $component
         ->call('openInspectorWidget', 'main', 0)
         ->set('inspectorWidgetData.page_headline', 'My heading')
-        ->set('inspectorWidgetData.name', 'Home hero');
+        ->set('inspectorWidgetData.meta.actions', ['new' => ['label' => 'Book', 'type' => 'link', 'url' => 'https://example.com/book']]);
 
     ContentLock::query()->delete();
     AcquireContentLockAction::run($page, test()->createUser());
@@ -525,7 +523,7 @@ it('refuses the headline, and saves nothing, when someone takes the page after t
     $component->call('saveInspectorWidget')->assertNotified(__('capell-layout-builder::message.page_headline_not_saved'));
 
     expect(headlineText($translation))->toBe('Welcome to Capell Demo')
-        ->and($hero->refresh()->name)->toBe('Hero');
+        ->and(data_get($hero->refresh(), 'meta.actions'))->toBeEmpty();
 });
 
 it('refuses a forged headline on a page with nothing to edit, and saves nothing', function (): void {
@@ -536,11 +534,11 @@ it('refuses a forged headline on a page with nothing to edit, and saves nothing'
     $component
         ->call('openInspectorWidget', 'main', 0)
         ->set('inspectorWidgetData.page_headline', 'Injected')
-        ->set('inspectorWidgetData.name', 'Home hero')
+        ->set('inspectorWidgetData.meta.actions', ['new' => ['label' => 'Book', 'type' => 'link', 'url' => 'https://example.com/book']])
         ->call('saveInspectorWidget')
         ->assertNotified(__('capell-layout-builder::message.page_headline_not_saved'));
 
-    expect($hero->refresh()->name)->toBe('Hero')
+    expect(data_get($hero->refresh(), 'meta.actions'))->toBeEmpty()
         ->and($translation->refresh()->meta)->toBe($before);
 });
 
@@ -573,12 +571,12 @@ it('saves the page and the widget together or neither', function (): void {
     $component
         ->call('openInspectorWidget', 'main', 0)
         ->set('inspectorWidgetData.page_headline', 'A new headline')
-        ->set('inspectorWidgetData.name', 'Home hero');
+        ->set('inspectorWidgetData.meta.actions', ['new' => ['label' => 'Book', 'type' => 'link', 'url' => 'https://example.com/book']]);
 
     expect(fn () => $component->call('saveInspectorWidget'))->toThrow(RuntimeException::class);
 
     expect(headlineText($translation))->toBe('Welcome to Capell Demo')
-        ->and($hero->refresh()->name)->toBe('Hero');
+        ->and(data_get($hero->refresh(), 'meta.actions'))->toBeEmpty();
 });
 
 it('edits and offers the heading in the language the canvas draws, never another', function (): void {
@@ -642,7 +640,7 @@ it('opens the Edit widget slide-over with a plain note and no Blueprint line', f
     $description = $builder instanceof LayoutBuilder ? $builder->getMountedAction()?->getModalDescription() : null;
     $description = $description instanceof Htmlable ? $description->toHtml() : (string) $description;
 
-    expect($description)->toBe(__('capell-layout-builder::message.edit_widget_linked'));
+    expect((string) $description)->toContain(__('capell-layout-builder::message.edit_widget_linked'));
     expect($description)->not->toContain('Blueprint');
 });
 
@@ -654,11 +652,11 @@ it('moves the canvas address after a panel save so the frame loads the new text'
 
     $component
         ->call('openInspectorWidget', 'main', 0)
-        ->set('inspectorWidgetData.name', 'Summer hero')
+        ->set('inspectorWidgetData.meta.actions', ['new' => ['label' => 'Book', 'type' => 'link', 'url' => 'https://example.com/book']])
         ->call('saveInspectorWidget')
         ->assertHasNoErrors();
 
-    expect($hero->refresh()->name)->toBe('Summer hero')
+    expect(data_get($hero->refresh(), 'meta.actions.0.label'))->toBe('Book')
         ->and($before)->not->toBe('')
         ->and(headlineCanvasVersion($component))->not->toBe($before);
 });
@@ -727,4 +725,69 @@ it('draws a headline that is only typed on a copy of the page words, and writes 
         ->and($drawn?->meta['hero'] ?? null)->toBe('<p>Shape this page around your content.</p>')
         ->and($drawn?->exists)->toBeFalse()
         ->and(headlineText($translation))->toBe('Welcome to Capell Demo');
+});
+
+it('gives the headline of a Hero a formatted form, through the same window as the page title', function (): void {
+    [, $translation, , , $component] = headlineFixture();
+
+    $component
+        ->call('openInspectorWidget', 'main', 0)
+        ->callAction(
+            TestAction::make('editHeadingAsHtml')->schemaComponent('page_headline', 'inspectorWidgetForm'),
+            ['html' => 'Welcome to <em onclick="alert(1)">Capell</em> <span class="accent" style="color:red">Demo</span><script>alert(1)</script>'],
+        )
+        ->assertHasNoErrors()
+        ->call('saveInspectorWidget')
+        ->assertHasNoErrors();
+
+    expect(headlineHeroMeta($translation, 'hero_title_html'))->toBe('Welcome to <em>Capell</em> <span class="accent">Demo</span>')
+        ->and(headlineText($translation))->toBe('Welcome to Capell Demo')
+        ->and(headlineHeroMeta($translation, 'hero'))->toBe('<p>Shape this page around your content.</p>');
+});
+
+it('keeps the formatted headline when only the plain words change, and takes it away when asked', function (): void {
+    [, $translation, , , $component] = headlineFixture(['hero_title_html' => 'Welcome to <em>Capell</em> Demo']);
+
+    $component
+        ->call('openInspectorWidget', 'main', 0)
+        ->set('inspectorWidgetData.page_headline', 'Hello')
+        ->call('saveInspectorWidget')
+        ->assertHasNoErrors();
+
+    expect(headlineText($translation))->toBe('Hello')
+        ->and(headlineHeroMeta($translation, 'hero_title_html'))->toBe('Welcome to <em>Capell</em> Demo');
+
+    $component
+        ->callAction(TestAction::make('useNewTitle')->schemaComponent('page_headline', 'inspectorWidgetForm'))
+        ->call('saveInspectorWidget')
+        ->assertHasNoErrors();
+
+    expect(headlineText($translation))->toBe('Hello')
+        ->and(headlineHeroMeta($translation, 'hero_title_html'))->toBeNull();
+});
+
+it('refuses a formatted headline over one that somebody else changed meanwhile, or from a person who may not change the page', function (): void {
+    [$page, $translation, $hero, , $component] = headlineFixture(live: true);
+    $asked = ['page_headline_html' => '<em>Mine</em>', 'page_headline_html_seen' => null];
+
+    expect(headlineFor($component)->requestedFormatted($hero, $asked))->toBe('<em>Mine</em>');
+
+    $translation->update(['meta' => [...(array) $translation->meta, 'hero_title_html' => '<b>Theirs</b>']]);
+
+    expect(fn (): ?string => headlineFor($component)->requestedFormatted($hero, $asked))->toThrow(PageHeadlineNotSavedException::class);
+
+    test()->actingAs(headlineReviewEditor($page));
+
+    expect(fn (): ?string => headlineFor($component)->requestedFormatted($hero, ['page_headline_html' => '<em>Mine</em>', 'page_headline_html_seen' => '<b>Theirs</b>']))
+        ->toThrow(AuthorizationException::class)
+        ->and(headlineHeroMeta($translation, 'hero_title_html'))->toBe('<b>Theirs</b>');
+});
+
+it('offers no formatted form where the heading is the paragraph of a new page', function (): void {
+    [, , $hero, , $component] = headlineFixture(['hero_title' => null]);
+
+    $component->call('openInspectorWidget', 'main', 0);
+
+    expect(headlineFor($component)->mayBeFormatted($hero))->toBeFalse()
+        ->and($component->html())->not->toContain('editHeadingAsHtml');
 });

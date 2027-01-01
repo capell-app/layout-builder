@@ -62,7 +62,7 @@ final class LayoutPresetResource extends Resource
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('revision')->label(__('capell-layout-builder::table.revision'))->sortable()->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('usages_count')->counts('usages')->label(__('capell-layout-builder::table.usage_count'))->toggleable(isToggledHiddenByDefault: true),
-                TextColumn::make('updated_at')->since()->sortable(),
+                TextColumn::make('updated_at')->label(__('capell-layout-builder::table.updated_at'))->since()->sortable(),
             ])
             ->recordActions([
                 Action::make('rename')

@@ -19,6 +19,7 @@ use Capell\LayoutBuilder\Livewire\Filament\LayoutBuilder;
 use Capell\LayoutBuilder\Models\Widget;
 use Capell\LayoutBuilder\Models\WidgetAsset;
 use Capell\LayoutBuilder\Support\Assets\PlaceableAssetScope;
+use Capell\LayoutBuilder\Support\Creator\TypeCreator;
 use Capell\LayoutBuilder\Support\Creator\WidgetCreator;
 use Capell\LayoutBuilder\Support\EditorDraft\EditorDraftPart;
 use Capell\LayoutBuilder\Support\EditorDraft\EditorDraftWorld;
@@ -113,6 +114,31 @@ function placeSectionCreate(Testable $editor, string $title, string $words): Tes
         ->callMountedAction()
         ->assertHasNoErrors();
 }
+
+it('keeps the words of a content blocks section added in the window that adds a section to a widget', function (): void {
+    ['page' => $page] = placeSectionFixture();
+    (new TypeCreator)->createBuilderContentType();
+    $builder = Blueprint::query()->where('type', 'section')->where('key', 'builder')->sole();
+
+    $editor = placeSectionEditor($page);
+    $editor->mountAction('addAsset', ['containerKey' => 'main', 'widgetIndex' => 0, 'type' => 'section']);
+
+    $translation = array_key_first((array) $editor->get('mountedActions.0.data.asset.translations'));
+
+    $editor
+        ->set('mountedActions.0.data.asset.name', 'Fish')
+        ->set('mountedActions.0.data.asset.translations.' . $translation . '.title', 'Fish')
+        ->set('mountedActions.0.data.asset.translations.' . $translation . '.content', '<p>Fresh fish</p>')
+        ->set('mountedActions.0.data.asset.blueprint_id', $builder->getKey())
+        ->assertHasNoErrors()
+        ->callMountedAction()
+        ->assertHasNoErrors();
+    $editor->call('saveLayout', true)->assertHasNoErrors();
+    PutsEditorDraftLive::of($page);
+
+    expect(Section::query()->where('name', 'Fish')->sole()->blueprint_id)->toBe($builder->getKey())
+        ->and(placeSectionPublicWords($page))->toContain('Fresh fish');
+});
 
 it('keeps a new section on the page when the panel opens again before the layout is saved', function (): void {
     // Bug caught: the panel's own request dropped the unsaved section, and the save then reported success without it.

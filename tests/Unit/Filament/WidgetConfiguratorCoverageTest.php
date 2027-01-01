@@ -1,7 +1,6 @@
 <?php
 
 declare(strict_types=1);
-
 use Capell\Admin\Filament\Components\Forms\ComponentSelect;
 use Capell\Admin\Filament\Components\Forms\ConfiguratorSelect;
 use Capell\LayoutBuilder\Enums\FeatureListLayout;
@@ -23,19 +22,12 @@ use Capell\LayoutBuilder\Enums\ModernTestimonialsColumnCount;
 use Capell\LayoutBuilder\Enums\ModernTestimonialsDisplayMode;
 use Capell\LayoutBuilder\Enums\ModernTextAlignment;
 use Capell\LayoutBuilder\Enums\WidgetBasicSpacingValue;
+use Capell\LayoutBuilder\Enums\WidgetConfiguratorEnum;
 use Capell\LayoutBuilder\Enums\WidgetSizeValue;
 use Capell\LayoutBuilder\Filament\Components\Forms\Widget\AdminSchema;
 use Capell\LayoutBuilder\Filament\Components\Forms\Widget\ComponentSection;
 use Capell\LayoutBuilder\Filament\Configurators\Types\WidgetTypeConfigurator;
-use Capell\LayoutBuilder\Filament\Configurators\Widgets\AssetsWidgetConfigurator;
-use Capell\LayoutBuilder\Filament\Configurators\Widgets\CardGridWidgetConfigurator;
-use Capell\LayoutBuilder\Filament\Configurators\Widgets\CarouselWidgetConfigurator;
-use Capell\LayoutBuilder\Filament\Configurators\Widgets\CTASectionWidgetConfigurator;
 use Capell\LayoutBuilder\Filament\Configurators\Widgets\DefaultWidgetConfigurator;
-use Capell\LayoutBuilder\Filament\Configurators\Widgets\FeatureListWidgetConfigurator;
-use Capell\LayoutBuilder\Filament\Configurators\Widgets\HeroBannerWidgetConfigurator;
-use Capell\LayoutBuilder\Filament\Configurators\Widgets\HeroWidgetConfigurator;
-use Capell\LayoutBuilder\Filament\Configurators\Widgets\ImageGalleryWidgetConfigurator;
 use Capell\LayoutBuilder\Filament\Configurators\Widgets\ModernAlternatingContentConfigurator;
 use Capell\LayoutBuilder\Filament\Configurators\Widgets\ModernCardGridConfigurator;
 use Capell\LayoutBuilder\Filament\Configurators\Widgets\ModernCTASectionConfigurator;
@@ -48,14 +40,10 @@ use Capell\LayoutBuilder\Filament\Configurators\Widgets\ModernProcessStepsConfig
 use Capell\LayoutBuilder\Filament\Configurators\Widgets\ModernStatsSectionConfigurator;
 use Capell\LayoutBuilder\Filament\Configurators\Widgets\ModernTeamMembersConfigurator;
 use Capell\LayoutBuilder\Filament\Configurators\Widgets\ModernTestimonialsConfigurator;
-use Capell\LayoutBuilder\Filament\Configurators\Widgets\NavigationWidgetConfigurator;
-use Capell\LayoutBuilder\Filament\Configurators\Widgets\PageContentWidgetConfigurator;
-use Capell\LayoutBuilder\Filament\Configurators\Widgets\ResultsWidgetConfigurator;
-use Capell\LayoutBuilder\Filament\Configurators\Widgets\SystemWidgetConfigurator;
+use Capell\LayoutBuilder\Models\Widget;
 use Capell\LayoutBuilder\Tests\Fixtures\LayoutBuilderCoverageSchemaHarness;
 use Filament\Forms\Components\Field;
 use Filament\Schemas\Components\Callout;
-use Filament\Schemas\Components\Component;
 use Filament\Schemas\Components\Group;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Tabs;
@@ -64,88 +52,40 @@ use Filament\Schemas\Schema;
 use Filament\Support\Contracts\HasLabel;
 use Illuminate\Contracts\Support\Htmlable;
 
-/**
- * @param  class-string  $configuratorClass
- */
-it('builds widget configurator schemas for each supported form operation', function (
-    string $configuratorClass,
-    string $operation,
-): void {
-    $configurator = new $configuratorClass;
-
-    if (! method_exists($configurator, 'make')) {
-        throw new RuntimeException(sprintf('Expected %s to define a make method.', $configuratorClass));
-    }
-
-    $components = $configurator->make(Schema::make()->operation($operation));
-
-    capell_expect($components)->not->toBeEmpty();
-    capell_expect($components)->each->toBeInstanceOf(Component::class);
-})->with([
-    'default create' => [DefaultWidgetConfigurator::class, 'create'],
-    'default create option' => [DefaultWidgetConfigurator::class, 'createOption'],
-    'default edit option' => [DefaultWidgetConfigurator::class, 'editOption'],
-    'assets create' => [AssetsWidgetConfigurator::class, 'create'],
-    'assets edit option' => [AssetsWidgetConfigurator::class, 'editOption'],
-    'carousel edit option' => [CarouselWidgetConfigurator::class, 'editOption'],
-    'hero edit option' => [HeroWidgetConfigurator::class, 'editOption'],
-    'navigation create option' => [NavigationWidgetConfigurator::class, 'createOption'],
-    'navigation edit option' => [NavigationWidgetConfigurator::class, 'editOption'],
-    'navigation form' => [NavigationWidgetConfigurator::class, 'edit'],
-    'page content option' => [PageContentWidgetConfigurator::class, 'editOption'],
-    'page content form' => [PageContentWidgetConfigurator::class, 'edit'],
-    'results option' => [ResultsWidgetConfigurator::class, 'editOption'],
-    'results form' => [ResultsWidgetConfigurator::class, 'edit'],
-    'system option' => [SystemWidgetConfigurator::class, 'editOption'],
-    'system form' => [SystemWidgetConfigurator::class, 'edit'],
-    'hero banner option' => [HeroBannerWidgetConfigurator::class, 'editOption'],
-    'card grid option' => [CardGridWidgetConfigurator::class, 'editOption'],
-    'feature list option' => [FeatureListWidgetConfigurator::class, 'editOption'],
-    'cta option' => [CTASectionWidgetConfigurator::class, 'editOption'],
-    'image gallery option' => [ImageGalleryWidgetConfigurator::class, 'editOption'],
-]);
+it('asks for a name when a widget is made, whatever kind it is', function (WidgetConfiguratorEnum $kind, string $operation): void {
+    expect(array_keys(layoutBuilderWidgetFormFields($kind, $operation)))->toContain('name');
+})->with(WidgetConfiguratorEnum::cases())->with(['create', 'createOption']);
 
 it('offers only the choices a widget draws, and starts a new feature list as a grid', function (): void {
-    $fields = static function (string $configurator): array {
-        $details = (new ReflectionMethod($configurator, 'detailsTab'))->invoke(new $configurator);
-        assert($details instanceof Component);
-        $schema = Schema::make(new LayoutBuilderCoverageSchemaHarness)->components([$details]);
+    $gallery = layoutBuilderWidgetFormFields(WidgetConfiguratorEnum::ImageGallery, 'editOption');
+    $features = layoutBuilderWidgetFormFields(WidgetConfiguratorEnum::FeatureList, 'editOption');
 
-        return array_filter($schema->getFlatComponents(withHidden: true), static fn (mixed $component): bool => $component instanceof Field);
-    };
-    $names = static fn (array $drawn): array => array_values(array_map(static fn (Field $field): string => $field->getName(), $drawn));
-    $feature = array_values($fields(FeatureListWidgetConfigurator::class));
-
-    expect($names($fields(ImageGalleryWidgetConfigurator::class)))->toBe(['columns'])
-        ->and($names($feature))->toBe(['layout'])
-        ->and($feature[0]->getDefaultState())->toBe('horizontal');
+    expect($gallery)->toHaveKey('meta.columns')->not->toHaveKey('meta.layout')
+        ->and($features)->toHaveKey('meta.layout')->not->toHaveKey('meta.columns')
+        ->and($features['meta.layout']->getDefaultState())->toBe('horizontal');
 });
 
-it('exposes static modern widget configurator schemas and defaults', function (
-    string $configuratorClass,
-    string $expectedDefaultKey,
-    mixed $expectedDefaultValue,
-): void {
-    $schema = $configuratorClass::getFormSchema();
-    $defaults = $configuratorClass::getDefaults();
+it('starts a modern widget with a value only for what its form can change', function (string $configurator): void {
+    $fields = Schema::make(new LayoutBuilderCoverageSchemaHarness)->components($configurator::getFormSchema())->getFlatFields(withHidden: true);
+    $starts = array_map(strval(...), array_keys(capell_test_array($configurator::getDefaults())));
+    $withoutField = array_filter($starts, static fn (string $start): bool => collect(array_keys($fields))
+        ->doesntContain(static fn (string $field): bool => $field === 'data.' . $start || str_starts_with($field, 'data.' . $start . '.')));
 
-    capell_expect($schema)
-        ->not->toBeEmpty()
-        ->each->toBeInstanceOf(Component::class)
-        ->and($defaults[$expectedDefaultKey])->toBe($expectedDefaultValue);
+    expect($starts)->not->toBeEmpty()
+        ->and(array_values($withoutField))->toBe([]);
 })->with([
-    'alternating content' => [ModernAlternatingContentConfigurator::class, 'title', 'How It Works'],
-    'card grid' => [ModernCardGridConfigurator::class, 'title', 'Featured Widgets'],
-    'cta section' => [ModernCTASectionConfigurator::class, 'heading', 'Ready to Create Stunning Layouts?'],
-    'faq' => [ModernFaqConfigurator::class, 'title', 'Frequently Asked Questions'],
-    'feature list' => [ModernFeatureListConfigurator::class, 'title', 'Why Choose Our Platform'],
-    'hero banner' => [ModernHeroBannerConfigurator::class, 'title', 'Welcome to Capell'],
-    'image gallery' => [ModernImageGalleryConfigurator::class, 'title', 'Our Work'],
-    'pricing table' => [ModernPricingTableConfigurator::class, 'title', 'Simple, Transparent Pricing'],
-    'process steps' => [ModernProcessStepsConfigurator::class, 'title', 'Our Process'],
-    'stats section' => [ModernStatsSectionConfigurator::class, 'title', 'By The Numbers'],
-    'team members' => [ModernTeamMembersConfigurator::class, 'title', 'Our Team'],
-    'testimonials' => [ModernTestimonialsConfigurator::class, 'title', 'What Customers Say'],
+    ModernAlternatingContentConfigurator::class,
+    ModernCardGridConfigurator::class,
+    ModernCTASectionConfigurator::class,
+    ModernFaqConfigurator::class,
+    ModernFeatureListConfigurator::class,
+    ModernHeroBannerConfigurator::class,
+    ModernImageGalleryConfigurator::class,
+    ModernPricingTableConfigurator::class,
+    ModernProcessStepsConfigurator::class,
+    ModernStatsSectionConfigurator::class,
+    ModernTeamMembersConfigurator::class,
+    ModernTestimonialsConfigurator::class,
 ]);
 
 /**
@@ -286,6 +226,15 @@ it('puts spacing, width, appearance and background under one Style tab', functio
         ->not->toContain('Items')
         ->not->toContain('Rendering');
 });
+
+/** @return array<Field> */
+function layoutBuilderWidgetFormFields(WidgetConfiguratorEnum $kind, string $operation): array
+{
+    $form = resolve($kind->value);
+    $schema = Schema::make(new LayoutBuilderCoverageSchemaHarness)->operation($operation)->model(Widget::class);
+
+    return $form::configure($schema)->getFlatFields(withHidden: true);
+}
 
 /**
  * @return array<int, mixed>

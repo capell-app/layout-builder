@@ -15,11 +15,15 @@
     'first' => false,
     'height' => '',
     'heroBackground' => null,
-    'backgroundKey' => null,
     'heroMedia' => null,
     'slideBgImgClass' => '',
     'title' => null,
 ])
+@php
+    // A colour is a code, a name or a function such as rgb() or var(), and nothing else.
+    $backgroundColor = is_string($backgroundColor) && preg_match('/^(?!.*url)[#\w .,%\/()+-]+$/iD', $backgroundColor) === 1 ? $backgroundColor : '';
+@endphp
+
 {{-- format-ignore-start --}}
 <div {{
     $attributes->class([
@@ -45,7 +49,7 @@
         ])
         }}
     >
-        <x-capell-hero::hero.background :background="$heroBackground" :instance-key="$backgroundKey" />
+        <x-capell-hero::hero.background :background="$heroBackground" />
         <x-capell-hero::hero.media :media="$heroMedia" :alt="$title" />
 
         @if ($backgroundImage)
@@ -57,7 +61,7 @@
                 :loading="$first ? 'eager' : 'lazy'"
                 :class="
                     Illuminate\Support\Arr::toCssClasses([
-                        'hero-bg-img inset-0 h-full w-full pointer-events-none mix-blend-exclusion',
+                        'hero-bg-img inset-0 h-full w-full pointer-events-none',
                         $slideBgImgClass ?? '',
                         $backgroundAttachment !== 'fixed' ? 'absolute' : '',
                         $backgroundAttachment === 'fixed' ? 'object-fixed' : '',
@@ -74,11 +78,17 @@
         @endif
 
         @if ($backgroundOverlay)
-            <div class="pointer-events-none absolute inset-0 bg-black/50 mix-blend-multiply dark:bg-gray-900/60"></div>
+            <div
+                @class([
+                    'pointer-events-none absolute inset-0',
+                    'bg-white/70' => $backgroundOverlay === 'light',
+                    'bg-black/50 mix-blend-multiply dark:bg-gray-900/60' => $backgroundOverlay !== 'light',
+                ])
+            ></div>
         @endif
 
         @if ($slot->isNotEmpty())
-            <div @class(['relative grid w-full min-w-0 max-w-full overflow-hidden', $containerClass])>
+            <div @class(['relative mx-auto grid w-full min-w-0 overflow-hidden', $containerClass])>
                 {{ $slot }}
             </div>
         @endif

@@ -90,6 +90,11 @@ trait HasLayoutActions
         return $this->layoutBuilderActionFactory()->editWidgetAction();
     }
 
+    public function editPageTextAction(): Action
+    {
+        return $this->layoutBuilderActionFactory()->editPageTextAction();
+    }
+
     public function makeIndependentWidgetCopyAction(): Action
     {
         return $this->layoutBuilderActionFactory()->makeIndependentWidgetCopyAction();

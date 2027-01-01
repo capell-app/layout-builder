@@ -1,4 +1,11 @@
-<div>
+<div
+    @if ($this->inPageForm)
+        {{-- It stands inside the page's own form: what is typed and saved in here is not the page form's business. --}}
+        x-on:submit.stop
+        x-on:input.stop
+        x-on:change.stop
+    @endif
+>
     @if ($this->pageLockConfiguration !== null)
         @include('capell-admin::components.content-lock-heartbeat', ['config' => $this->pageLockConfiguration])
     @endif
@@ -10,16 +17,16 @@
 
         @include('capell-layout-builder::livewire.filament.layout-builder.unsaved-draft-notice')
 
-        @if ($this->saysLayoutNeedsPublishRight())
+        @if (($needsPublishRight = $this->saysLayoutNeedsPublishRight()) || $this->saysOtherSitesUseLayout())
             <aside
                 class="layout-builder-impact-note layout-builder-impact-note-warning"
                 aria-label="{{ __('capell-layout-builder::heading.layout_usage') }}"
-                data-layout-builder-surface="layout-needs-publish-right"
+                data-layout-builder-surface="{{ $needsPublishRight ? 'layout-needs-publish-right' : 'layout-used-by-other-sites' }}"
             >
                 @svg('heroicon-o-lock-closed', 'layout-builder-impact-note-icon')
 
                 <span class="layout-builder-impact-note-text">
-                    {{ __('capell-layout-builder::message.layout_needs_publish_right') }}
+                    {{ $needsPublishRight ? __('capell-layout-builder::message.layout_needs_publish_right') : __('capell-layout-builder::message.used_by_other_sites') }}
                 </span>
 
                 @if ($this->useLayoutOnThisPageOnlyAction->isVisible())

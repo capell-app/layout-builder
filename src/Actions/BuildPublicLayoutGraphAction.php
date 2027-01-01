@@ -10,6 +10,7 @@ use Capell\Core\Models\Layout;
 use Capell\Core\Models\Page;
 use Capell\Core\Models\Site;
 use Capell\Frontend\Contracts\FrontendContextReader;
+use Capell\LayoutBuilder\Actions\LayoutWidgets\WithoutFillerTextAction;
 use Capell\LayoutBuilder\Contracts\PublicLayoutWidgetPayloadResolver;
 use Capell\LayoutBuilder\Data\PublicLayoutContainerData;
 use Capell\LayoutBuilder\Data\PublicLayoutGraphData;
@@ -144,7 +145,7 @@ class BuildPublicLayoutGraphAction
             return null;
         }
 
-        $publicWidget = $this->widgetWithPublicOccurrenceMeta($widget, $widgetData);
+        $publicWidget = WithoutFillerTextAction::run($this->widgetWithPublicOccurrenceMeta($widget, $widgetData));
         $blueprint = $widget->relationLoaded('blueprint') ? $widget->getRelation('blueprint') : null;
         $data = $resolver->data($publicWidget, $page, $language, $containerKey, $occurrence);
 

@@ -4,11 +4,17 @@ declare(strict_types=1);
 
 namespace Capell\LayoutBuilder\Livewire\Filament\Concerns;
 
+use Capell\Admin\Support\AdminSurfaceLookup;
+use Capell\LayoutBuilder\Enums\ResourceEnum;
 use Capell\LayoutBuilder\Filament\Components\Forms\Inspector\InspectorForm;
+use Capell\LayoutBuilder\Filament\Components\Forms\Inspector\InspectorGroupValue;
 use Capell\LayoutBuilder\Filament\Resources\Widgets\Schemas\WidgetForm;
 use Capell\LayoutBuilder\Models\Widget;
+use Capell\LayoutBuilder\Support\ContentRights\WidgetBeingSaved;
+use Capell\LayoutBuilder\Support\ContentRights\WidgetContentFields;
 use Capell\LayoutBuilder\Support\LayoutReviewGuard;
 use Capell\LayoutBuilder\Support\SharedWidgetAccess;
+use Capell\LayoutBuilder\Support\WidgetOpening;
 use Capell\LayoutBuilder\Support\WidgetSwitches;
 use Filament\Facades\Filament;
 use Filament\Notifications\Notification;
@@ -41,6 +47,10 @@ trait EditsWidgetInInspector
     #[Locked]
     public int $inspectorWidgetRevision = 0;
 
+    /** Whether a click on the open widget brings up its whole form over the page instead of the panel's short one. */
+    #[Locked]
+    public bool $inspectorOpensFullScreen = false;
+
     /**
      * Whether selecting a widget should ask for its fields. Opening and saving check again for themselves.
      */
@@ -55,7 +65,7 @@ trait EditsWidgetInInspector
         return true;
     }
 
-    public function openInspectorWidget(string $containerKey, int $widgetIndex, string $clickedWords = ''): void
+    public function openInspectorWidget(string $containerKey, int $widgetIndex, string $clickedWords = '', bool $clicked = false): void
     {
         $showsFields = $this->showsInspectorFields();
 
@@ -81,11 +91,89 @@ trait EditsWidgetInInspector
         $this->inspectorWidgetIndex = $widgetIndex;
 
         // What cannot be saved is not offered: nobody types a change only to have it refused.
-        if ($showsFields && WidgetForm::isKnownFor($widget) && SharedWidgetAccess::canChange(Filament::auth()->user(), $widget)) {
+        if (WidgetForm::isKnownFor($widget) && ($this->changesOnlyContentOf($widget) || ($showsFields && SharedWidgetAccess::canChange(Filament::auth()->user(), $widget)))) {
             $this->fillInspectorWidget($widget);
         }
 
         $this->openInspectorWords($clickedWords);
+        $this->inspectorOpensFullScreen = $this->canEditInspectorWidgetFullScreen()
+            && WidgetOpening::isFullScreen($widget, WidgetForm::configure($this->makeSchema()->operation('editOption')->record($widget->fresh() ?? $widget)));
+
+        // Only a click opens the form over the page. A widget chosen in the list, or again after a save, does not.
+        if ($clicked && $this->inspectorOpensFullScreen) {
+            $this->editInspectorWidgetFullScreen();
+        }
+    }
+
+    /** The whole form is for whoever may change all of the widget; the panel keeps to what others may change. */
+    public function canEditInspectorWidgetFullScreen(): bool
+    {
+        $widget = $this->inspectorWidget();
+
+        return $widget instanceof Widget
+            && $this->inspectorWidgetData !== null
+            && $this->showsInspectorFields()
+            && ! $this->changesOnlyContentOf($widget);
+    }
+
+    /** Opens the open widget's whole form over the page, with what was typed in the panel and not saved yet. */
+    public function editInspectorWidgetFullScreen(): void
+    {
+        if (! $this->canEditInspectorWidgetFullScreen()) {
+            return;
+        }
+
+        $typed = $this->inspectorWidgetData ?? [];
+
+        $this->mountAction('editWidget', ['containerKey' => $this->inspectorContainerKey, 'widgetIndex' => $this->inspectorWidgetIndex]);
+
+        $mounted = array_key_last($this->mountedActions ?? []);
+
+        if ($mounted !== null && ($this->mountedActions[$mounted]['name'] ?? null) === 'editWidget') {
+            $whole = (array) ($this->mountedActions[$mounted]['data'] ?? []);
+            $meta = is_array($whole['meta'] ?? null) ? $whole['meta'] : [];
+
+            // The panel knows some of the settings. The others stay as the whole form has them.
+            $this->mountedActions[$mounted]['data'] = [
+                ...$whole,
+                ...$typed,
+                'meta' => [...$meta, ...is_array($typed['meta'] ?? null) ? $typed['meta'] : []],
+            ];
+        }
+    }
+
+    /**
+     * What is set in the whole form and not shown beside the page, such as "Space inside: Large".
+     *
+     * @return list<string>
+     */
+    public function inspectorSettingsElsewhere(): array
+    {
+        $widget = $this->inspectorWidget();
+
+        if (! $widget instanceof Widget || ! $this->canEditInspectorWidgetFullScreen() || ! WidgetForm::isKnownFor($widget)) {
+            return [];
+        }
+
+        // A form of its own: reading the fields of the panel's form would fix them before it is filled.
+        $whole = WidgetForm::configure(Schema::make($this)->statePath('inspectorWidgetData')->operation('editOption')->record($widget->fresh() ?? $widget));
+
+        return InspectorGroupValue::changedOutside($whole, WidgetContentFields::pathsBesidePage($widget));
+    }
+
+    /** The widget's own page, to edit it in another tab or to send to somebody. Null for whoever may not open it. */
+    public function inspectorWidgetUrl(): ?string
+    {
+        $widget = $this->inspectorWidget();
+
+        return $widget instanceof Widget ? $this->widgetUrl($widget) : null;
+    }
+
+    public function widgetUrl(Widget $widget): ?string
+    {
+        $resource = AdminSurfaceLookup::resource(ResourceEnum::Widget);
+
+        return $resource::canEdit($widget) ? $resource::getUrl('edit', ['record' => $widget]) : null;
     }
 
     /** The open widget is also shown where this person may not change it, so its settings are not shown. */
@@ -100,7 +188,7 @@ trait EditsWidgetInInspector
         $widget = $this->inspectorWidget();
 
         if (! $widget instanceof Widget || ! LayoutReviewGuard::widgetRequiresReview(Filament::auth()->user(), $widget)) {
-            return (string) __('capell-layout-builder::message.inspector_settings_out_of_reach');
+            return (string) __('capell-layout-builder::message.' . ($this->canEditLayout() ? 'inspector_settings_out_of_reach' : 'inspector_settings_out_of_reach_ask'));
         }
 
         return $this->canEditLayout()
@@ -122,6 +210,7 @@ trait EditsWidgetInInspector
         $this->inspectorContainerKey = null;
         $this->inspectorWidgetIndex = null;
         $this->inspectorWidgetData = null;
+        $this->inspectorOpensFullScreen = false;
         $this->inspectorWidgetRevision++;
         $this->closeInspectorWords();
         $this->forgetDrawnInspectorValues();
@@ -138,9 +227,15 @@ trait EditsWidgetInInspector
         }
 
         // A widget loaded with its siblings refuses to lazy load the relations the form reads.
-        return InspectorForm::arrange(
+        $form = InspectorForm::arrange(
             WidgetForm::configure($schema->operation('editOption')->record($widget->fresh() ?? $widget)),
         );
+
+        if ($this->changesOnlyContentOf($widget)) {
+            return WidgetContentFields::keepIn($form, $widget);
+        }
+
+        return WidgetContentFields::keepBesidePage($form, $widget);
     }
 
     /**
@@ -178,7 +273,7 @@ trait EditsWidgetInInspector
             return false;
         }
 
-        $this->assertCanChangeSharedWidget($widget);
+        $this->assertCanChangeWidget($widget);
 
         if ($this->inspectorWidget()?->id !== $widgetId) {
             $this->openInspectorWidget($containerKey, $widgetIndex);
@@ -207,8 +302,7 @@ trait EditsWidgetInInspector
 
         // A refusal after the words were saved would say that nothing was.
         if ($widget instanceof Widget) {
-            $this->assertCanUpdateLayout();
-            $this->assertCanChangeSharedWidget($widget);
+            $this->assertCanChangeWidget($widget);
         }
 
         return (! $words || $this->saveInspectorWords()) && (! $settings || $this->saveInspectorWidget());
@@ -216,7 +310,7 @@ trait EditsWidgetInInspector
 
     private function storeInspectorWidget(): bool
     {
-        $this->assertCanUpdateLayout();
+        $this->assertCanChangeWidgets();
 
         $widget = $this->inspectorWidget();
 
@@ -248,7 +342,7 @@ trait EditsWidgetInInspector
         $record = $record instanceof Widget ? $record : $widget;
 
         // Reading the state saves the form's relationships, so the checks come first.
-        $this->assertCanChangeSharedWidget($record);
+        $this->assertCanChangeWidget($record);
 
         $rawState = $form->getRawState();
 
@@ -262,7 +356,9 @@ trait EditsWidgetInInspector
             return false;
         }
 
-        if (! $this->layoutBuilderActionFactory()->saveWidgetForm($form, $record, $form->getState())) {
+        $save = fn (): bool => $this->layoutBuilderActionFactory()->saveWidgetForm($form, $record, $form->getState());
+
+        if (! ($this->changesOnlyContentOf($record) ? resolve(WidgetBeingSaved::class)->during($record, $save) : $save())) {
             return false;
         }
 
@@ -310,7 +406,7 @@ trait EditsWidgetInInspector
     /** The widget a heading was typed on, when it is still there and the heading can be used. Otherwise it says why not. */
     private function widgetForCanvasHeading(string $containerKey, int $widgetIndex, int $widgetId, string $heading): ?Widget
     {
-        $this->assertCanUpdateLayout();
+        $this->assertCanChangeWidgets();
         $this->ensureLoaded();
 
         $heading = trim(strip_tags($heading));
@@ -340,6 +436,8 @@ trait EditsWidgetInInspector
 
             return null;
         }
+
+        $this->assertCanChangeWidget($widget);
 
         return $widget;
     }

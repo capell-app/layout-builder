@@ -196,6 +196,18 @@ trait EditsPageWordsInInspector
         return true;
     }
 
+    /** True, with the reason shown, while somebody else is editing the page. */
+    public function refusesWhilePageIsHeld(): bool
+    {
+        if (! $this->pageIsHeldBySomeoneElse) {
+            return false;
+        }
+
+        $this->refuseInspectorWords((string) __('capell-layout-builder::message.inspector_words_page_locked'));
+
+        return true;
+    }
+
     /**
      * Reading the form writes the item's words, so every check comes before it is read.
      *
@@ -206,7 +218,7 @@ trait EditsPageWordsInInspector
         $factory = $this->layoutBuilderActionFactory();
         $form = $this->inspectorWordsForm;
 
-        $factory->assertCanChangeWidgetAssetContent($record, $arguments);
+        $factory->assertCanChangeWidgetAssetContent($record, $arguments, wordsOnly: true);
 
         if ($this->pageIsHeldBySomeoneElse) {
             $this->refuseInspectorWords((string) __('capell-layout-builder::message.inspector_words_page_locked'));
@@ -351,7 +363,7 @@ trait EditsPageWordsInInspector
         }
 
         try {
-            $this->layoutBuilderActionFactory()->assertCanChangeWidgetAssetContent($record, $arguments);
+            $this->layoutBuilderActionFactory()->assertCanChangeWidgetAssetContent($record, $arguments, wordsOnly: true);
         } catch (AuthorizationException) {
             return null;
         }

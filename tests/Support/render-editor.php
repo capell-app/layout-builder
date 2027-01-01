@@ -50,6 +50,7 @@ $app->instance('events', new Dispatcher($app));
 $loader = new FileLoader($files, $package . '/resources/lang');
 $loader->addNamespace('capell-layout-builder', $package . '/resources/lang');
 $loader->addNamespace('capell-admin', dirname(__DIR__, 4) . '/vendor/capell-app/admin/resources/lang');
+$loader->addNamespace('capell-ai-orchestrator', dirname($package) . '/ai-orchestrator/resources/lang');
 $translator = new Translator($loader, $locale);
 $translator->setFallback('en');
 $app->instance('translator', $translator);
@@ -70,6 +71,7 @@ $engines = new EngineResolver;
 $engines->register('blade', static fn (): CompilerEngine => new CompilerEngine($blade, $files));
 $finder = new FileViewFinder($files, [$package . '/resources/views']);
 $finder->addNamespace('capell-layout-builder', $package . '/resources/views');
+$finder->addNamespace('capell-ai-orchestrator', dirname($package) . '/ai-orchestrator/resources/views');
 $views = new Factory($engines, $finder, $app->make('events'));
 $views->setContainer($app);
 $views->share('__env', $views);
@@ -110,7 +112,7 @@ $link = static fn (string $key, bool $visible): HtmlString => $action('<button t
 // The one button and its menu, as Filament prints what ArrangesTheBar gives it. The names and order are checked there, in PHP.
 $primary = implode(' ', FilamentColor::getComponentClasses(ButtonComponent::class, 'primary'));
 $menuItem = static fn (string $name, string $words, string $attributes): string => '<button type="button" role="menuitem" tabindex="-1" class="fi-dropdown-list-item fi-ac-grouped-action" data-layout-builder-action="' . $name . '" ' . $attributes . '>' . svg('heroicon-o-bars-4', 'fi-icon')->toHtml() . '<span class="fi-dropdown-list-item-label">' . $words . '</span></button>';
-$ways = implode('', array_map(static fn (SaveMenuEnum $way): string => str_replace('data-layout-builder-action=""', '', $menuItem('', e((string) $way->getLabel()), 'wire:click="' . $way->value . '"')), $saving->menu));
+$ways = implode('', array_map(static fn (SaveButtonEnum|SaveMenuEnum $way): string => str_replace('data-layout-builder-action=""', '', $menuItem('', e($way->getLabel()), 'wire:click="' . $way->value . '"')), $saving->menu));
 $rest = implode('', [
     $menuItem('toggle-structure', $label('structure'), 'x-on:click="compactPanels ? openTree(toolbarButton()) : toggleTreeCollapsed()"'),
     $menuItem('show-as-rows', $label('show_as_rows'), 'x-on:click="toggleCanvasView()"'),
@@ -124,7 +126,7 @@ $tools = implode('', [
     ...array_map(static fn (string $size): string => $menuItem('preview-' . $size, $label('preview_as_' . $size), 'x-on:click="setActiveBreakpointPreview(\'' . $size . '\')"'), ['desktop', 'tablet', 'mobile']),
 ]);
 $barButtons = array_values(array_filter([
-    $saving->main === null ? null : new HtmlString('<button type="button" wire:click="' . $saving->main->value . '" class="fi-ac-btn-action fi-btn fi-size-sm ' . $primary . '" title="' . e((string) $saving->main->getLabel()) . '">' . e((string) $saving->main->getLabel()) . '</button>'),
+    $saving->main instanceof SaveButtonEnum ? new HtmlString('<button type="button" wire:click="' . $saving->main->value . '" class="fi-ac-btn-action fi-btn fi-size-sm ' . $primary . '" title="' . e($saving->main->getLabel()) . '">' . e($saving->main->getLabel()) . '</button>') : null,
     new HtmlString('<div x-data="filamentDropdown({ isMenu: true })" class="fi-dropdown"><div x-on:mousedown="$event.button === 0 && toggle($event)" class="fi-dropdown-trigger"><button type="button" class="fi-ac-btn-group fi-btn fi-size-md ' . $primary . '" x-tooltip aria-label="' . $label('toolbar_more') . '" data-publish-menu="1" data-layout-builder-action="menu">' . svg('heroicon-m-chevron-down', 'fi-icon fi-size-md')->toHtml() . '</button></div><div x-cloak x-float.placement.bottom-end.flip.offset="{ offset: 8 }" x-ref="panel" role="menu" class="fi-dropdown-panel fi-scrollable">' . ($ways === '' ? '' : '<div class="fi-dropdown-list">' . $ways . '</div>') . '<div class="fi-dropdown-list">' . $tools . '</div><div class="fi-dropdown-list">' . $rest . '</div></div></div>'),
 ]));
 
@@ -199,6 +201,21 @@ try {
                     return true;
                 }
 
+                public function assistantConversation(): string
+                {
+                    return 'this-sign-in';
+                }
+
+                public function assistantSiteApart(): string
+                {
+                    return '';
+                }
+
+                public function assistantSignOutUrl(): string
+                {
+                    return '/admin/logout';
+                }
+
                 public function whatTheAssistantSends(): string
                 {
                     return (string) __('capell-layout-builder::assistant.sent_masked', ['service' => 'OpenAI']);
@@ -210,7 +227,7 @@ try {
             'builder' => $toolbar,
             'editor' => new class(['pageFormChanges' => $options->boolean('pageFormChanges')]) extends Fluent
             {
-                public function layout(): object
+                public function layout(): stdClass
                 {
                     return (object) ['name' => 'Bakery home'];
                 }

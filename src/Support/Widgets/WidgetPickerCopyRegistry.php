@@ -4,27 +4,35 @@ declare(strict_types=1);
 
 namespace Capell\LayoutBuilder\Support\Widgets;
 
+use Capell\LayoutBuilder\Enums\WidgetGeneralFieldEnum;
+use Capell\LayoutBuilder\Enums\WidgetSourceEnum;
 use Closure;
 
 /**
  * What the Add widget window says about a widget a package brings: its icon, a plain name, one line on what it is for,
- * and everyday words that find it. Without an entry a widget falls back to its editor notes, its blueprint's icon and
+ * where what it shows comes from, and everyday words that find it. Without an entry a widget falls back to its editor notes, its blueprint's icon and
  * the words of its own name.
  */
 final class WidgetPickerCopyRegistry
 {
-    /** @var array<string, array{name: string|Closure, description: string|Closure, generated: Closure|null, icon: string|null, words: string|Closure}> */
+    /** @var array<string, array{name: string|Closure, description: string|Closure, generated: Closure|null, icon: string|null, words: string|Closure, source: WidgetSourceEnum|null}> */
     private array $copy = [];
+
+    /** @var array<string, list<WidgetGeneralFieldEnum>> */
+    private array $drawn = [];
 
     /**
      * Pass a closure for the name, description or words to translate it when read, not when registered, so a
      * long-lived worker follows the request's locale. `$isGeneratedName` receives a widget's stored
      * name and says whether the package wrote it; only those names are replaced by the plain name,
      * so a name an editor chose is kept. Without it the stored name is always kept.
+     *
+     * `$source` is a case of {@see WidgetSourceEnum} or its value. A package that also runs beside a Layout Builder without
+     * it passes the value, in its place and not by name.
      */
-    public function register(string $component, string|Closure $name, string|Closure $description, ?Closure $isGeneratedName = null, ?string $icon = null, string|Closure $words = ''): void
+    public function register(string $component, string|Closure $name, string|Closure $description, ?Closure $isGeneratedName = null, ?string $icon = null, string|Closure $words = '', WidgetSourceEnum|string|null $source = null): void
     {
-        $this->copy[$component] = ['name' => $name, 'description' => $description, 'generated' => $isGeneratedName, 'icon' => $icon, 'words' => $words];
+        $this->copy[$component] = ['name' => $name, 'description' => $description, 'generated' => $isGeneratedName, 'icon' => $icon, 'words' => $words, 'source' => is_string($source) ? WidgetSourceEnum::tryFrom($source) : $source];
     }
 
     /**
@@ -33,7 +41,7 @@ final class WidgetPickerCopyRegistry
      *
      * @param  Closure(string): mixed  $lines
      */
-    public function registerLines(string $component, Closure $lines, string $icon, ?Closure $isGeneratedName = null): void
+    public function registerLines(string $component, Closure $lines, string $icon, ?Closure $isGeneratedName = null, WidgetSourceEnum|string|null $source = null): void
     {
         $line = static function (string $field) use ($lines): string {
             $value = $lines($field);
@@ -49,11 +57,12 @@ final class WidgetPickerCopyRegistry
             $isGeneratedName,
             $icon,
             static fn (): string => $line('words'),
+            $source,
         );
     }
 
     /**
-     * @return array{name: string, description: string, icon: string|null, words: string}|null
+     * @return array{name: string, description: string, icon: string|null, words: string, source: WidgetSourceEnum|null}|null
      */
     public function forComponent(?string $component): ?array
     {
@@ -68,7 +77,34 @@ final class WidgetPickerCopyRegistry
             'description' => $this->text($entry['description']),
             'icon' => $entry['icon'],
             'words' => $this->text($entry['words']),
+            'source' => $entry['source'],
         ];
+    }
+
+    /**
+     * Says which of the fields every widget can have this one shows on the page. The form leaves the others out while
+     * they are empty. A widget that says nothing keeps them all.
+     */
+    public function registerDrawn(string $component, WidgetGeneralFieldEnum ...$fields): void
+    {
+        $this->drawn[$component] = array_values($fields);
+    }
+
+    /** @return list<WidgetGeneralFieldEnum>|null null when the widget does not say */
+    public function drawnBy(?string $component): ?array
+    {
+        return $component === null ? null : ($this->drawn[$component] ?? null);
+    }
+
+    /**
+     * The words of one widget a package creates, registered under the widget's key, before those of its component. Two
+     * lists drawn by one component can show different things.
+     *
+     * @return array{name: string, description: string, icon: string|null, words: string, source: WidgetSourceEnum|null}|null
+     */
+    public function forWidget(?string $key, ?string $component): ?array
+    {
+        return $this->forComponent($key) ?? $this->forComponent($component);
     }
 
     /**

@@ -12,6 +12,7 @@ use Capell\Core\Models\Site;
 use Capell\Core\Support\Publishing\PageReviewGuard;
 use Capell\LayoutBuilder\Models\Widget;
 use Capell\LayoutBuilder\Models\WidgetAsset;
+use Capell\LayoutBuilder\Support\ContentRights\WidgetContentAccess;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\Builder;
@@ -26,9 +27,12 @@ use Illuminate\Support\Facades\Gate;
  */
 final class WidgetItemAccess
 {
-    public static function assertCanChange(Authenticatable $actor, Model $item): void
+    /** @param  bool  $byContentRight  whether the right to edit the content of the page that shows it was asked instead */
+    public static function assertCanChange(Authenticatable $actor, Model $item, bool $byContentRight = false): void
     {
-        if (Gate::getPolicyFor($item) !== null) {
+        if ($byContentRight && $item instanceof Section) {
+            throw_unless(WidgetContentAccess::allowsSection($actor, $item), AuthorizationException::class);
+        } elseif (Gate::getPolicyFor($item) !== null) {
             Gate::forUser($actor)->authorize('update', $item);
         }
 
@@ -42,7 +46,7 @@ final class WidgetItemAccess
     }
 
     /** Whether this person may change the stored record a row of this type and id points at. */
-    public static function canChange(Authenticatable $actor, string $type, int|string $id): bool
+    public static function canChange(Authenticatable $actor, string $type, int|string $id, bool $byContentRight = false): bool
     {
         $class = self::modelClass($type);
         $item = $class === null ? null : self::stored(new $class)->whereKey($id)->first();
@@ -52,7 +56,7 @@ final class WidgetItemAccess
         }
 
         try {
-            self::assertCanChange($actor, $item);
+            self::assertCanChange($actor, $item, $byContentRight);
         } catch (AuthorizationException) {
             return false;
         }

@@ -47,7 +47,7 @@ class WidgetPicker extends Component
     {
         $widgets = $this->widgets();
         // What a record covers, read once for all the widgets that have one.
-        (new EloquentCollection($widgets->filter(SampleWidget::isRecorded(...))->all()))->load(['translations', 'media', 'layoutWidgetAssets']);
+        new EloquentCollection($widgets->filter(SampleWidget::isRecorded(...))->all())->load(['translations', 'media', 'layoutWidgetAssets']);
         $samples = $widgets->filter(SampleWidget::is(...));
         $plain = $widgets->diffKeys($samples);
         $samplesHere = $samples->filter(fn (Widget $widget): bool => in_array($widget->key, $this->placedKeys, true));
@@ -125,7 +125,7 @@ class WidgetPicker extends Component
 
     /**
      * @param  Collection<int, Widget>  $widgets
-     * @return list<array{id: int, name: string, icon: string, description: string, search: string}>
+     * @return list<array{id: int, name: string, icon: string, description: string, source: string, next: string, search: string}>
      */
     private function cards(Collection $widgets): array
     {
@@ -140,6 +140,8 @@ class WidgetPicker extends Component
                 'name' => $preview->name,
                 'icon' => $preview->icon,
                 'description' => $description,
+                'source' => $preview->source?->label() ?? '',
+                'next' => $preview->source?->nextStep() ?? '',
                 'search' => Str::lower(Str::squish($preview->name . ' ' . $description . ' ' . $preview->words)),
             ];
         })->all());
@@ -148,9 +150,9 @@ class WidgetPicker extends Component
     /**
      * Widgets with the same name say where they are used.
      *
-     * @param  list<array{id: int, name: string, icon: string, description: string, search: string}>  $cards
+     * @param  list<array{id: int, name: string, icon: string, description: string, source: string, next: string, search: string}>  $cards
      * @param  Collection<int, Widget>  $widgets
-     * @return list<array{id: int, name: string, icon: string, description: string, search: string}>
+     * @return list<array{id: int, name: string, icon: string, description: string, source: string, next: string, search: string}>
      */
     private function withPlaces(array $cards, Collection $widgets): array
     {

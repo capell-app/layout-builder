@@ -50,17 +50,17 @@ class SystemWidgetConfigurator extends DefaultWidgetConfigurator
                     ->visible(fn (Get $get): bool => $get('meta.component') === 'capell.widget.page.breadcrumbs')
                     ->schema([
                         Checkbox::make('show_home')
-                            ->label('Show home')
+                            ->label(__('capell-layout-builder::form.show_home'))
                             ->default(true),
                         Checkbox::make('show_parent')
-                            ->label('Show parent page')
+                            ->label(__('capell-layout-builder::form.show_parent_page'))
                             ->default(true),
                         Checkbox::make('show_current_page')
-                            ->label('Show current page')
+                            ->label(__('capell-layout-builder::form.show_current_page'))
                             ->default(true),
                         TextInput::make('minimum_items')
-                            ->label('Minimum visible crumbs')
-                            ->helperText('Hide breadcrumbs until this many crumbs remain after hidden items are removed.')
+                            ->label(__('capell-layout-builder::form.minimum_visible_crumbs'))
+                            ->helperText(__('capell-layout-builder::form.minimum_visible_crumbs_helper'))
                             ->numeric()
                             ->minValue(1)
                             ->default(1),

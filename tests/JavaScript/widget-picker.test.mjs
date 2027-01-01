@@ -28,7 +28,11 @@ function open(t, names, { refuse = false } = {}) {
             search: `${name} ${words}`.toLowerCase(),
             ...(isSample ? { sample: '' } : {}),
         },
-        querySelector: () => ({ textContent: name, innerHTML: '<svg></svg>' }),
+        querySelector: () => ({
+            textContent: name,
+            innerHTML: '<svg></svg>',
+            dataset: { widgetNext: 'Its words' },
+        }),
         scrollIntoView: () => {},
         getBoundingClientRect() {
             const place = options

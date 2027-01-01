@@ -52,6 +52,7 @@ Layout Builder is an **Available** Capell package in the **Capell Essentials** p
 - `packages/layout-builder/database/migrations/2026_11_22_000001_store_widget_asset_keys_as_text.php`
 - `packages/layout-builder/database/migrations/2026_12_23_000001_store_widget_asset_keys_without_padding_on_postgresql.php`
 - `packages/layout-builder/database/migrations/2026_12_23_000020_repair_starter_main_areas_beside_sidebars.php`
+- `packages/layout-builder/database/migrations/2026_12_30_000010_index_the_columns_layout_builder_looks_up.php`
 
 ### Models
 
@@ -121,6 +122,8 @@ Layout Builder is an **Available** Capell package in the **Capell Essentials** p
 - `TypeSelect`
 - `WidgetPart`
 - `WidgetPicture`
+- `WidgetWordsRepeater`
+- `WordsInOtherLanguages`
 - `WidgetFileUpload`
 - `WidgetSelect`
 - `DefaultLayoutContainerConfigurator`
@@ -159,6 +162,7 @@ Layout Builder is an **Available** Capell package in the **Capell Essentials** p
 - `ResultsWidgetConfigurator`
 - `SystemWidgetConfigurator`
 - `LayoutBuilderNewPageFormExtender`
+- `LayoutBuilderPageCopyFormExtender`
 - `VisualEditorPageResourcePageExtender`
 - `LayoutBuilderResource`
 - `LayoutPresetResource`
@@ -195,12 +199,14 @@ Layout Builder is an **Available** Capell package in the **Capell Essentials** p
 - `ChoosesTheSitesTheme`
 - `DescribesInspectorSelection`
 - `DrawsUnsavedInspectorValues`
+- `EditsPageText`
 - `EditsPageWordsInInspector`
 - `EditsThemeInEditor`
 - `EditsWidgetInInspector`
 - `GivesThePageItsOwnLayout`
 - `HasLayoutActions`
 - `KeepsEditsInHistory`
+- `KeepsOneUndoStepPerAction`
 - `KeepsThePanelOnItsWidget`
 - `KeepsUnsavedLayoutDraft`
 - `ManagesAssets`
@@ -213,6 +219,7 @@ Layout Builder is an **Available** Capell package in the **Capell Essentials** p
 - `SavesTheWholePage`
 - `SavesWidgetAssets`
 - `SaysSiteHasNoAddress`
+- `StandsInThePageForm`
 - `SwitchesEditorPage`
 - `LayoutBuilder`
 - `ModalTableSelect`
@@ -272,7 +279,6 @@ Layout Builder is an **Available** Capell package in the **Capell Essentials** p
 - `BuildLayoutBuilderTreeAction`
 - `BuildLayoutContentInventoryAction`
 - `BuildLayoutHealthWorkQueueAction`
-- `BuildPageOutlineAction`
 - `BuildPublicLayoutGraphAction`
 - `BuildWidgetDeletionImpactAction`
 - `BuildWidgetVisualRegressionManifestAction`
@@ -291,6 +297,7 @@ Layout Builder is an **Available** Capell package in the **Capell Essentials** p
 - `ReadPageBlocksAction`
 - `RenderContentBlockAction`
 - `CopyItemPicturesAction`
+- `CopyPicturesOfPageItemsAction`
 - `CountLinkedLayoutPresetUsagesAction`
 - `CreateHeroWidgetAction`
 - `CreateLayoutBuilderDemoSiteAction`
@@ -308,6 +315,7 @@ Layout Builder is an **Available** Capell package in the **Capell Essentials** p
 - `GenerateLayoutPreviewImageAction`
 - `GetLayoutPreviewImageUrlAction`
 - `GetWidgetContainerWidthAction`
+- `GiveTheCopyItsOwnLayoutAndTextsAction`
 - `GiveThePageItsOwnLayoutAction`
 - `GrantLayoutBuilderDefaultRolePermissionsAction`
 - `HeroWidgetHasPrimaryHeadingAction`
@@ -321,6 +329,11 @@ Layout Builder is an **Available** Capell package in the **Capell Essentials** p
 - `BuildLayoutWidgetResourceUsagesAction`
 - `RenderLayoutWidgetAction`
 - `RenderLazyLayoutWidgetAction`
+- `SectionNotTranslatedHintAction`
+- `UntranslatedSectionsAction`
+- `WidgetLanguageIdsAction`
+- `WidgetShowsNothingAction`
+- `WithoutFillerTextAction`
 - `LinkLayoutPresetContainerAction`
 - `ListLayoutPresetsAction`
 - `LoadLayoutWidgetsAction`
@@ -533,12 +546,15 @@ Layout Builder is an **Available** Capell package in the **Capell Essentials** p
 - `packages/layout-builder/resources/views/components/layout-widgets/block-not-shown.blade.php`
 - `packages/layout-builder/resources/views/components/layout-widgets/block.blade.php`
 - `packages/layout-builder/resources/views/components/layout-widgets/content.blade.php`
+- `packages/layout-builder/resources/views/components/layout-widgets/empty-hint.blade.php`
 - `packages/layout-builder/resources/views/components/layout-widgets/extension-gated.blade.php`
 - `packages/layout-builder/resources/views/components/layout-widgets/extension-runtime.blade.php`
 - `packages/layout-builder/resources/views/components/layout-widgets/extension-unavailable.blade.php`
 - `packages/layout-builder/resources/views/components/layout-widgets/image.blade.php`
 - `packages/layout-builder/resources/views/components/layout-widgets/index.blade.php`
 - `packages/layout-builder/resources/views/components/layout-widgets/interaction-target.blade.php`
+- `packages/layout-builder/resources/views/components/layout-widgets/own-picture.blade.php`
+- `packages/layout-builder/resources/views/components/layout-widgets/own-words.blade.php`
 - `packages/layout-builder/resources/views/components/layout-widgets/runtime-wrapper.blade.php`
 - `packages/layout-builder/resources/views/components/layout-widgets/title.blade.php`
 - `packages/layout-builder/resources/views/components/layout/area.blade.php`
@@ -546,6 +562,8 @@ Layout Builder is an **Available** Capell package in the **Capell Essentials** p
 - `packages/layout-builder/resources/views/components/layout/main-content.blade.php`
 - `packages/layout-builder/resources/views/components/layout/widget.blade.php`
 - `packages/layout-builder/resources/views/filament/actions/layout-bulk-change-review.blade.php`
+- `packages/layout-builder/resources/views/filament/actions/page-text-head.blade.php`
+- `packages/layout-builder/resources/views/filament/actions/widget-form-head.blade.php`
 - `packages/layout-builder/resources/views/filament/components/inspector-group-frame.blade.php`
 - `packages/layout-builder/resources/views/filament/components/inspector-group.blade.php`
 - `packages/layout-builder/resources/views/filament/components/inspector-row-menu.blade.php`
@@ -557,16 +575,12 @@ Layout Builder is an **Available** Capell package in the **Capell Essentials** p
 - `packages/layout-builder/resources/views/filament/layout-builder/admin-preview/widget-fallback.blade.php`
 - `packages/layout-builder/resources/views/filament/layout-builder/previews/default.blade.php`
 - `packages/layout-builder/resources/views/filament/layout-builder/previews/page-content.blade.php`
-- `packages/layout-builder/resources/views/filament/page/open-in-editor-choice.blade.php`
-- `packages/layout-builder/resources/views/filament/page/outline.blade.php`
 - `packages/layout-builder/resources/views/filament/pages/visual-editor-bar.blade.php`
 - `packages/layout-builder/resources/views/filament/pages/visual-editor.blade.php`
 - `packages/layout-builder/resources/views/filament/resources/layout-tabs.blade.php`
 - `packages/layout-builder/resources/views/filament/resources/widgets/widget-card.blade.php`
 - `packages/layout-builder/resources/views/filament/widgets/layout-health.blade.php`
 - `packages/layout-builder/resources/views/filament/widgets/recent-activity.blade.php`
-- `packages/layout-builder/resources/views/frontend-authoring/filament-shell-assets.blade.php`
-- `packages/layout-builder/resources/views/frontend-authoring/layout-builder-editor.blade.php`
 - `packages/layout-builder/resources/views/livewire/filament/layout-builder/content-first.blade.php`
 - `packages/layout-builder/resources/views/livewire/filament/layout-builder/index.blade.php`
 - `packages/layout-builder/resources/views/livewire/filament/layout-builder/inspector-widget-fields.blade.php`
@@ -578,6 +592,7 @@ Layout Builder is an **Available** Capell package in the **Capell Essentials** p
 - `packages/layout-builder/resources/views/livewire/filament/layout-builder/visual-editor/bar/assistant.blade.php`
 - `packages/layout-builder/resources/views/livewire/filament/layout-builder/visual-editor/bar/full-screen.blade.php`
 - `packages/layout-builder/resources/views/livewire/filament/layout-builder/visual-editor/bar/history.blade.php`
+- `packages/layout-builder/resources/views/livewire/filament/layout-builder/visual-editor/bar/more-room.blade.php`
 - `packages/layout-builder/resources/views/livewire/filament/layout-builder/visual-editor/bar/rows.blade.php`
 - `packages/layout-builder/resources/views/livewire/filament/layout-builder/visual-editor/bar/saving-slots.blade.php`
 - `packages/layout-builder/resources/views/livewire/filament/layout-builder/visual-editor/bar/sizes.blade.php`
@@ -585,13 +600,14 @@ Layout Builder is an **Available** Capell package in the **Capell Essentials** p
 - `packages/layout-builder/resources/views/livewire/filament/layout-builder/visual-editor/inspector-save.blade.php`
 - `packages/layout-builder/resources/views/livewire/filament/layout-builder/visual-editor/inspector.blade.php`
 - `packages/layout-builder/resources/views/livewire/filament/layout-builder/visual-editor/no-site-address.blade.php`
-- `packages/layout-builder/resources/views/livewire/filament/layout-builder/visual-editor/scripts/assistant.blade.php`
+- `packages/layout-builder/resources/views/livewire/filament/layout-builder/visual-editor/page-rows.blade.php`
 - `packages/layout-builder/resources/views/livewire/filament/layout-builder/visual-editor/scripts/canvas-styles.blade.php`
 - `packages/layout-builder/resources/views/livewire/filament/layout-builder/visual-editor/scripts/canvas.blade.php`
 - `packages/layout-builder/resources/views/livewire/filament/layout-builder/visual-editor/scripts/drag.blade.php`
 - `packages/layout-builder/resources/views/livewire/filament/layout-builder/visual-editor/scripts/frame.blade.php`
 - `packages/layout-builder/resources/views/livewire/filament/layout-builder/visual-editor/scripts/inspector.blade.php`
 - `packages/layout-builder/resources/views/livewire/filament/layout-builder/visual-editor/scripts/live.blade.php`
+- `packages/layout-builder/resources/views/livewire/filament/layout-builder/visual-editor/scripts/page-form.blade.php`
 - `packages/layout-builder/resources/views/livewire/filament/layout-builder/visual-editor/scripts/request-failures.blade.php`
 - `packages/layout-builder/resources/views/livewire/filament/layout-builder/visual-editor/scripts/theme.blade.php`
 - `packages/layout-builder/resources/views/livewire/filament/layout-builder/visual-editor/scripts/top-bar.blade.php`
@@ -615,7 +631,7 @@ Layout Builder is an **Available** Capell package in the **Capell Essentials** p
 - Required tables: `layouts`, `widgets`, `widget_assets`, `widget_widgets`, `layout_presets`, `layout_bulk_change_runs`, `layout_bulk_change_results`, `layout_preset_usages`, `layout_preset_sync_runs`, `layout_preset_sync_results`, `public_widget_snapshots`, `sections`.
 - Models: `Layout`, `LayoutBulkChangeResult`, `LayoutBulkChangeRun`, `LayoutPreset`, `LayoutPresetSyncResult`, `LayoutPresetSyncRun`, `LayoutPresetUsage`, `PublicWidgetSnapshot`, `Widget`, `WidgetAsset`, `WidgetWidget`.
 - Core record references in migrations: `sites via site_id`, `languages via language_id`, `layouts via layout_id`, `widgets via widget_id`, `themes via theme_id`.
-- Migration files: `2026_05_10_190841_02_create_widgets_table.php`, `2026_05_10_190841_03_create_widget_assets_table.php`, `2026_05_10_190841_04_create_widget_widgets_table.php`, `2026_05_10_190841_05_add_container_widgets_to_layouts_table.php`, `2026_05_10_190841_06_create_layout_presets_table.php`, `2026_05_10_190844_01_create_sections_table.php`, `2026_06_07_000001_create_layout_bulk_change_tables.php`, `2026_07_09_000001_create_public_widget_snapshots_table.php`, `2026_07_10_000001_add_linked_preset_fields_to_layout_presets_table.php`, `2026_07_10_000002_create_layout_preset_usages_table.php`, `2026_07_10_000003_create_layout_preset_sync_runs_table.php`, `2026_08_28_000003_change_section_visibility_to_datetime.php`, `2026_08_28_000003_change_widget_visibility_to_datetime.php`, `2026_09_01_000001_add_shadowed_by_workspace_id_to_widgets_table.php`, `2026_11_14_000001_grant_layout_builder_editor_permissions.php`, `2026_11_22_000001_store_widget_asset_keys_as_text.php`, `2026_12_23_000001_store_widget_asset_keys_without_padding_on_postgresql.php`, `2026_12_23_000020_repair_starter_main_areas_beside_sidebars.php`.
+- Migration files: `2026_05_10_190841_02_create_widgets_table.php`, `2026_05_10_190841_03_create_widget_assets_table.php`, `2026_05_10_190841_04_create_widget_widgets_table.php`, `2026_05_10_190841_05_add_container_widgets_to_layouts_table.php`, `2026_05_10_190841_06_create_layout_presets_table.php`, `2026_05_10_190844_01_create_sections_table.php`, `2026_06_07_000001_create_layout_bulk_change_tables.php`, `2026_07_09_000001_create_public_widget_snapshots_table.php`, `2026_07_10_000001_add_linked_preset_fields_to_layout_presets_table.php`, `2026_07_10_000002_create_layout_preset_usages_table.php`, `2026_07_10_000003_create_layout_preset_sync_runs_table.php`, `2026_08_28_000003_change_section_visibility_to_datetime.php`, `2026_08_28_000003_change_widget_visibility_to_datetime.php`, `2026_09_01_000001_add_shadowed_by_workspace_id_to_widgets_table.php`, `2026_11_14_000001_grant_layout_builder_editor_permissions.php`, `2026_11_22_000001_store_widget_asset_keys_as_text.php`, `2026_12_23_000001_store_widget_asset_keys_without_padding_on_postgresql.php`, `2026_12_23_000020_repair_starter_main_areas_beside_sidebars.php`, `2026_12_30_000010_index_the_columns_layout_builder_looks_up.php`.
 - Migration impact: run host migrations through the package install flow before opening package surfaces.
 - Deletion/retention behaviour: migrations declare cascade-on-delete relationships and null-on-delete relationships; retention is scheduled through `capell:widget-snapshots:prune` (daily; declared in the manifest) and `capell:layout-builder:prune-bulk-change-runs` (daily; declared in the manifest).
 

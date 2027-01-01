@@ -52,9 +52,9 @@ the middle of the screen and the page's own fields sit below it.
   AI Orchestrator asks the service in a queued job. The person's right to change
   the page is checked for every question, answer, change and stop.
   `PageWordsForAssistant` reads the unsaved words by a list of field names, so a
-  stored setting or key is never sent. The conversation lives in the browser, in a
-  component of its own (`visual-editor/scripts/assistant.blade.php`), and ends
-  with the page.
+  stored setting or key is never sent. The panel is AI Orchestrator's, the same one
+  as on every admin screen (`capell-ai-orchestrator::assistant.panel`). The
+  conversation lives in the browser tab and ends when the person signs out.
 - **New words from the assistant.** Words this person may change are sent with a
   mark, such as `[t12.title]`, and the answer names the mark. `MarkedWords` takes
   only plain text and paragraphs of plain text, so a link or bold text is never
@@ -106,23 +106,23 @@ the middle of the screen and the page's own fields sit below it.
   editor on it. This happens at once, as visitors see no difference. The draft and unsaved layout changes move to the
   copy, so they never reach the pages that keep the original. It needs the same rights
   as changing the layout, plus the right to add one. Widget content stays
-  shared; "Make a separate copy" separates one widget's settings, not the text
+  shared; "Change only this one" separates one widget's settings, not the text
   of the items in it. A page form that was already open, or restored from an
   autosave, keeps the page on its copy.
 - **View page.** A live page has a link to its public address in that menu and in
   the published message. With several languages it opens the site's own, which
   is what the canvas shows.
-- **Entry point.** The page's Layout tab gets a "Change in visual editor" button
+- **Entry point.** The page's Layout tab gets a "Full screen" and an "Open in a new tab" button
   beside the page's areas. It is the one way in from the page form. It shows
   only on a page with a layout, to someone who may edit the page and that
   layout.
-- **Where pages open.** Below that button each person can tick "Always open
-  pages in the visual editor"; in the menu behind the arrow in the visual editor stands "Always
-  open pages in the page form". The choice is that person's alone and decides
-  where Edit leads. A page the visual editor cannot open goes to the page form.
-- **Which editor opens.** `VisualEditorPageEditorProvider` answers Admin's
-  `PageWordsEditor` contract, and Admin decides in one place
-  (`ResolvePageEditorProviderAction`). `PageWordsAreInSections` holds the rule: a
+- **Where pages open.** Every page opens in its details, the page form. The
+  visual editor stands in that form, and is a button of its own beside Edit in
+  the list of pages.
+- **Where a page's words are.** `VisualEditorPageEditorProvider` answers Admin's
+  `PageWordsEditor` contract, and Admin asks it in one place
+  (`ResolvePageEditorProviderAction`), so that the form of a page made of
+  sections folds its empty text boxes. `PageWordsAreInSections` holds the rule: a
   section that visitors see in the main area, and no text of the page's own that
   they see. A menu, a trail, a footer or a list of pages is not a section; the
   last part of a widget's component name says which it is. The answer is given
@@ -144,8 +144,8 @@ the middle of the screen and the page's own fields sit below it.
   and one line for each row of a list, with Move, Duplicate and Remove behind
   its own More. The panel's width follows the editor's, and its fields use all
   of it. A group with nothing to show is not drawn. A widget with fields of its
-  own shows at most six at first: `WidgetPart::look()` puts how it is drawn in
-  the one Look group, `WidgetPart::group()` holds a part that only some styles
+  own shows at most six at first: `WidgetPart::look()` keeps how it is drawn in
+  the whole form, `WidgetPart::group()` holds a part that only some styles
   or pages use, and `WidgetPicture` shows a picture as the picture. A part that
   holds typed words is always there. The browser remembers for each person which
   groups they opened, and an error or a click on the page opens the group that
@@ -160,6 +160,11 @@ the middle of the screen and the page's own fields sit below it.
   someone else changed the text or holds the page. The panel's title, that line
   and the Save button stay in view while the fields scroll between them. On a
   narrow screen the panel is a drawer that leaves the page usable.
+- **Full screen for more than a few fields.** A click on a widget with a list or
+  more than five fields of its own opens its whole form over the page
+  (`WidgetOpening`). The type's **Opens in** setting comes first. A widget chosen in the structure
+  stays in the panel, where **Edit full screen** opens the same form with what
+  was typed. Both save through the same path.
 - **One window high.** On a wide screen the editor is as tall as the window. The
   structure, the page and the panel each scroll on their own.
 - **One short strip.** The selected item has **Move**, **Add below** (**Add
@@ -259,7 +264,7 @@ changed is read before that and stored in the draft. Nobody else sees what an op
 Ben settled the first three on 13 December 2026.
 
 - **The page form stays the default.** Opening a page goes to its form, as now;
-  "Change in visual editor" in the Layout tab opens the full-screen editor, and
+  "Open in a new tab" in the Layout tab opens the full-screen editor, and
   each person can choose to open every page there. Most page edits are
   fields (title, slug, SEO, publishing), which the form handles well, and the
   editor is for arranging the layout. Making the editor the default would put
@@ -330,34 +335,33 @@ narrow editor it sits along the bottom, so the page stays in view above it.
 There is one page editor and no mode to choose (December 2026). It replaced the
 **Page form shows** choice that was briefly offered on page types.
 
-- **A page stays simple.** Its form shows the title and the content field,
-  never an empty form that only says where the layout comes from. The full
-  layout builder opens from **Change in visual editor** in the **Layout** tab and is no longer built
-  into the page form. In its place the Layout tab shows an outline: one tab
-  for each of the layout's containers, with the number of its widgets, holding a
-  short, read-only list of them. They are named as in the editor's structure
-  tree, and each widget opens the editor at that place
-  (`?container=<key>&widget=<index>`, checked against the saved layout). One
-  button beside the tabs opens the editor itself.
+- **The editor stands in the page form.** The **Layout** tab holds the visual
+  editor itself: the same component as the full-screen page, mounted with
+  `inPageForm`. It loads when the tab is opened. Above the page stands a list of
+  what is on it, each item with its own first words; a phone shows the list and
+  keeps the page behind **See the page**. **Full screen** gives the running
+  editor the whole window, and the button beside it opens the full-screen page
+  in a new tab.
+- **One Save.** In the form the editor saves only in the page's draft
+  (`keepForPageForm()`), and the browser asks for that before the form saves,
+  publishes or dates the page. The form's own **Publish** then puts words and
+  layout live together. The page's own text has its fields in the form, so a
+  click on it goes there.
 - **No setting in the admin.** The **Page form shows** choice and the older
   **Allow editors to change layouts** switch are gone from page types and from a
   page's Layout tab. A migration in Core removed the choice already stored in
   `meta.editing_mode`, so no page stays in a reduced form.
 - **Code can still set a mode.** Core keeps `PageEditingMode`, read through
-  `PageEditingMode::forPage()`: `simple` (title and content, no button or
-  outline), `simple_visual` (the default: content, button and outline) or
-  `layout_first` (button and outline, no content field). The admin never offers
+  `PageEditingMode::forPage()`: `simple` (title and content, no
+  editor), `simple_visual` (the default: content and editor) or `layout_first`
+  (editor, no content field). The admin never offers
   it as a choice; seeders and code set it. The error and maintenance page types
   are seeded as `simple`. It changes the admin form only: the public page is the
   same in every mode, and a test renders it in each to prove it.
-- **Who sees the button and outline.** Someone who may edit the page and may
+- **Who sees the editor.** Someone who may edit the page and may
   change its layout (the editLayout ability on the page and on its layout, the
   rules the builder applies). The editor itself refuses a page whose mode is
   `simple`.
-- **Add to this page goes.** The sidebar button put a widget into the builder in
-  the page form, which is no longer there. The editor's Add widget button at the
-  end of each container does the same job, and the outline opens the editor at
-  a widget.
 - **Rejected wording: "layout comes from a template".** Capell says layout.
   Pages use layouts; "template" is the page's Blade template, a different thing.
 

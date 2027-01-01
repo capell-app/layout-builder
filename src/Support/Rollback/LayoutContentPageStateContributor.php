@@ -116,7 +116,8 @@ final readonly class LayoutContentPageStateContributor implements LimitsRestored
             $current = $today[$widget['id']] ?? null;
 
             if ($current === null || $current['key'] !== $widget['key']) {
-                $notes[] = (string) __('capell-layout-builder::history.section_gone', ['section' => WidgetNames::of($widget['key'])]);
+                $isInBin = $current === null && Widget::query()->withoutGlobalScopes()->whereNotNull('deleted_at')->whereKey($widget['id'])->where('key', $widget['key'])->exists();
+                $notes[] = (string) __('capell-layout-builder::history.' . ($isInBin ? 'section_in_bin' : 'section_gone'), ['section' => WidgetNames::of($widget['key'])]);
 
                 continue;
             }

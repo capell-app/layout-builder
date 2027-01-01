@@ -16,7 +16,10 @@ use Capell\ContentSections\Filament\Components\Forms\Content\DetailsSchema;
 use Capell\ContentSections\Filament\Components\Forms\Content\SettingsSchema;
 use Capell\ContentSections\Filament\Components\Forms\Content\TranslationsRepeater;
 use Capell\ContentSections\Filament\Components\Forms\CustomColorInput;
+use Capell\ContentSections\Filament\Components\Forms\SectionItemsRepeater;
 use Capell\ContentSections\Filament\Components\Forms\SectionMediaFields;
+use Capell\ContentSections\Models\Section as SectionModel;
+use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
@@ -26,6 +29,7 @@ use Filament\Schemas\Components\Component;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Tabs;
 use Filament\Schemas\Components\Tabs\Tab;
+use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Override;
@@ -39,6 +43,7 @@ abstract class RichSectionConfigurator extends DefaultSectionConfigurator
     {
         return [
             ...DetailsSchema::make($configurator),
+            ...($configurator->getOperation() === 'createOption' ? SettingsSchema::make($configurator) : []),
             Tabs::make()
                 ->columnSpanFull()
                 ->tabs($this->tabs($configurator)),
@@ -87,7 +92,6 @@ abstract class RichSectionConfigurator extends DefaultSectionConfigurator
                     TranslationsRepeater::make(
                         configurator: $configurator,
                         components: $this->translationFields(),
-                        hasContent: $this->hasMainContentField(),
                     )->hiddenLabel(),
                 ]),
             Tab::make(__('capell-admin::generic.settings'))
@@ -96,11 +100,6 @@ abstract class RichSectionConfigurator extends DefaultSectionConfigurator
                 ->columns()
                 ->schema($this->metaFields($configurator)),
         ];
-    }
-
-    protected function hasMainContentField(): bool
-    {
-        return true;
     }
 
     /**
@@ -214,10 +213,13 @@ abstract class RichSectionConfigurator extends DefaultSectionConfigurator
             $this->itemsRepeater('rows', __('capell-layout-builder::sections.form.rows'), [
                 TextInput::make('label')
                     ->label(__('capell-admin::form.label'))
-                    ->required(),
+                    // A row written for a table has cells and no label.
+                    ->required(fn (Get $get): bool => blank($get('cells'))),
                 TextInput::make('values')
                     ->label(__('capell-layout-builder::sections.form.values'))
                     ->helperText(__('capell-layout-builder::sections.generic.comparison_values_helper')),
+                // A table keeps its rows under the same name; its words must survive a save made as a comparison.
+                Hidden::make('cells'),
             ]),
         ];
     }
@@ -310,10 +312,7 @@ abstract class RichSectionConfigurator extends DefaultSectionConfigurator
                 TextInput::make('url')
                     ->label(__('capell-admin::form.url')),
             ]),
-            Select::make('columns')
-                ->label(__('capell-layout-builder::sections.form.columns'))
-                ->options($this->columnOptions())
-                ->default('3'),
+            $this->columnsSelect('3'),
         ];
     }
 
@@ -332,10 +331,7 @@ abstract class RichSectionConfigurator extends DefaultSectionConfigurator
                 TextInput::make('url')
                     ->label(__('capell-admin::form.url')),
             ]),
-            Select::make('columns')
-                ->label(__('capell-layout-builder::sections.form.columns'))
-                ->options($this->columnOptions())
-                ->default('4'),
+            $this->columnsSelect('4'),
         ];
     }
 
@@ -388,10 +384,7 @@ abstract class RichSectionConfigurator extends DefaultSectionConfigurator
                     ->label(__('capell-layout-builder::sections.form.description'))
                     ->rows(2),
             ]),
-            Select::make('columns')
-                ->label(__('capell-layout-builder::sections.form.columns'))
-                ->options($this->columnOptions())
-                ->default('4'),
+            $this->columnsSelect('4'),
         ];
     }
 
@@ -413,7 +406,11 @@ abstract class RichSectionConfigurator extends DefaultSectionConfigurator
                 TextInput::make('cells')
                     ->label(__('capell-layout-builder::sections.form.cells'))
                     ->helperText(__('capell-layout-builder::sections.generic.table_cells_helper'))
-                    ->required(),
+                    // A row written for a comparison has no cells, and must not stop the section being saved.
+                    ->required(fn (Get $get): bool => blank($get('label')) && blank($get('values'))),
+                // A comparison keeps its rows under the same name; their words must survive a save made as a table.
+                Hidden::make('label'),
+                Hidden::make('values'),
             ]),
         ];
     }
@@ -456,10 +453,7 @@ abstract class RichSectionConfigurator extends DefaultSectionConfigurator
                 TextInput::make('url')
                     ->label(__('capell-admin::form.url')),
             ]),
-            Select::make('columns')
-                ->label(__('capell-layout-builder::sections.form.columns'))
-                ->options($this->columnOptions())
-                ->default('3'),
+            $this->columnsSelect('3'),
         ];
     }
 
@@ -484,11 +478,29 @@ abstract class RichSectionConfigurator extends DefaultSectionConfigurator
     }
 
     /**
+     * A comparison keeps its list of columns under the same name. While a section holds that list, a save without a number of
+     * columns keeps the list, so the list is still there when the section is a comparison again.
+     */
+    private function columnsSelect(string $default): Select
+    {
+        return Select::make('columns')
+            ->label(__('capell-layout-builder::sections.form.columns'))
+            ->options($this->columnOptions())
+            ->default($default)
+            ->dehydrateStateUsing(function (Select $component, mixed $state): mixed {
+                $record = $component->getRecord();
+                $stored = $record instanceof SectionModel ? data_get($record->meta, 'columns') : null;
+
+                return is_array($stored) && (blank($state) || is_array($state)) ? $stored : $state;
+            });
+    }
+
+    /**
      * @param  array<int, Component>  $schema
      */
     private function itemsRepeater(string $name, string $label, array $schema): Repeater
     {
-        return Repeater::make($name)
+        return SectionItemsRepeater::make($name)
             ->label($label)
             ->schema($schema)
             ->columnSpanFull()

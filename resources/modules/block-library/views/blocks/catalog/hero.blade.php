@@ -9,6 +9,9 @@
     $headingLevel = \Capell\BlockLibrary\Enums\BlockHeadingLevel::tryFrom((string) ($meta['heading_level'] ?? ''))?->value ?? 'h1';
     $buttonLabel = filled($meta['button_label'] ?? null) ? $meta['button_label'] : __('capell-layout-builder::blocks.buttons.read_more');
     $onMedia = $layout === 'media';
+    // A link without words or an address is not drawn, so it must not leave an empty row behind either.
+    $actions = array_filter(is_array($meta['actions'] ?? null) ? $meta['actions'] : [], static fn (mixed $action): bool => filled($action['label'] ?? null)
+        && filled(($action['type'] ?? '') === 'public_action' ? ($action['public_action_key'] ?? null) : ($action['url'] ?? null)));
 @endphp
 
 @include('capell-block-library::blocks.tokens')
@@ -52,6 +55,15 @@
             'text-right' => $layout === 'centered' && $alignment === 'end',
         ])
     >
+        {{-- A section's own picture shows in every layout; a block's centred layout is words only. --}}
+        @if ($layout === 'centered' && ($meta['shows_picture'] ?? false) === true)
+            <x-capell-block-library::picture
+                :image="$image"
+                :url="$url"
+                style="display:inline-block;max-width:min(100%,48rem);width:auto;height:auto;max-height:28rem;object-fit:contain;margin-bottom:1.5rem;border-radius:var(--capell-block-radius,0.625rem)"
+            />
+        @endif
+
         @if ($title)
             <{{ $headingLevel }}
                 class="text-4xl font-[family-name:var(--capell-block-font-display,inherit)] font-bold tracking-tight md:text-5xl"
@@ -71,6 +83,18 @@
             </div>
         @endif
 
+        @if ($actions !== [])
+            <div
+                @class([
+                    'mt-8 flex flex-wrap gap-3',
+                    'justify-center' => $layout === 'centered' && $alignment === 'center',
+                    'justify-end' => $layout === 'centered' && $alignment === 'end',
+                ])
+            >
+                @include('capell-block-library::blocks.actions', ['actions' => $actions])
+            </div>
+        @endif
+
         @if ($url)
             <a
                 href="{{ $url }}"
@@ -83,16 +107,21 @@
 
     @if ($layout === 'split')
         <figure class="h-full">
-            <img
-                src="{{ $image['url'] }}"
-                alt="{{ $image['alt'] ?? '' }}"
-                @if (is_int($image['width'] ?? null) && is_int($image['height'] ?? null))
-                    width="{{ $image['width'] }}"
-                    height="{{ $image['height'] }}"
-                @endif
-                fetchpriority="high"
-                class="block h-full min-h-64 w-full object-cover"
-            />
+            <x-capell-block-library::picture-link
+                :url="$url"
+                class="h-full"
+            >
+                <img
+                    src="{{ $image['url'] }}"
+                    alt="{{ $image['alt'] ?? '' }}"
+                    @if (is_int($image['width'] ?? null) && is_int($image['height'] ?? null))
+                        width="{{ $image['width'] }}"
+                        height="{{ $image['height'] }}"
+                    @endif
+                    fetchpriority="high"
+                    class="block h-full min-h-64 w-full object-cover"
+                />
+            </x-capell-block-library::picture-link>
         </figure>
     @endif
 </section>

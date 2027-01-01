@@ -36,7 +36,28 @@ final class BlockThemeTokens implements ProvidesCspHashSources
         . '--capell-block-measure:var(--capell-measure,68ch);'
         . '--capell-block-shadow:var(--capell-shadow,0 10px 15px -3px rgb(0 0 0/10%));'
         . '--capell-block-heading-tracking:var(--capell-heading-tracking,normal);'
-        . '}';
+        . '}'
+        // The typography styles bring a dark grey of their own, which cannot be read on a dark page.
+        . '.section .prose{color:var(--capell-block-ink);--tw-prose-body:var(--capell-block-ink);--tw-prose-headings:var(--capell-block-ink);'
+        . '--tw-prose-lead:var(--capell-block-ink);--tw-prose-links:var(--capell-block-ink);--tw-prose-bold:var(--capell-block-ink);'
+        . '--tw-prose-counters:var(--capell-block-ink-muted);--tw-prose-bullets:var(--capell-block-ink-muted);--tw-prose-quotes:var(--capell-block-ink);'
+        . '--tw-prose-captions:var(--capell-block-ink-muted);--tw-prose-code:var(--capell-block-ink)}'
+        // A content block with its picture: above or below the words, and beside them from a medium width on.
+        . '.capell-block{display:grid;grid-template-columns:minmax(0,1fr);gap:1.5rem;align-items:start;margin-bottom:1.5rem}'
+        . '.capell-block img{display:block;max-width:100%;height:auto;margin:0;border-radius:var(--capell-block-radius,0.625rem)}'
+        // "Full width" in the editor, for a picture that is smaller than the column too.
+        . '.capell-block-top img,.capell-block-bottom img{width:100%}'
+        . '.capell-block-words>:first-child{margin-top:0}.capell-block-words>:last-child{margin-bottom:0}'
+        . '@media(min-width:48rem){.capell-block-left{grid-template-columns:minmax(0,1fr) minmax(0,2fr)}.capell-block-right{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}'
+        . '.capell-block-left>div,.capell-block-right>div{grid-row:1}.capell-block-left>.capell-block-pictures,.capell-block-right>.capell-block-words{grid-column:1}'
+        . '.capell-block-left>.capell-block-words,.capell-block-right>.capell-block-pictures{grid-column:2}'
+        . '.capell-block-left img,.capell-block-right img{width:100%}}'
+        // Sections start where the page's header and title do: on the theme's column and gutter where it names them,
+        // and otherwise on the steps the default theme takes.
+        . '.capell-sections{box-sizing:border-box;width:100%;margin-inline:auto;max-width:var(--site-column,none);color:var(--capell-block-ink);'
+        . 'padding:calc(1.5rem*var(--capell-block-density,1)) var(--site-gutter,6%)}'
+        . '@media(min-width:80rem){.capell-sections{max-width:var(--site-column,80rem);padding-inline:var(--site-gutter,2rem)}}'
+        . '@media(min-width:96rem){.capell-sections{max-width:var(--site-column,96rem)}}';
 
     #[Override]
     public function scriptHashSources(): array

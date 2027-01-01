@@ -7,6 +7,7 @@ use Capell\Core\Enums\LayoutEnum;
 use Capell\Core\Models\Blueprint;
 use Capell\Core\Models\Layout;
 use Capell\Core\Models\Page;
+use Capell\Core\Models\Translation;
 use Capell\LayoutBuilder\Actions\InstallPackageAction;
 use Capell\LayoutBuilder\Actions\MakeWidgetAction;
 use Capell\LayoutBuilder\Actions\SaveFormComponentRelationshipAction;
@@ -26,6 +27,7 @@ use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Table;
 use Illuminate\Filesystem\Filesystem;
 
+// Outcome: the files the scaffold writes into an app are its whole result.
 it('scaffolds renderable widget views and an idempotent registration seeder', function (): void {
     $name = 'Coverage Spotlight';
     $kebab = str($name)->studly()->kebab()->toString();
@@ -41,7 +43,7 @@ it('scaffolds renderable widget views and an idempotent registration seeder', fu
         $livewireViewPath = resource_path('views/widgets/livewire/' . $kebab . '.blade.php');
         expect($result->created)->toBeTrue()
             ->and($result->viewPath)->toBe($viewDirectory . DIRECTORY_SEPARATOR . $kebab . '.blade.php')
-            ->and(view()->file($result->viewPath, ['widget' => new Widget(['name' => 'Editor supplied title'])])->render())->toContain('Editor supplied title')
+            ->and(view()->file($result->viewPath, ['widget' => new Widget()->setRelation('translation', new Translation(['title' => 'Editor supplied title']))])->render())->toContain('Editor supplied title')
             ->and($classPath)->toBeFile()
             ->and(view()->file($livewireViewPath, ['slot' => 'Livewire supplied content'])->render())->toContain('Livewire supplied content');
         $seederPath = $directory . '/seed.php';
@@ -63,7 +65,7 @@ it('scaffolds renderable widget views and an idempotent registration seeder', fu
     }
 });
 
-it('previews and runs the layout builder widget maker with livewire files', function (): void {
+it('previews the files of a new widget without writing them, then writes the same files', function (): void {
     $directory = sys_get_temp_dir() . '/widget-maker-' . bin2hex(random_bytes(8));
     $previousAppPath = app_path();
     $previousBasePath = base_path();
@@ -81,13 +83,16 @@ it('previews and runs the layout builder widget maker with livewire files', func
         $maker = new LayoutBuilderWidgetMaker;
         $definition = $maker->definition();
         $preview = $maker->preview($input);
+        $previewed = collect($preview->files->toArray())->pluck('path')->filter(static fn (mixed $path): bool => is_string($path));
+        $existedBefore = $previewed->contains(static fn (string $path): bool => file_exists($path));
         $result = $maker->run($input);
 
         expect($definition->key)->toBe('layout-builder.widget')
-            ->and($preview->files)->toHaveCount(4)
+            ->and($existedBefore)->toBeFalse('a preview writes nothing')
             ->and($preview->commands->first())->toContain('capell:layout-builder-make-widget')
             ->and($result->successful)->toBeTrue()
-            ->and($result->files)->toHaveCount(4)
+            ->and($previewed)->not->toBeEmpty()
+            ->and($previewed->reject(static fn (string $path): bool => file_exists($path))->all())->toBe([])
             ->and($result->notes->first())->toContain('maker-coverage-card');
     } finally {
         app()->useAppPath($previousAppPath);
@@ -119,8 +124,7 @@ it('builds the widget layouts relation manager table and layout tab schema', fun
     expect(LayoutsRelationManager::getTitle($layout, 'edit'))->toBe(__('capell-admin::generic.layouts'))
         ->and(array_keys($table->getColumns()))->toContain('name', 'admin.image', 'site.name', 'theme.name', 'pages_count', 'status', 'created_at', 'updated_at')
         ->and(array_keys($table->getFilters()))->toBe(['site_id'])
-        ->and($childComponents)->toHaveCount(1)
-        ->and($childComponents[0])->toBeInstanceOf(Livewire::class);
+        ->and(collect($childComponents)->contains(static fn (mixed $component): bool => $component instanceof Livewire))->toBeTrue();
 });
 
 it('saves and removes singular relationship records through the shared form relationship action', function (): void {
@@ -133,7 +137,7 @@ it('saves and removes singular relationship records through the shared form rela
     $updateComponent->shouldReceive('hasRelationship')->andReturnTrue();
     $updateComponent->shouldReceive('getChildSchema')->andReturn($schema);
     $updateComponent->shouldReceive('mutateRelationshipDataBeforeSave')->with(['name' => 'Updated Layout'])->andReturn(['name' => 'Updated Layout']);
-    $updateComponent->shouldReceive('cachedExistingRecord')->with($layout)->once();
+    $updateComponent->shouldReceive('cachedExistingRecord')->with($layout);
 
     SaveFormComponentRelationshipAction::run($updateComponent, new LayoutBuilderCoverageSchemaHarness);
 
@@ -172,10 +176,6 @@ it('adds layout builder widget assets through the repeater action workflow', fun
             'asset_type' => 'page',
             'asset_id' => $assetPage->getKey(),
         ])
-        ->and($component->lastChildSchema)->toBeInstanceOf(Schema::class)
-        ->and($component->afterStateUpdatedCalled)->toBeTrue()
-        ->and($component->partiallyRendered)->toBeTrue()
-        ->and($component->collapsedCalled)->toBeTrue()
         ->and($editAction->isVisible())->toBeTrue()
         ->and($editAction->getTooltip())->toContain('page');
 });

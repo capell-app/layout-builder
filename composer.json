@@ -12,19 +12,18 @@
     "license": "MIT",
     "require": {
         "php": "^8.4",
-        "capell-app/admin": "^1.0.100",
-        "capell-app/core": "^1.0.100",
+        "capell-app/admin": "^1.0.101",
+        "capell-app/core": "^1.0.101",
         "capell-app/frontend": "^1.0.81"
     },
     "conflict": {
         "capell-app/access-gate": "<1.0.65",
-        "capell-app/ai-orchestrator": "<1.0.63",
+        "capell-app/ai-orchestrator": "<1.0.64",
         "capell-app/publishing-studio": "<1.0.69"
     },
     "suggest": {
         "capell-app/ai-orchestrator": "Adds AI-assisted layout planning through AI Orchestrator.",
         "capell-app/filament-peek": "Keeps unsaved layout changes visible in Filament Peek previews.",
-        "capell-app/frontend-authoring": "Adds authenticated in-page layout authoring.",
         "capell-app/html-cache": "Clears cached pages that show a widget when the widget changes.",
         "capell-app/navigation": "Adds navigation widgets and demo navigation menus.",
         "capell-app/publishing-studio": "Connects layout snapshots to publishing workflows.",

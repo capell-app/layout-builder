@@ -39,7 +39,7 @@ final class ResolveWidgetPickerPreviewAction
 
         $component = $widget->getMetaComponent();
         $registry = resolve(WidgetPickerCopyRegistry::class);
-        $copy = $registry->forComponent($component);
+        $copy = $registry->forWidget($widget->key, $component);
 
         $imageUrl = $withImage ? GetLayoutPreviewImageUrlAction::run($previewWidget) : null;
         $blueprint = $widget->relationLoaded('blueprint') ? $widget->getRelation('blueprint') : null;
@@ -71,6 +71,7 @@ final class ResolveWidgetPickerPreviewAction
             disabled: $widget->status === false,
             description: $this->description($widget, $blueprint, $copy['description'] ?? null),
             words: trim(implode(' ', [$copy['words'] ?? '', $name, str_replace('-', ' ', (string) $widget->key)])),
+            source: $copy['source'] ?? null,
         );
     }
 

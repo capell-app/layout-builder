@@ -184,7 +184,7 @@ it('draws the last good value in the place of one that cannot be saved', functio
     ['component' => $component, 'row' => $row] = canvasWithOpenPanel();
     $button = 'inspectorWidgetData.meta.actions.new';
 
-    $component->set('inspectorWidgetData.name', '')->set($row, 'First words')->call('drawInspector', false, true)->assertHasNoErrors();
+    $component->set($row, 'First words')->call('drawInspector', false, true)->assertHasNoErrors();
     expect(drawnCanvas($component))->toContain('First words');
 
     // A new button is left out while it has no address, then keeps the last one that was right.

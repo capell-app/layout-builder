@@ -14,7 +14,6 @@ use Illuminate\Database\Eloquent\Factories\Sequence;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
 
-use function Pest\Laravel\assertDatabaseHas;
 use function Pest\Laravel\assertSoftDeleted;
 use function Pest\Livewire\livewire;
 
@@ -111,79 +110,40 @@ test('can sort sections', function (): void {
 });
 
 test('can replicate sections', function (): void {
-    $section = Section::factory()->create();
+    $section = Section::factory()->create(['name' => 'Opening hours']);
 
-    livewire(ListSections::class)
-        ->assertSuccessful()
-        ->assertCountTableRecords(1);
+    livewire(ListSections::class)->callTableAction('replicate', $section);
 
-    $replica = $section->replicate();
-    $replica->name = $section->name . ' (copy)';
-    $replica->save();
-
-    livewire(ListSections::class)
-        ->assertSuccessful()
-        ->assertCountTableRecords(2);
-
-    assertDatabaseHas('sections', [
-        'name' => $section->name . ' (copy)',
-    ]);
+    expect(Section::query()->count())->toBe(2)
+        ->and(Section::query()->whereKey($section->getKey())->value('name'))->toBe('Opening hours');
 });
 
 test('can delete section', function (): void {
-    $section = Section::factory()->create();
+    [$section, $kept] = Section::factory()->count(2)->create()->all();
 
     livewire(ListSections::class)
-        ->assertSuccessful()
-        ->assertCountTableRecords(1);
-
-    $section->delete();
-
-    livewire(ListSections::class)
-        ->assertSuccessful()
-        ->assertCountTableRecords(0);
+        ->callTableAction('delete', $section)
+        ->assertCanSeeTableRecords([$kept])
+        ->assertCanNotSeeTableRecords([$section]);
 
     assertSoftDeleted($section, ['id' => $section->id]);
 });
 
 test('can group delete sections', function (): void {
-    $sections = Section::factory()->count(5)->create();
+    $sections = Section::factory()->count(3)->create();
+    $chosen = $sections->take(2);
 
-    livewire(ListSections::class)
-        ->assertSuccessful()
-        ->assertCountTableRecords(5);
+    livewire(ListSections::class)->callTableBulkAction('delete', $chosen);
 
-    $sections->each->delete();
-
-    foreach ($sections as $section) {
-        assertSoftDeleted($section, ['id' => $section->id]);
-    }
+    expect(Section::query()->pluck('id')->all())->toBe([$sections->last()?->getKey()]);
 });
 
 test('can select all records', function (): void {
+    $sections = Section::factory()->count(3)->create();
+
     livewire(ListSections::class)
-        ->assertSuccessful()
         ->call('getAllSelectableTableRecordKeys')
-        ->assertSuccessful();
-});
-
-test('can create section', function (): void {
-    Blueprint::factory()->type(LayoutTypeEnum::Section)->create();
-
-    $newData = Section::factory()->make();
-
-    livewire(ListSections::class)
-        ->assertSuccessful()
-        ->assertCountTableRecords(0);
-
-    Section::query()->create([
-        'name' => $newData->name,
-        'blueprint_id' => Blueprint::query()->where('type', LayoutTypeEnum::Section)->value('id'),
-    ]);
-
-    assertDatabaseHas(Section::class, [
-        'name' => $newData->name,
-    ]);
+        ->assertReturned(fn (array $keys): bool => collect($keys)->map(static fn (int|string $key): int => (int) $key)->sort()->values()->all() === $sections->pluck('id')->sort()->values()->all());
 });
 
 test('can filter by parent', function (): void {
@@ -201,25 +161,29 @@ test('can filter by parent', function (): void {
 test('can filter by blueprint', function (): void {
     $blueprint = Blueprint::factory()->type(LayoutTypeEnum::Section)->create();
     $sections = Section::factory()->count(3)->blueprint($blueprint)->create();
+    $other = Section::factory()->blueprint(Blueprint::factory()->type(LayoutTypeEnum::Section)->create())->create();
 
     livewire(ListSections::class)
         ->assertSuccessful()
-        ->assertCountTableRecords(3)
+        ->assertCountTableRecords(4)
         ->filterTable('blueprint_id', $blueprint->id)
         ->assertCountTableRecords(3)
-        ->assertCanSeeTableRecords($sections);
+        ->assertCanSeeTableRecords($sections)
+        ->assertCanNotSeeTableRecords([$other]);
 });
 
 test('can filter by site', function (): void {
     $site = Site::factory()->create();
     $sections = Section::factory()->count(3)->site($site)->create();
+    $other = Section::factory()->site(Site::factory()->create())->create();
 
     livewire(ListSections::class)
         ->assertSuccessful()
-        ->assertCountTableRecords(3)
+        ->assertCountTableRecords(4)
         ->filterTable('site_id', $site->id)
         ->assertCountTableRecords(3)
-        ->assertCanSeeTableRecords($sections);
+        ->assertCanSeeTableRecords($sections)
+        ->assertCanNotSeeTableRecords([$other]);
 });
 
 test('can filter by language', function (): void {

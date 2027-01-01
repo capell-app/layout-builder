@@ -281,14 +281,14 @@ it('saves no widget settings from the panel while someone else holds the page', 
     $page = ItemForm::pageShowing($site, ItemForm::section($site), 'hero');
     test()->actingAsAdmin();
 
-    $open = $panel($page)->set('inspectorWidgetData.name', 'Typed name');
+    $open = $panel($page)->set('inspectorWidgetData.meta.actions', ['new' => ['label' => 'Book', 'type' => 'link', 'url' => 'https://example.com/book']]);
     ContentLock::query()->delete();
     AcquireContentLockAction::run($page, test()->createUser());
 
     $open->call('saveInspectorWidget')
         ->assertNotified(__('capell-layout-builder::message.inspector_words_page_locked'));
 
-    expect(Widget::query()->where('key', 'hero')->value('name'))->toBe('hero');
+    expect(data_get(Widget::query()->where('key', 'hero')->sole(), 'meta.actions'))->toBeEmpty();
 });
 
 it('saves no words when workspaces were switched on or off after the panel was opened', function (bool $openedOn) use ($panel, $path, $editorOfSections): void {
@@ -336,7 +336,7 @@ it('offers the settings of a widget only to someone who may change them everywhe
     ItemForm::actAs(test()->createUser(), $site, [...$editorOfSections, ['update', 'Layout']]);
     $note = __('capell-layout-builder::message.inspector_settings_out_of_reach');
 
-    $open = $panel($page)->assertDontSee($note)->assertSee(__('capell-layout-builder::generic.inspector_look'));
+    $open = $panel($page)->assertDontSee($note)->assertSee(__('capell-layout-builder::generic.inspector_buttons'));
     expect($open->get('inspectorWidgetData'))->not->toBeNull();
     $open->set($path($open), 'Typed');
 
@@ -399,14 +399,14 @@ it('saves neither the words nor the settings when the words are refused', functi
         : PublishingStudioSettings::fake(['workspaces_enabled' => false, 'approvals' => null]);
 
     $open->set($path($open), 'Typed')
-        ->set('inspectorWidgetData.meta.size', 'sm')
+        ->set('inspectorWidgetData.meta.actions', ['new' => ['label' => 'Book', 'type' => 'link', 'url' => 'https://example.com/book']])
         ->call('saveInspector', true, true)
         ->assertNotified();
 
     expect(ItemForm::title($section))->toBe('Live title')
-        ->and(data_get(Widget::query()->where('key', 'hero')->first(), 'meta.size'))->toBeNull()
+        ->and(data_get(Widget::query()->where('key', 'hero')->first(), 'meta.actions'))->toBeEmpty()
         ->and($open->get($path($open)))->toBe('Typed')
-        ->and($open->get('inspectorWidgetData.meta.size'))->toBe('sm');
+        ->and(array_column((array) $open->get('inspectorWidgetData.meta.actions'), 'label'))->toBe(['Book']);
 })->with(['a colleague changed the text', 'workspaces were switched off']);
 
 it('says that a section in a separate copy stays shared, which it does', function () use ($path, $withoutDrafts): void {
@@ -423,13 +423,13 @@ it('says that a section in a separate copy stays shared, which it does', functio
 
     $builder->callMountedAction()->call('openInspectorWidget', 'main', 0)->assertSetStrict('inspectorAssetIndex', 0);
     $builder->set($path($builder), 'Changed in the copy')
-        ->set('inspectorWidgetData.meta.size', 'sm')
+        ->set('inspectorWidgetData.meta.actions', ['new' => ['label' => 'Book', 'type' => 'link', 'url' => 'https://example.com/book']])
         ->call('saveInspector', true, true)
         ->assertHasNoErrors();
 
     $copy = Widget::query()->whereKey($builder->get('inspectorWidgetId'))->sole();
     expect($copy->is($original))->toBeFalse()
-        ->and(data_get($copy, 'meta.size'))->toBe('sm')
-        ->and(data_get($original->fresh(), 'meta.size'))->toBeNull()
+        ->and(data_get($copy, 'meta.actions.0.label'))->toBe('Book')
+        ->and(data_get($original->fresh(), 'meta.actions'))->toBeEmpty()
         ->and(ItemForm::title($section))->toBe('Changed in the copy');
 });

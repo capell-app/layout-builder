@@ -21,16 +21,12 @@ use Capell\Core\Facades\CapellCore;
 use Capell\Core\Models\Blueprint;
 use Capell\Core\Models\Page;
 use Capell\LayoutBuilder\Filament\Components\Forms\AssetTypeSelect;
-use Capell\LayoutBuilder\Models\Widget;
 use Capell\LayoutBuilder\Models\WidgetAsset;
-use Capell\LayoutBuilder\Support\Assets\PlaceableAssets;
-use Filament\Actions\Action;
+use Capell\LayoutBuilder\Support\ContentRights\OtherSites;
 use Filament\Actions\ActionGroup;
-use Filament\Actions\CreateAction;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Forms\Components\Select;
-use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Resources\Resource as FilamentResource;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Tables\Columns\TextColumn;
@@ -40,9 +36,7 @@ use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Validation\ValidationException;
 use Override;
-use RuntimeException;
 use Throwable;
 
 class WidgetAssetsTable implements TableConfigurator
@@ -51,7 +45,7 @@ class WidgetAssetsTable implements TableConfigurator
     public static function configure(Table $table): Table
     {
         return $table
-            ->modifyQueryUsing(fn (Builder $query): Builder => $query->with(['asset', 'pageable']))
+            ->modifyQueryUsing(fn (Builder $query): Builder => $query->with(['asset', 'pageable'])->afterQuery(OtherSites::rows(...)))
             ->reorderable('order')
             ->heading(__('capell-layout-builder::heading.widget_page_assets'))
             ->description(__('capell-layout-builder::generic.widget_page_assets_description'))
@@ -72,11 +66,9 @@ class WidgetAssetsTable implements TableConfigurator
                 ])
                     ->color('gray'),
             ])
-            ->headerActions([
-                self::createResourcesAction(),
-            ])
             ->toolbarActions([
                 DeleteBulkAction::make()
+                    ->authorizeIndividualRecords('delete')
                     ->modalHeading(__('capell-layout-builder::widget_asset.delete_bulk_modal.heading'))
                     ->modalDescription(__('capell-layout-builder::widget_asset.delete_bulk_modal.description')),
             ]);
@@ -254,43 +246,6 @@ class WidgetAssetsTable implements TableConfigurator
                     };
                 }),
         ];
-    }
-
-    private static function createResourcesAction(): Action
-    {
-        return CreateAction::make()
-            ->label(__('capell-layout-builder::button.add_asset'))
-            ->color('primary')
-            ->successNotificationTitle(__('capell-layout-builder::message.asset_added'))
-            ->using(function (array $data, RelationManager $livewire): Model {
-                $assetIds = $data['asset_id'] ?? null;
-                $assetType = $data['asset_type'] ?? null;
-
-                throw_if(! is_array($assetIds) || $assetIds === [], RuntimeException::class, 'No asset selected');
-                throw_if(! is_string($assetType) || $assetType === '', RuntimeException::class, 'No asset type selected');
-
-                $ownerRecord = $livewire->getOwnerRecord();
-
-                throw_if(! $ownerRecord instanceof Widget, RuntimeException::class, 'Widget assets can only be attached to widgets.');
-
-                // The browser can send any id, so each one is checked before any is stored.
-                if (count(PlaceableAssets::accepted($assetType, $assetIds, siteId: null, workspaceId: null)) !== count($assetIds)) {
-                    throw ValidationException::withMessages(['asset_id' => __('capell-layout-builder::message.item_cannot_be_used')]);
-                }
-
-                $createdAsset = null;
-
-                foreach ($assetIds as $assetId) {
-                    $createdAsset = $ownerRecord->assets()->create([
-                        'asset_id' => $assetId,
-                        'asset_type' => $assetType,
-                    ]);
-                }
-
-                throw_if(! $createdAsset instanceof Model, RuntimeException::class, 'No asset was created.');
-
-                return $createdAsset;
-            });
     }
 
     private static function buildLookupKey(string $pageableType, int $pageableId): string

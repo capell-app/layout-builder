@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Capell\LayoutBuilder\Filament\Resources\Widgets\Pages;
 
 use Capell\Admin\Filament\Concerns\HasConfigurableFormActionPosition;
+use Capell\Admin\Filament\Concerns\KeepsTypedWork;
 use Capell\Admin\Support\AdminSurfaceLookup;
 use Capell\LayoutBuilder\Enums\ResourceEnum;
 use Filament\Actions\Action;
@@ -15,6 +16,7 @@ use Override;
 class CreateWidget extends CreateRecord
 {
     use HasConfigurableFormActionPosition;
+    use KeepsTypedWork;
 
     /** @return class-string<resource> */
     #[Override]

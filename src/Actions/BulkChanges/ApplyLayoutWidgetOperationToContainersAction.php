@@ -8,6 +8,7 @@ use Capell\LayoutBuilder\Data\LayoutBulkWidgetOperationData;
 use Capell\LayoutBuilder\Data\LayoutBulkWidgetOperationResultData;
 use Capell\LayoutBuilder\Enums\LayoutBulkWidgetOperationType;
 use Capell\LayoutBuilder\Support\FreeWidgetNumber;
+use Capell\LayoutBuilder\Support\LayoutBulkChangeNote;
 use Lorisleiva\Actions\Concerns\AsFake;
 use Lorisleiva\Actions\Concerns\AsObject;
 
@@ -44,7 +45,7 @@ final class ApplyLayoutWidgetOperationToContainersAction
         $working = $this->stripInternalMoveIds($this->renumberOccurrences($working, $assetMoves));
 
         if ($working === $original) {
-            return new LayoutBulkWidgetOperationResultData($working, skippedReason: 'The operation did not change this layout.');
+            return new LayoutBulkWidgetOperationResultData($working, skippedReason: LayoutBulkChangeNote::store('unchanged'));
         }
 
         return new LayoutBulkWidgetOperationResultData(
@@ -120,11 +121,11 @@ final class ApplyLayoutWidgetOperationToContainersAction
         $target = $this->firstPositionForWidget($containers, $operation->targetWidgetKey);
 
         if ($source === []) {
-            return $this->skipped($containers, sprintf('Source widget [%s] was not found.', $operation->sourceWidgetKey));
+            return $this->skipped($containers, LayoutBulkChangeNote::store('widget_missing', ['widget' => $operation->sourceWidgetKey]));
         }
 
         if ($target === null) {
-            return $this->skipped($containers, sprintf('Target widget [%s] was not found.', (string) $operation->targetWidgetKey));
+            return $this->skipped($containers, LayoutBulkChangeNote::store('widget_missing', ['widget' => $operation->targetWidgetKey]));
         }
 
         $this->markMoved($containers, $source);
@@ -132,12 +133,12 @@ final class ApplyLayoutWidgetOperationToContainersAction
         $target = $this->firstPositionForWidget($containers, $operation->targetWidgetKey);
 
         if ($target === null) {
-            return $this->skipped($containers, sprintf('Target widget [%s] was removed by the operation.', (string) $operation->targetWidgetKey));
+            return $this->skipped($containers, LayoutBulkChangeNote::store('target_moves_too', ['widget' => $operation->targetWidgetKey]));
         }
 
         $this->insertWidgets($containers, $target['container'], $target['index'] + ($operation->placement === 'before' ? 0 : 1), $moved);
         $this->captureAssetMoves($moved, $target['container'], $assetMoves);
-        $changes[] = sprintf('Moved widget [%s] %s widget [%s].', $operation->sourceWidgetKey, $operation->placement, (string) $operation->targetWidgetKey);
+        $changes[] = LayoutBulkChangeNote::store($operation->placement === 'before' ? 'moves_before' : 'moves_after', ['widget' => $operation->sourceWidgetKey, 'target' => $operation->targetWidgetKey]);
 
         return null;
     }
@@ -152,12 +153,12 @@ final class ApplyLayoutWidgetOperationToContainersAction
         $source = $this->positionsForWidget($containers, $operation);
 
         if ($source === []) {
-            return $this->skipped($containers, sprintf('Source widget [%s] was not found.', $operation->sourceWidgetKey));
+            return $this->skipped($containers, LayoutBulkChangeNote::store('widget_missing', ['widget' => $operation->sourceWidgetKey]));
         }
 
         $removed = $this->removePositions($containers, $source);
         $this->captureAssetRemovals($removed, $assetRemovals);
-        $changes[] = sprintf('Removed widget [%s].', $operation->sourceWidgetKey);
+        $changes[] = LayoutBulkChangeNote::store('is_removed', ['widget' => $operation->sourceWidgetKey]);
 
         return null;
     }
@@ -173,18 +174,18 @@ final class ApplyLayoutWidgetOperationToContainersAction
         $target = $this->firstPositionForWidget($containers, $operation->targetWidgetKey);
 
         if ($source === null) {
-            return $this->skipped($containers, sprintf('Source widget [%s] was not found.', $operation->sourceWidgetKey));
+            return $this->skipped($containers, LayoutBulkChangeNote::store('widget_missing', ['widget' => $operation->sourceWidgetKey]));
         }
 
         if ($target === null) {
-            return $this->skipped($containers, sprintf('Target widget [%s] was not found.', (string) $operation->targetWidgetKey));
+            return $this->skipped($containers, LayoutBulkChangeNote::store('widget_missing', ['widget' => $operation->targetWidgetKey]));
         }
 
         $sourceWidget = $this->widgetAt($containers, $source['container'], $source['index']);
         $targetWidget = $this->widgetAt($containers, $target['container'], $target['index']);
 
         if ($sourceWidget === null || $targetWidget === null) {
-            return $this->skipped($containers, 'The source or target widget was removed by the operation.');
+            return $this->skipped($containers, LayoutBulkChangeNote::store('widget_missing', ['widget' => $operation->sourceWidgetKey]));
         }
 
         $sourceWidget[self::MOVE_ID] = bin2hex(random_bytes(6));
@@ -193,7 +194,7 @@ final class ApplyLayoutWidgetOperationToContainersAction
         $this->setWidgetAt($containers, $target['container'], $target['index'], $sourceWidget);
         $this->captureAssetMoves([$sourceWidget], $target['container'], $assetMoves);
         $this->captureAssetMoves([$targetWidget], $source['container'], $assetMoves);
-        $changes[] = sprintf('Swapped widgets [%s] and [%s].', $operation->sourceWidgetKey, (string) $operation->targetWidgetKey);
+        $changes[] = LayoutBulkChangeNote::store('change_places', ['widget' => $operation->sourceWidgetKey, 'target' => $operation->targetWidgetKey]);
 
         return null;
     }
@@ -208,13 +209,13 @@ final class ApplyLayoutWidgetOperationToContainersAction
         $targetContainer = $operation->targetContainerKey;
 
         if ($targetContainer === null || ! array_key_exists($targetContainer, $containers)) {
-            return $this->skipped($containers, sprintf('Target container [%s] was not found.', (string) $targetContainer));
+            return $this->skipped($containers, LayoutBulkChangeNote::store('area_missing', ['area' => $targetContainer]));
         }
 
         $source = $this->positionsForWidget($containers, $operation);
 
         if ($source === []) {
-            return $this->skipped($containers, sprintf('Source widget [%s] was not found.', $operation->sourceWidgetKey));
+            return $this->skipped($containers, LayoutBulkChangeNote::store('widget_missing', ['widget' => $operation->sourceWidgetKey]));
         }
 
         $this->markMoved($containers, $source);
@@ -222,12 +223,12 @@ final class ApplyLayoutWidgetOperationToContainersAction
         $insertIndex = $this->containerInsertIndex($containers, $targetContainer, $operation);
 
         if ($insertIndex === null) {
-            return $this->skipped($containers, sprintf('Target widget [%s] was not found in container [%s].', (string) $operation->targetWidgetKey, $targetContainer));
+            return $this->skipped($containers, LayoutBulkChangeNote::store('widget_missing_in_area', ['widget' => $operation->targetWidgetKey, 'area' => $targetContainer]));
         }
 
         $this->insertWidgets($containers, $targetContainer, $insertIndex, $moved);
         $this->captureAssetMoves($moved, $targetContainer, $assetMoves);
-        $changes[] = sprintf('Moved widget [%s] to container [%s].', $operation->sourceWidgetKey, $targetContainer);
+        $changes[] = LayoutBulkChangeNote::store('moves_to_area', ['widget' => $operation->sourceWidgetKey, 'area' => $targetContainer]);
 
         return null;
     }

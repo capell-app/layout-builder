@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace Capell\LayoutBuilder\Bridges\AiOrchestrator;
 
 use Capell\AIOrchestrator\Support\Ai\EditorText;
+use Capell\AIOrchestrator\Support\Assistant\AdminNames;
 use Capell\Core\Contracts\Pageable;
 use Capell\Core\Facades\CapellCore;
+use Capell\Core\Models\Page;
 use Capell\LayoutBuilder\Exceptions\LayoutNeedsPublishRightException;
 use Capell\LayoutBuilder\Livewire\Filament\LayoutBuilder;
 use Capell\LayoutBuilder\Livewire\Filament\Support\LayoutBuilderActionFactory;
@@ -110,7 +112,8 @@ final class PageWordsForAssistant
         $words = [];
 
         if ($headline !== null) {
-            $words[] = $this->mark(self::HEADLINE, new MarkedWords($widget, null, null, 'headline', $headline, $widget->name, $headlines->asStored($widget) ?? $headline));
+            // Visitors see the formatted form where there is one, so other plain words would change nothing for them.
+            $words[] = $headlines->storedFormatted($widget) !== null ? $headline : $this->mark(self::HEADLINE, new MarkedWords($widget, null, null, 'headline', $headline, $widget->name, $headlines->asStored($widget) ?? $headline));
         }
 
         $holder = $mayChange ? new MarkedWords($widget, null, null, '', '', $widget->name) : null;
@@ -124,8 +127,9 @@ final class PageWordsForAssistant
             }
 
             if ($item instanceof Pageable) {
-                // A linked page is shown by its name here and keeps its words on its own page.
-                $words = [...$words, ...array_slice($this->wordsOf($item), 0, 1)];
+                // A linked page is shown by its name here and keeps its words on its own page. Visitors do not see a link to
+                // a draft or private page, so its name stays here.
+                $words = [...$words, ...$this->isPublic($item) ? array_slice($this->wordsOf($item), 0, 1) : []];
 
                 continue;
             }
@@ -137,6 +141,13 @@ final class PageWordsForAssistant
         }
 
         return $words === [] ? [] : ['## Widget: ' . $widget->name, ...$words];
+    }
+
+    private function isPublic(Model $linked): bool
+    {
+        return $linked instanceof Page
+            && CapellCore::isPackageAvailable('capell-app/ai-orchestrator')
+            && new AdminNames()->isPublic($linked);
     }
 
     /**

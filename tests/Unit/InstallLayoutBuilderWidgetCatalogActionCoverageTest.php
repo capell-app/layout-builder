@@ -42,7 +42,9 @@ it('installs the full widget catalog with normalized enum metadata and translati
     $navigationTabsWidget = capell_test_instance(Widget::query()->firstWhere('key', 'widget-navigation-tabs'), Widget::class);
 
     expect($announcementWidget->component)->toBe(WidgetComponentEnum::AnnouncementBar->value)
-        ->and($announcementWidget->translations()->where('language_id', $language->getKey())->exists())->toBeTrue()
+        // Its box starts empty. The installed name stood in it, and visitors read that name.
+        ->and($announcementWidget->translations()->exists())->toBeFalse()
+        ->and(capell_test_instance(Widget::query()->firstWhere('key', 'gallery'), Widget::class)->translations()->where('language_id', $language->getKey())->exists())->toBeTrue()
         ->and($testimonialWidgetMeta['background_color'] ?? null)->toBe('gray')
         ->and($testimonialWidget->component)->toBe(WidgetComponentEnum::AssetTestimonials->value)
         ->and($navigationTabsWidget->component)->toBe(WidgetComponentEnum::NavigationTabs->value);

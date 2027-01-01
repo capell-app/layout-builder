@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Capell\LayoutBuilder\Filament\Components\Forms\Widget;
 
+use Capell\Core\Contracts\Pageable;
 use Capell\Core\Enums\PageTypeEnum;
 use Capell\LayoutBuilder\Livewire\Filament\LayoutBuilder;
 use Closure;
@@ -31,6 +32,8 @@ final class WidgetPart extends Section
 
     public const string GROUP = 'group';
 
+    public const string LANGUAGE = 'language';
+
     public const string GENERAL_PICTURE = 'general-picture';
 
     /** Names the stored address of the picture that a widget draws while nobody chose one for it. */
@@ -56,6 +59,16 @@ final class WidgetPart extends Section
         $part = self::closed($name, $fields, self::GROUP);
 
         return $when instanceof Closure ? self::onlyWhen($part, $when) : $part;
+    }
+
+    /**
+     * The same words in another language of the site.
+     *
+     * @param  list<Component>  $fields
+     */
+    public static function language(string $name, array $fields): self
+    {
+        return self::closed($name, $fields, self::LANGUAGE);
     }
 
     /**
@@ -92,7 +105,7 @@ final class WidgetPart extends Section
         return static function (LivewireComponent $livewire): bool {
             $page = $livewire instanceof LayoutBuilder && $livewire->inPageContext() ? $livewire->pageContext() : null;
 
-            return $page === null || data_get($page->getRelationValue('blueprint'), 'key') !== PageTypeEnum::Home->value;
+            return ! $page instanceof Pageable || data_get($page->getRelationValue('blueprint'), 'key') !== PageTypeEnum::Home->value;
         };
     }
 

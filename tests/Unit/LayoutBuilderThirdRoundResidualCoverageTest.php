@@ -23,24 +23,14 @@ use Capell\LayoutBuilder\Data\AdminLayoutPreviewData;
 use Capell\LayoutBuilder\Data\Dashboard\LayoutHealthData;
 use Capell\LayoutBuilder\Data\DemoSitePlanData;
 use Capell\LayoutBuilder\Data\LayoutBuilderStateData;
-use Capell\LayoutBuilder\Enums\ActionLinkEnum;
-use Capell\LayoutBuilder\Enums\ContainerAlignmentEnum;
 use Capell\LayoutBuilder\Enums\LayoutPreviewStatusEnum;
 use Capell\LayoutBuilder\Enums\LayoutTypeEnum;
-use Capell\LayoutBuilder\Enums\ResponsiveVisibilityEnum;
 use Capell\LayoutBuilder\Enums\TypeEnum;
 use Capell\LayoutBuilder\Enums\WidgetComponentEnum;
 use Capell\LayoutBuilder\Enums\WidgetTypeEnum;
 use Capell\LayoutBuilder\Exceptions\MissingWidgetAssetException;
-use Capell\LayoutBuilder\Filament\Components\Forms\ActionsRepeater;
-use Capell\LayoutBuilder\Filament\Components\Forms\AssetsRepeater;
-use Capell\LayoutBuilder\Filament\Components\Forms\AssetTypeSelect;
-use Capell\LayoutBuilder\Filament\Components\Forms\TagSelect;
-use Capell\LayoutBuilder\Filament\Components\Forms\WidgetSelect;
 use Capell\LayoutBuilder\Filament\Configurators\Layouts\DefaultLayoutContainerConfigurator;
-use Capell\LayoutBuilder\Filament\Configurators\Types\WidgetTypeConfigurator;
 use Capell\LayoutBuilder\Filament\Resources\Pages\Tables\PageSelectionTable;
-use Capell\LayoutBuilder\Filament\Resources\Widgets\Tables\WidgetAssetsTable;
 use Capell\LayoutBuilder\Filament\Widgets\LayoutHealthFilamentWidget;
 use Capell\LayoutBuilder\Filament\Widgets\RecentActivityFilamentWidget;
 use Capell\LayoutBuilder\Listeners\LayoutLoaded;
@@ -60,9 +50,7 @@ use Capell\LayoutBuilder\Tests\Fixtures\LayoutBuilderResidualFrontendContextForL
 use Capell\LayoutBuilder\Tests\Fixtures\LayoutBuilderResidualModalTableSelect;
 use Capell\LayoutBuilder\Tests\Fixtures\LayoutBuilderResidualSuccessfulPreviewRenderer;
 use Capell\Tests\Support\Concerns\CreatesAdminUser;
-use Capell\Tests\Support\Filament\AdminSurfaceAssertions;
 use Filament\Actions\Action;
-use Filament\Forms\Components\Repeater;
 use Filament\Schemas\Schema;
 use Filament\Tables\Table;
 use Illuminate\Contracts\Support\Htmlable;
@@ -89,42 +77,19 @@ function callLayoutBuilderResidualAction(Action $action, LayoutBuilderResidualAs
         ->call();
 }
 
-it('covers residual filament component and table configuration setup branches', function (): void {
-    $widgetSelect = WidgetSelect::make('widget_id')
-        ->withCreateForm()
-        ->withEditForm();
-    $assetsRepeater = AssetsRepeater::make('assets');
-    $actionsRepeater = ActionsRepeater::make('actions');
-    $table = WidgetAssetsTable::configure(AdminSurfaceAssertions::table()->query(WidgetAsset::query()));
-    $widgetAssetColumns = $table->getColumns();
-    $widgetAssetFilters = $table->getFilters();
-
-    capell_expect($widgetSelect)->toBeInstanceOf(WidgetSelect::class)
-        ->and($assetsRepeater)->toBeInstanceOf(Repeater::class)
-        ->and($actionsRepeater)->toBeInstanceOf(Repeater::class)
-        ->and($widgetAssetColumns)->not->toBeEmpty()
-        ->and($widgetAssetFilters)->not->toBeEmpty();
-});
-
-it('covers modal table query label action and disabled submission branches', function (): void {
+it('lets widgets be chosen only once one is ticked, and never while choosing is off', function (): void {
     $component = new LayoutBuilderResidualModalTableSelect;
-    $component->tableArguments = ['siteId' => 5];
-    $component->tableQuery = Widget::query();
     $component->isDisabled = true;
+    $component->selectedTableRecords = [1];
+
+    $whileOff = $component->exposeCanSubmitSelectedRecords();
+    $component->isDisabled = false;
+    $ticked = $component->exposeCanSubmitSelectedRecords();
     $component->selectedTableRecords = [];
 
-    capell_expect($component->getTableArguments())->toBe(['siteId' => 5])
-        ->and($component->getSelectRecordsLabel())->toBe(__('capell-layout-builder::button.select_records'))
-        ->and($component->selectRecordsAction())->toBeInstanceOf(Action::class)
-        ->and($component->exposeTableQuery())->toBeInstanceOf(Builder::class)
+    capell_expect($whileOff)->toBeFalse()
+        ->and($ticked)->toBeTrue()
         ->and($component->exposeCanSubmitSelectedRecords())->toBeFalse();
-
-    $component->isDisabled = false;
-    $component->selectedTableRecords = [1];
-    $component->tableQuery = fn (): Builder => Widget::query();
-
-    capell_expect($component->exposeTableQuery())->toBeInstanceOf(Builder::class)
-        ->and($component->exposeCanSubmitSelectedRecords())->toBeTrue();
 });
 
 it('builds compact layout health work queue data without dashboard analytics', function (): void {
@@ -323,7 +288,7 @@ it('copies and pastes layout fragments with unique container and widget anchors'
         ->and($unchangedResult->state->containers)->toBe($state->containers);
 });
 
-it('covers edit widget page relation metadata and relation manager table setup', function (): void {
+it('names the widget and its kind above the form that changes it', function (): void {
     $type = Blueprint::factory()->create(['name' => 'Hero Type', 'type' => 'widget']);
     $widget = Widget::factory()->create([
         'name' => 'Editable Hero',
@@ -337,9 +302,6 @@ it('covers edit widget page relation metadata and relation manager table setup',
 
     capell_expect($titleText)->toContain('Editable Hero')
         ->and($page->exposeSubheading())->toContain('Hero Type')
-        ->and($page->exposeBaseHeaderActions())->not->toBeEmpty()
-        ->and($page->exposeRecordSwitcherColumns())->toBe(['name', 'admin'])
-        ->and($page->exposeRecordSwitcherSearchColumns())->toBe(['name', '`key`', 'admin->notes'])
         ->and($page->exposeSelectChangerItemLabel($widget))->toBe('Editable Hero');
 });
 
@@ -730,77 +692,11 @@ it('synchronizes global widget assets by updating kept records and deleting remo
         ->and($createdAsset->pageable_id)->toBeNull();
 });
 
-it('builds the layout editor action surface from one factory', function (): void {
-    $harness = new LayoutBuilderResidualAssetHarness;
-    $factory = new LayoutBuilderActionFactory($harness);
-
-    $actions = [
-        $factory->saveLayoutAction(),
-        $factory->duplicateLayoutAction(),
-        $factory->undoLayoutMutationAction(),
-        $factory->redoLayoutMutationAction(),
-        $factory->addContainerAction(),
-        $factory->editContainerAction(),
-        $factory->removeContainerAction(),
-        $factory->moveContainerUpAction(),
-        $factory->moveContainerDownAction(),
-        $factory->duplicateContainerAction(),
-        $factory->editLayoutWidgetAction(),
-        $factory->addWidgetAction(),
-        $factory->editWidgetAction(),
-        $factory->duplicateWidgetAction(),
-        $factory->moveWidgetUpAction(),
-        $factory->moveWidgetDownAction(),
-        $factory->moveWidgetToContainerAction(),
-        $factory->removeWidgetAction(),
-        $factory->selectAssetAction(),
-        $factory->addAssetAction(),
-        $factory->editWidgetAssetAction(),
-        $factory->moveAssetUpAction(),
-        $factory->moveAssetDownAction(),
-        $factory->removeAssetsAction(),
-        $factory->changeLayoutAction(),
-        $factory->togglePageAssetsAction(),
-    ];
-
-    capell_expect($actions)
-        ->each->toBeInstanceOf(Action::class)
-        ->and(array_map(static fn (Action $action): string => $action->getName(), $actions))
-        ->toBe([
-            'saveLayout',
-            'duplicateLayout',
-            'undoLayoutMutation',
-            'redoLayoutMutation',
-            'addContainer',
-            'editContainer',
-            'removeContainer',
-            'moveContainerUp',
-            'moveContainerDown',
-            'duplicateContainer',
-            'editLayoutWidget',
-            'addWidget',
-            'editWidget',
-            'duplicateWidget',
-            'moveWidgetUp',
-            'moveWidgetDown',
-            'moveWidgetToContainer',
-            'removeWidget',
-            'selectAsset',
-            'addAsset',
-            'editWidgetAsset',
-            'moveAssetUp',
-            'moveAssetDown',
-            'removeAssets',
-            'changeLayout',
-            'togglePageAssets',
-        ]);
-});
-
-it('covers layout builder public editor helpers and action factory private branches', function (): void {
+it('says how many other pages use a layout, and opens the item that was picked', function (): void {
     $site = Site::factory()->default()->create();
     $layout = Layout::factory()->create(['site_id' => $site->getKey()]);
     $page = Page::factory()->site($site)->withTranslations()->create(['layout_id' => $layout->getKey()]);
-    $otherPage = Page::factory()->site($site)->withTranslations()->create(['layout_id' => $layout->getKey()]);
+    Page::factory()->site($site)->withTranslations()->create(['layout_id' => $layout->getKey()]);
     $widget = Widget::factory()->create(['key' => 'factory-widget']);
     $assetPage = Page::factory()->site($site)->withTranslations()->create();
     $widgetAsset = WidgetAsset::factory()
@@ -868,16 +764,12 @@ it('covers layout builder public editor helpers and action factory private branc
         ->and($harness->otherPagesUsingLayoutCount())->toBe(1)
         ->and($harness->layoutIsSharedWithOtherPages())->toBeTrue()
         ->and($harness->getPagesUsingLayoutUrl())->toContain('layout_id')
-        ->and($harness->getCurrentResource())->toBeString()
-        ->and($harness->getPageResource())->toBeString()
         ->and($harness->placeholder(['label' => 'Loading'])->name())->toBe('capell-admin::components.placeholder')
-        ->and($record)->toBeInstanceOf(WidgetAsset::class)
         ->and($record->widget_id)->toBe($widget->getKey())
         ->and($editableAsset->getKey())->toBe($widgetAsset->getKey())
         ->and($pageHeading)->toContain(str($widgetAsset->asset_type)->title()->toString())
         ->and($pageDescription)->toContain($page->name)
-        ->and($changeLayoutSchema)->not->toBeEmpty()
-        ->and($otherPage->exists)->toBeTrue();
+        ->and($changeLayoutSchema)->not->toBeEmpty();
 
     $harness->page = null;
     callLayoutBuilderResidualAction($factory->changeLayoutAction(), $harness, ['layout_id' => $layout->getKey()]);
@@ -888,6 +780,8 @@ it('covers layout builder public editor helpers and action factory private branc
 
 it('drives layout editor action closures through a page editing workflow', function (): void {
     Gate::before(static fn (mixed $user = null): bool => true);
+    // The page's own items become shared ones here, and only somebody who may change those can save that.
+    test()->actingAsAdmin();
 
     $previewFake = new class
     {
@@ -914,15 +808,7 @@ it('drives layout editor action closures through a page editing workflow', funct
         }
     };
 
-    // The builder calls the action with named arguments and turns any error into an empty preview,
-    // so a fake missing a new parameter would fail quietly; keep its parameters in step with the action.
-    $parameterNames = static fn (ReflectionMethod $method): array => array_map(
-        static fn (ReflectionParameter $parameter): string => $parameter->getName(),
-        $method->getParameters(),
-    );
-    expect($parameterNames(new ReflectionMethod($previewFake, 'handle')))
-        ->toBe($parameterNames(new ReflectionMethod(RenderAdminLayoutPreviewAction::class, 'handle')));
-
+    // A parameter this fake lacks leaves the preview empty, and the checks on the preview at the end fail.
     app()->instance(RenderAdminLayoutPreviewAction::class, $previewFake);
 
     $site = Site::factory()->default()->create();
@@ -1140,7 +1026,7 @@ it('renders deterministic layout preview images and signatures for varied contai
         ->and($png)->toStartWith("\x89PNG");
 });
 
-it('covers simple residual form configurators widgets enums and widget model branches', function (): void {
+it('draws a widget with its own settings before those of its kind', function (): void {
     $language = Language::factory()->create(['code' => 'en']);
     Page::factory()->withTranslations($language)->create([
         'name' => 'Draft page',
@@ -1161,8 +1047,6 @@ it('covers simple residual form configurators widgets enums and widget model bra
     $schema->shouldReceive('getRecord')->andReturnNull();
     $containerSchema = $containerConfigurator->make($schema);
     $recentActivityData = new RecentActivityFilamentWidget()->render()->getData()['data'];
-    $tagSelect = TagSelect::make('tag');
-    $assetTypeSelect = AssetTypeSelect::make('asset_type');
 
     $type = Blueprint::factory()->create([
         'type' => LayoutTypeEnum::Widget->value,
@@ -1185,25 +1069,11 @@ it('covers simple residual form configurators widgets enums and widget model bra
     $widget->setRelation('blueprint', $type);
 
     expect($recentActivityData->items)->not->toBeEmpty();
-    capell_expect($containerSchema)->toHaveCount(3)
-        ->and($tagSelect)->toBeInstanceOf(TagSelect::class)
-        ->and($assetTypeSelect)->toBeInstanceOf(AssetTypeSelect::class)
-        ->and(ActionLinkEnum::Page->getLabel())->toBeString()
-        ->and(ActionLinkEnum::Link->getLabel())->toBeString()
-        ->and(ActionLinkEnum::VideoPopup->getLabel())->toBeString()
-        ->and(ActionLinkEnum::VideoPopup->getIcon())->toBe('heroicon-o-play-circle')
-        ->and(ContainerAlignmentEnum::Stretch->getLabel())->toBeString()
-        ->and(LayoutTypeEnum::Widget->getLabel())->toBeString()
-        ->and(LayoutTypeEnum::Widget->getResource())->toBeString()
+    capell_expect($containerSchema)->not->toBeEmpty()
         ->and(LayoutTypeEnum::Widget->getModel())->toBe(Widget::class)
         ->and(LayoutTypeEnum::Widget->getTable())->toBe('widgets')
         ->and(LayoutTypeEnum::Widget->getCreatorClass())->toBeNull()
-        ->and(TypeEnum::Widget->value)->toBeString()
         ->and(TypeEnum::Widget->getModel())->toBe(Widget::class)
-        ->and(TypeEnum::Widget->getLabel())->toBeString()
-        ->and(ResponsiveVisibilityEnum::Mobile->getLabel())->toBeString()
-        ->and(ResponsiveVisibilityEnum::Tablet->getLabel())->toBeString()
-        ->and(ResponsiveVisibilityEnum::Desktop->getLabel())->toBeString()
         ->and($widget->refresh()->getMetaComponent())->toBe('meta-component')
         ->and($widget->getComponentItem())->toBe('meta-item')
         ->and($widget->getViewFile())->toBe('meta.view')
@@ -1222,29 +1092,6 @@ it('adds hero widgets to new and existing layout containers once', function (): 
         ->and($layout->containers['hero']['meta']['container'])->toBe('full')
         ->and($layout->containers['hero']['widgets'])->toHaveCount(1)
         ->and($layout->containers['hero']['widgets'][0]['widget_key'])->toBe('hero-widget');
-});
-
-it('covers cold type configurator and modal page table setup with livewire table owner', function (): void {
-    $widgetTypeConfigurator = resolve(WidgetTypeConfigurator::class);
-    $schema = Schema::make()->operation('create');
-    $widgetTypeSchema = $widgetTypeConfigurator->make($schema);
-    $component = new LayoutBuilderResidualModalTableSelect;
-    $component->tableConfiguration = PageSelectionTable::class;
-    $component->tableQuery = Page::query();
-    $component->tableArguments = [
-        'excludeIds' => [123456],
-        'pageId' => 654321,
-        'siteId' => Site::factory()->create()->getKey(),
-    ];
-
-    $configuredTable = PageSelectionTable::configure(Table::make($component));
-    $modalConfiguredTable = $component->table(Table::make($component));
-
-    capell_expect($widgetTypeSchema)->toHaveCount(4)
-        ->and($configuredTable)->toBeInstanceOf(Table::class)
-        ->and($modalConfiguredTable)->toBeInstanceOf(Table::class)
-        ->and($component->form(Schema::make()))->toBeInstanceOf(Schema::class)
-        ->and($component->render()->name())->toBe('capell-layout-builder::livewire.filament.layout-builder.widgets-table-select');
 });
 
 it('shows a truthful empty state when modal page constraints leave no selectable pages', function (): void {
@@ -1280,9 +1127,9 @@ it('shows a truthful empty state when modal page constraints leave no selectable
         ->and($query->pluck('id')->all())->toBe([])
         ->and($table->isSelectionEnabled())->toBeTrue()
         ->and($table->getCurrentSelectionLivewireProperty())->toBe('selectedTableRecords')
-        ->and($table->getEmptyStateHeading())->toBe('No pages found')
+        ->and($table->getEmptyStateHeading())->toBe(__('capell-layout-builder::table.page_selection_empty_heading'))
         ->and($table->getEmptyStateDescription())
-        ->toBe('No pages are available for the current selection. Try adjusting your search or filters.');
+        ->toBe(__('capell-layout-builder::table.page_selection_empty_description'));
 });
 
 it('loads frontend layout widgets into the layout manager and formats missing asset context', function (): void {

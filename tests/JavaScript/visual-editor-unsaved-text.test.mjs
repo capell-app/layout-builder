@@ -336,7 +336,7 @@ test('the panel opens again when another widget stands in the same place', (t) =
     assert.equal(scope.inspectorFieldsShown(), false)
     scope.syncInspectorFields()
     scope.syncInspectorFields()
-    assert.deepEqual(calls, [['open', 'main', 1, '']])
+    assert.deepEqual(calls, [['open', 'main', 1, '', false]])
 
     wire.inspectorWidgetId = 3
     assert.equal(scope.inspectorFieldsShown(), true)

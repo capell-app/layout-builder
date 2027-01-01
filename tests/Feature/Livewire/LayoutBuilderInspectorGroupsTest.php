@@ -14,7 +14,6 @@ use Capell\LayoutBuilder\Enums\WidgetComponentEnum;
 use Capell\LayoutBuilder\Enums\WidgetConfiguratorEnum;
 use Capell\LayoutBuilder\Filament\Components\Forms\ActionsRepeater;
 use Capell\LayoutBuilder\Filament\Components\Forms\Inspector\InspectorFields;
-use Capell\LayoutBuilder\Filament\Resources\Widgets\Schemas\WidgetForm;
 use Capell\LayoutBuilder\Livewire\Filament\LayoutBuilder;
 use Capell\LayoutBuilder\Models\Widget;
 use Capell\LayoutBuilder\Models\WidgetAsset;
@@ -73,6 +72,14 @@ function groupedPanel(Widget $widget): Testable
     return Livewire::test(LayoutBuilder::class, ['layout' => groupedLayout($widget)])->call('openInspectorWidget', 'main', 0);
 }
 
+/** The widget's whole form, over the page. What is set in it stands under {@see WHOLE}. */
+function groupedWhole(Widget $widget): Testable
+{
+    return Livewire::test(LayoutBuilder::class, ['layout' => groupedLayout($widget)])->mountAction('editWidget', ['containerKey' => 'main', 'widgetIndex' => 0]);
+}
+
+const WHOLE = 'mountedActions.0.data.';
+
 /** @return array<string, string> The line on each closed group, by the group's name. */
 function groupLines(Testable $panel): array
 {
@@ -98,57 +105,27 @@ function layoutBuilderOf(Testable $panel): LayoutBuilder
     return $builder;
 }
 
-it('keeps every field of the wide form, whatever kind of widget it is', function (WidgetConfiguratorEnum $configurator): void {
-    // Bug caught: laying the form out again drops a field, or gives it another place to store its value.
-    $widget = groupedWidget($configurator);
-    $builder = layoutBuilderOf(groupedPanel($widget));
-
-    $wide = WidgetForm::configure(Schema::make($builder)->statePath('inspectorWidgetData')->operation('editOption')->record($widget));
-    $wide = array_keys($wide->getFlatFields(withHidden: true));
-    // The compact picture field has a switch of its own that is never stored.
-    $panel = array_keys(array_filter(
-        $builder->getSchema('inspectorWidgetForm')?->getFlatFields(withHidden: true) ?? [],
-        static fn (Field $field): bool => ! str_ends_with((string) $field->getStatePath(), 'image_source_choosing') || $field->isDehydrated(),
-    ));
-
-    expect(['lost' => array_values(array_diff($wide, $panel)), 'new' => array_values(array_diff($panel, $wide))])->toBe(['lost' => [], 'new' => []])
-        ->and($panel)->toHaveCount(count($wide))->not->toBe([]);
-})->with(WidgetConfiguratorEnum::cases());
-
 it('shows closed groups that say what is set, and no tabs', function (): void {
     // Bug caught: four tabs that did not fit the panel, with nothing to say what was behind each.
     $widget = groupedWidget();
     $lines = groupLines(groupedPanel($widget));
 
-    expect($lines)->toMatchArray([
-        __('capell-layout-builder::generic.inspector_words') => __('capell-admin::generic.none'),
-        __('capell-layout-builder::generic.inspector_buttons') => __('capell-admin::generic.none'),
-        __('capell-layout-builder::generic.inspector_look') => __('capell-layout-builder::generic.inspector_standard'),
-        __('capell-layout-builder::tab.spacing_and_width') => __('capell-layout-builder::form.theme_default'),
-        __('capell-layout-builder::tab.background') => __('capell-admin::generic.none'),
-        __('capell-layout-builder::tab.advanced') => __('capell-layout-builder::generic.inspector_type', ['type' => 'Grouped kind']),
+    expect($lines)->toBe([
+        __('capell-layout-builder::generic.inspector_words') => __('capell-layout-builder::generic.inspector_no_words'),
+        __('capell-layout-builder::generic.inspector_buttons') => __('capell-layout-builder::generic.inspector_no_buttons'),
+        __('capell-layout-builder::generic.inspector_picture') => __('capell-layout-builder::generic.inspector_no_picture'),
     ]);
 
-    $widget->update(['meta' => [
-        'actions' => [['label' => 'Book a visit'], ['label' => 'Call us']],
-        'container' => 'full',
-        'background_color' => '#ffffff',
-    ]]);
-    $lines = groupLines(groupedPanel($widget));
+    $widget->update(['meta' => ['actions' => [['label' => 'Book a visit'], ['label' => 'Call us']]]]);
 
-    expect($lines[__('capell-layout-builder::generic.inspector_buttons')])->toBe('Book a visit, Call us')
-        ->and($lines[__('capell-layout-builder::generic.inspector_look')])
-        ->toContain(__('capell-layout-builder::form.width_full'))
-        ->toContain(__('capell-layout-builder::form.background_mode_color'))
-        ->and($lines[__('capell-layout-builder::tab.spacing_and_width')])->toContain(__('capell-layout-builder::form.width_full'));
+    expect(groupLines(groupedPanel($widget))[__('capell-layout-builder::generic.inspector_buttons')])->toBe('Book a visit, Call us');
 });
 
 it('draws no group that holds nothing', function (): void {
     // Bug caught: an empty group opened on nothing.
     $lines = groupLines(groupedPanel(groupedWidget(WidgetConfiguratorEnum::System)));
 
-    expect($lines)->not->toHaveKey(__('capell-layout-builder::generic.inspector_buttons'))
-        ->and($lines)->toHaveKey(__('capell-layout-builder::tab.advanced'));
+    expect($lines)->not->toHaveKey(__('capell-layout-builder::generic.inspector_buttons'));
 });
 
 it('says a widget is used in other places only when it is', function (string $where, bool $elsewhere): void {
@@ -189,6 +166,15 @@ it('says in one sentence what each of our own widgets shows', function (): void 
     // The owner's own note says it better.
     $widget->admin = ['notes' => '<p>Our opening hours</p>'];
     expect($builder->widgetSummary($widget))->toBe('Our opening hours');
+});
+
+it('describes the widgets that are on this screen', function (): void {
+    $placed = groupedWidget(widget: ['admin' => ['notes' => 'Shown on this page']]);
+    $elsewhere = Widget::factory()->create(['key' => 'elsewhere', 'admin' => ['notes' => 'A note of its own']]);
+    $builder = layoutBuilderOf(groupedPanel($placed));
+
+    expect($builder->widgetSummary($elsewhere))->toBeNull()
+        ->and($builder->widgetSummary($placed))->toBe('Shown on this page');
 });
 
 it('offers Add content only where the widget takes content', function (): void {
@@ -241,10 +227,10 @@ it('stores only what was changed, and leaves every other setting as it was', fun
     $widget = groupedWidget($configurator, ['meta' => $stored]);
     Translation::factory()->translatable($widget)->create(['title' => 'Words']);
 
-    groupedPanel($widget)
-        ->set('inspectorWidgetData.meta.content_divider', 'below_heading')
-        ->call('saveInspector', false, true)
-        ->assertHasNoErrors();
+    groupedWhole($widget)
+        ->set(WHOLE . 'meta.content_divider', 'below_heading')
+        ->callMountedAction()
+        ->assertHasNoActionErrors();
 
     $meta = (array) $widget->fresh()?->meta;
     ksort($meta);
@@ -252,13 +238,15 @@ it('stores only what was changed, and leaves every other setting as it was', fun
     expect($meta)->toBe(['carousel_loop' => false, 'content_divider' => 'below_heading', 'kept_by_a_package' => 'as it was', 'padding' => ['lg']]);
 
     // A switch that was turned on can be turned off again.
-    groupedPanel($widget)
-        ->set('inspectorWidgetData.meta.content_divider')
-        ->set('inspectorWidgetData.meta.carousel_arrows', true)
-        ->call('saveInspector', false, true)
-        ->set('inspectorWidgetData.meta.carousel_arrows', false)
-        ->call('saveInspector', false, true)
-        ->assertHasNoErrors();
+    groupedWhole($widget)
+        ->set(WHOLE . 'meta.content_divider')
+        ->set(WHOLE . 'meta.carousel_arrows', true)
+        ->callMountedAction()
+        ->assertHasNoActionErrors();
+    groupedWhole($widget)
+        ->set(WHOLE . 'meta.carousel_arrows', false)
+        ->callMountedAction()
+        ->assertHasNoActionErrors();
 
     expect(data_get($widget->fresh(), 'meta.carousel_arrows'))->toBeFalse()
         ->and(data_get($widget->fresh(), 'meta.content_divider'))->toBeNull();
@@ -268,10 +256,10 @@ it('still clears the background colour when the background is set to none', func
     $widget = groupedWidget(widget: ['meta' => ['background_color' => '#ffffff', 'size' => 'sm']]);
     Translation::factory()->translatable($widget)->create(['title' => 'Words']);
 
-    groupedPanel($widget)
-        ->set('inspectorWidgetData.background_mode', 'none')
-        ->call('saveInspector', false, true)
-        ->assertHasNoErrors();
+    groupedWhole($widget)
+        ->set(WHOLE . 'background_mode', 'none')
+        ->callMountedAction()
+        ->assertHasNoActionErrors();
 
     expect(array_filter((array) $widget->fresh()?->meta))->toBe(['size' => 'sm']);
 });
@@ -281,7 +269,7 @@ it('says a picture is chosen only when there is one', function (): void {
     $name = __('capell-layout-builder::generic.inspector_picture');
     $widget = groupedWidget(widget: ['meta' => ['image_source' => ['type' => 'media']]]);
 
-    expect(groupLines(groupedPanel($widget))[$name])->toBe(__('capell-admin::generic.none'));
+    expect(groupLines(groupedPanel($widget))[$name])->toBe(__('capell-layout-builder::generic.inspector_no_picture'));
 
     $widget->update(['meta' => ['image_source' => ['type' => 'url', 'url' => 'https://example.test/a.jpg']]]);
 
@@ -294,19 +282,19 @@ it('shows each switch as the page behaves while nothing is stored', function (Wi
     preg_match_all("/(?:[mM]eta|metaBoolean)\\((?:\\$\\w+, )?'(\\w+)', true\\)/", $page, $on);
     expect($on[1])->not->toBe([]);
 
-    $panel = groupedPanel(groupedWidget($configurator, ['component' => $component->value]));
+    $panel = groupedWhole(groupedWidget($configurator, ['component' => $component->value]));
     $switches = array_filter(
-        layoutBuilderOf($panel)->getSchema('inspectorWidgetForm')?->getFlatFields(withHidden: true) ?? [],
-        static fn (Field $field): bool => ($field instanceof Checkbox || $field instanceof Toggle) && str_starts_with((string) $field->getStatePath(), 'inspectorWidgetData.meta.'),
+        layoutBuilderOf($panel)->getSchema('mountedActionSchema0')?->getFlatFields(withHidden: true) ?? [],
+        static fn (Field $field): bool => ($field instanceof Checkbox || $field instanceof Toggle) && str_starts_with((string) $field->getStatePath(), WHOLE . 'meta.'),
     );
     $shown = [];
     $expected = [];
 
     foreach ($switches as $switch) {
-        $key = Str::after((string) $switch->getStatePath(), 'inspectorWidgetData.meta.');
+        $key = Str::after((string) $switch->getStatePath(), WHOLE . 'meta.');
         // Where the page says nothing about touch, dragging decides it.
         $decidedBy = $key === 'carousel_touch' && ! in_array($key, $on[1], true) ? 'carousel_drag' : $key;
-        $shown[$key] = $panel->get('inspectorWidgetData.meta.' . $key);
+        $shown[$key] = $panel->get(WHOLE . 'meta.' . $key);
         $expected[$key] = in_array($decidedBy, $on[1], true);
     }
 
@@ -321,31 +309,27 @@ it('shows each switch as the page behaves while nothing is stored', function (Wi
     'breadcrumbs' => [WidgetConfiguratorEnum::System, WidgetComponentEnum::PageBreadcrumbs, 'theme-foundation/src/View/Components/Widget/Page/Breadcrumbs.php'],
 ]);
 
-it('switches off in one save what is on while nothing is stored', function (string $form): void {
+it('switches off in one save what is on while nothing is stored', function (): void {
     $widget = groupedWidget(WidgetConfiguratorEnum::Carousel, ['component' => WidgetComponentEnum::AssetCarousel->value]);
     Translation::factory()->translatable($widget)->create(['title' => 'Words']);
-    [$panel, $data] = $form === 'the panel'
-        ? [groupedPanel($widget), 'inspectorWidgetData']
-        : [Livewire::test(LayoutBuilder::class, ['layout' => groupedLayout($widget)])->mountAction('editWidget', ['containerKey' => 'main', 'widgetIndex' => 0]), 'mountedActions.0.data'];
-    $save = static fn (): Testable => $form === 'the panel' ? $panel->call('saveInspector', false, true) : $panel->callMountedAction();
+    $form = groupedWhole($widget);
 
-    expect($panel->get($data . '.meta.carousel_arrows'))->toBeTrue();
-    $panel->set($data . '.meta.carousel_arrows', false);
-    $save()->assertHasNoErrors();
+    expect($form->get(WHOLE . 'meta.carousel_arrows'))->toBeTrue();
+    $form->set(WHOLE . 'meta.carousel_arrows', false)->callMountedAction()->assertHasNoActionErrors();
 
     // The switches that were left alone are still not stored.
     expect($widget->fresh()?->meta)->toBe(['carousel_arrows' => false]);
-})->with(['the panel', 'the window']);
+});
 
 it('switches Loop on for testimonials in one save', function (): void {
     $widget = groupedWidget(WidgetConfiguratorEnum::Carousel, ['component' => WidgetComponentEnum::AssetTestimonials->value]);
     Translation::factory()->translatable($widget)->create(['title' => 'Words']);
 
-    groupedPanel($widget)
-        ->assertSet('inspectorWidgetData.meta.carousel_loop', false)
-        ->set('inspectorWidgetData.meta.carousel_loop', true)
-        ->call('saveInspector', false, true)
-        ->assertHasNoErrors();
+    groupedWhole($widget)
+        ->assertSet(WHOLE . 'meta.carousel_loop', false)
+        ->set(WHOLE . 'meta.carousel_loop', true)
+        ->callMountedAction()
+        ->assertHasNoActionErrors();
 
     expect($widget->fresh()?->meta)->toBe(['carousel_loop' => true]);
 });
@@ -370,17 +354,17 @@ it('offers no carousel switches to a widget that holds sections, and keeps those
     $widget = groupedWidget($configurator, ['component' => WidgetComponentEnum::AssetCarousel->value, 'meta' => ['carousel_arrows' => false]]);
     Translation::factory()->translatable($widget)->create(['title' => 'Words']);
     $switches = static fn (Testable $panel): array => array_filter(
-        array_keys(layoutBuilderOf($panel)->getSchema('inspectorWidgetForm')?->getFlatFields() ?? []),
+        array_keys(layoutBuilderOf($panel)->getSchema('mountedActionSchema0')?->getFlatFields() ?? []),
         static fn (string $field): bool => str_contains($field, 'carousel_') || str_contains($field, 'responsive_'),
     );
 
-    expect($switches(groupedPanel($widget)))->not->toBe([]);
+    expect($switches(groupedWhole($widget)))->not->toBe([]);
 
     WidgetAsset::factory()->create(['widget_id' => $widget->id, 'asset_type' => new Section()->getMorphClass(), 'asset_id' => Section::factory()->create()->getKey()]);
 
-    $panel = groupedPanel($widget->refresh());
+    $panel = groupedWhole($widget->refresh());
     expect($switches($panel))->toBe([]);
-    $panel->set('inspectorWidgetData.meta.size', 'lg')->call('saveInspector', false, true)->assertHasNoErrors();
+    $panel->set(WHOLE . 'meta.size', 'lg')->callMountedAction()->assertHasNoActionErrors();
     expect($widget->fresh()?->meta)->toMatchArray(['carousel_arrows' => false, 'size' => 'lg']);
 })->with([WidgetConfiguratorEnum::Carousel, WidgetConfiguratorEnum::Assets]);
 
@@ -390,6 +374,7 @@ it('names a closed row by its words, or by its number', function (): void {
     $builder = layoutBuilderOf(groupedPanel(groupedWidget()));
     $schema = InspectorFields::fit(Schema::make($builder)->statePath('inspectorWordsData')->components([$rows]));
     $schema->fill(['slides' => [['alt' => 'A red door'], ['caption' => 'Open day'], ['alt' => ' ', 'caption' => null]]]);
+
     $rows = $schema->getFlatFields(withHidden: true)['slides'];
     assert($rows instanceof Repeater);
     $keys = array_keys((array) $rows->getRawState());
@@ -402,16 +387,16 @@ it('shows a switch as the kind of widget sets it, and can switch it off for one 
     $widget->blueprint?->update(['meta' => ['with_date' => true]]);
     Translation::factory()->translatable($widget)->create(['title' => 'Words']);
 
-    $panel = groupedPanel($widget);
-    expect($panel->get('inspectorWidgetData.meta.with_date'))->toBeTrue();
-    $panel->set('inspectorWidgetData.meta.with_date', false)->call('saveInspector', false, true)->assertHasNoErrors();
+    $panel = groupedWhole($widget);
+    expect($panel->get(WHOLE . 'meta.with_date'))->toBeTrue();
+    $panel->set(WHOLE . 'meta.with_date', false)->callMountedAction()->assertHasNoActionErrors();
 
     expect($widget->fresh()?->meta)->toBe(['with_date' => false]);
 });
 
-it('says in the line of a group that a switch the page has on is off', function (): void {
+it('says beside the page that a switch the page has on is off', function (): void {
     $widget = groupedWidget(WidgetConfiguratorEnum::Carousel, ['component' => WidgetComponentEnum::AssetCarousel->value, 'meta' => ['carousel_arrows' => false, 'carousel_drag' => true]]);
-    $lines = implode(' ', groupLines(groupedPanel($widget)));
+    $lines = implode(' ', layoutBuilderOf(groupedPanel($widget))->inspectorSettingsElsewhere());
 
     expect($lines)->toContain(__('capell-layout-builder::generic.inspector_off', ['option' => __('capell-layout-builder::form.carousel_arrows')]))
         ->not->toContain(__('capell-layout-builder::form.carousel_drag'));

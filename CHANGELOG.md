@@ -4,7 +4,116 @@ All notable changes to `capell-app/layout-builder` will be documented in this fi
 
 ## Unreleased
 
+- A section whose words are kept with its place on the page shows again. The Pricing, Contact and Good to know pages of the demo had lost theirs.
+- An Editor sees the picture that came with the design, with **Replace**. The part **Picture** opened empty.
+- A widget that lists things, such as **Features**, **Gallery** or **Testimonials**, shows its own title, text and picture above the cards written in it. Visitors saw the cards alone. **After updating, look at these widgets:** words typed there appear.
+- **Hero** and **Features** have their picture beside their words when they are opened from a page. It stood only on the widget's own screen, which an Editor cannot open.
+- The title of an **Announcement bar** or **Snippet** starts empty. The installed name stood in it, and what somebody typed landed behind that name. A name stored earlier counts as empty; what somebody typed stays.
+- A layout or a page opens in the visual editor while AI Orchestrator is on the server but not installed in Capell, or switched off. It ended in an error. Switched off, the assistant is gone from the editor too and sends nothing, also with a key still stored.
+- A widget without items opens on its title and text. It opened on **Assets**, where there was nothing to do.
+- **A second language for every widget:** headings, texts, cards and button words have a part for each other language of the site, closed until somebody opens it. A word without a translation stays in the first language. Lists of plain lines, such as an address, still have one language.
+- A widget that is also used elsewhere tells people who cannot choose **Change only this one** to ask an administrator. It told them to choose it.
+- The full-screen windows of the visual editor scroll. Whatever was longer than the screen could not be reached.
+- A saved section without a translation shows a visitor nothing, no empty card either. Its internal name stood there as the heading. In the editor a hint says **Not translated yet**, with the language.
+- The hint of an empty widget says what the reader can do. Who may not add items reads **Ask an administrator to add items**. A click on the hint in the visual editor leads to the title, or to **Add content**.
+- A page called Blog, Gallery, Tags or Archives keeps its title. It was taken for the installed name of a widget.
+- An empty **Announcement bar** or **Snippet** no longer shows its installed name as a large heading in the editor.
+- The picture of a **Hero** without slides keeps its own colours, with a light or dark veil under the words. Its colours came out reversed.
+- The visual editor shows a page, section or picture as soon as it is put in a widget. It appeared only after **Save**.
+- The screen of a widget has one way to add an item, **Add to widget assets**. The second button, **Add Asset**, ended in an error and is gone.
+- Every widget offers its title and text from the start, in each language of the site, wherever it is edited. **Hero**, **Default Widget**, **Banner Image** and **Features** had no boxes at all until something was stored for them. A language left empty is not stored.
+- **Latest pages**, **Page children** and **Page siblings** can be saved on their own screen. An installed setting stopped it.
+- A **Hero** without slides now shows its own title, text and picture. Before, visitors saw none of them. **After updating, look at your hero widgets:** words typed there appear. With slides, the slides are shown as before, and the form says so.
+- A widget that nobody has filled in shows visitors nothing: no band, no space and no heading. Before, they read texts such as "Snippet Description" or saw an empty coloured band. In the editor and the preview the widget still stands there and says that visitors do not see it yet.
+- New widgets no longer store placeholder texts. Placeholder texts already stored are no longer shown. Nothing stored is changed or deleted, and a text somebody typed is shown as before.
+- What you type on the screens for saved sections and widgets is kept for you until you save. Come back after a closed tab and you are asked whether to continue. Needs Capell Admin 1.0.101.
+- **Shared widgets and sections can only be changed by somebody who has every site that shows them.** They can still be seen and used by everybody. Changing, deleting or restoring one takes the same right on each of those sites. Anybody else reads “Other sites use this too. Ask an administrator.” (“Auch andere Websites verwenden das. Bitten Sie einen Administrator.”), and deleting or restoring several leaves out those. Deleting or restoring a section also asks about the sections beneath it, because they go with it. Nothing changes on an install with one site, or for people with all sites. A site that was deleted does not count.
+- A draft of a shared section goes live when the person who publishes it may publish on every site that shows the section. Otherwise nothing of that workspace goes live, and the message names the section. Needs the Publishing Studio of this release.
+- Somebody who may not change a layout because other sites use it can still give their own page a layout of its own.
+- **A copied page gets its own layout and texts.** What you change on the copy no longer shows on the original, and the other way round: areas, widgets and their texts in every language, pictures, backgrounds and settings. Switch off **Give the copy its own layout and texts** in the copy window to keep one layout for both. Saved sections, areas linked to a saved layout, the **Page content** widget and menus without words or settings of their own stay shared. Everyone who may copy the page gets this, also without the right to create layouts. In the list of widgets, a copied widget also has the name of its page, such as “Hero, Prices (2)”. Needs the Capell Core and Admin of this release.
+- A copied page keeps the pictures uploaded to its items.
+- **Use on this page only** keeps the background pictures of the areas. They were missing on the page that got its own layout.
+- An own copy of a widget looks like the widget it came from in every theme. Lists of latest pages or articles lost their look.
+- **After updating, look at your Content, Hero, Testimonial and Call to action sections that have a picture.** Visitors now see it, with its description. Before, it never showed.
+- Sections stand clear of the edge of the window and of each other. Text in sections can be read on a dark page, and so can the chosen tab.
+- The blocks of an existing **Contents builder** section stand apart. Before, their words ran together on one line.
+- Sections line up with the header and title of the page. A tall or wide picture keeps its shape beside its text. **Pricing**, **Logos** and **Counter** headings start at the left, a question shows that it opens, and price buttons stand on one line.
+- A Hero link without an address leaves no gap. The **Media**, **Related** and **Links** tabs of a Hero section open one at a time.
+- **After updating, look at your divider sections that have text.** Visitors now see the title and the text above the line. Dividers without text look as before.
+- **After updating, look at your Hero sections that have links.** A link with a label and a typed address now shows as a button. A link without a label shows nothing, which also removes empty buttons from Call to action sections.
+- **After updating, look at your Testimonial sections.** The position and the company now show under the name.
+- The **New section** window shows the fields of the type you choose. Before, it could drop what you had typed, or fail on Create.
+- **Contents builder** sections can be created and saved again, and visitors see the picture of each block, in each language. A picture you upload or choose from the Media Library stands above the words of its block, below them where you choose **after** or **bottom**, and beside them on wider screens where you choose **left** or **right**. An existing section is offered only types with the same kind of text.
+- A picture or a site chosen before the type is kept. Changing a section between types no longer ends in an error.
+- A name in a notice is shown as it was typed. A link that somebody put into their own name no longer works there.
+- The bar of the visual editor says at once that a saved change waits, and offers **Publish**. Before, it went on offering **Save** until the editor was opened again.
+- A new item goes after the last one, also when the last one is hidden from the person adding it.
+- `capell:make:widget` also stores the widget, so you can place it on a page at once. Before, it printed code for a seeder, and the widget was not in the list until you had run it. The new widget has a title and a text you can write in, its view prints them inside the page width, and the command ends with the file to edit next. A widget that already has that key stays as it is.
+- A ready-made layout and an own copy of a widget keep the pictures of what they were copied from.
+- A page keeps its blocks for visitors while somebody edits it as HTML.
+- The visual editor shows the page of a site whose domain is switched off, as on a site that is not open yet. Before, it said that the site has no address.
+- The menu of a menu widget, the date of a saved layout and the number of a section's item have names in German too.
+- A new section starts with the languages of a site you work on.
+- The review of a change across many layouts says in plain sentences, in English and German, what happens on each layout, with the names of the widgets and areas. It says when a change is not possible on a layout and what to do then.
+- A change across many layouts that runs in the background says in the bell how it ended: applied, applied without the layouts that somebody changed meanwhile, or not at all. One that is applied at once names the layouts it left as they were too.
+- The window for the page's own text in the visual editor shows the formatted heading too, says when its words differ from the new title, and changes or removes it. The old words stayed in the big heading.
+- Unsaved changes of an earlier visit are offered back only while the items of the page are still as they were then.
+- **Permanently delete** on a widget says how many pages lose the items they placed in it. Restoring an earlier version of a page says when a section is in the bin, and where to bring it back.
+- A change across many layouts that removes a widget with its items says before you approve it how many items go, and that they cannot be brought back.
+- Lists, clean-ups and links between tables find their rows through an index. Run the new migration.
+- **The visual editor stands in the page form.** The **Layout** tab lists what is on the page, each item with its own first words, and shows the page below it. Select an item to change it, or use its menu to move, hide or add. **Full screen** gives it the whole window; the button beside it opens it in a new tab. On a phone the list stands alone, with the page behind **See the page**. One **Publish** puts the text and the layout live together. Needs the Capell Admin of this release.
+- A page opens in its details with every click. The visual editor stands there, and has a button of its own, **Visual editor**, beside **Edit** in the list of pages. The choice of where pages open is gone. Needs the Capell Admin of this release.
+- On a page made of sections, the text boxes that are still empty wait closed under **Page text**.
+- The picture in the opening of a page reaches the edge of the page on a window from 1024 to 1279 pixels wide. It stopped short of it.
+- The title of a slide that links to a page has no thick line under it any more, and is as bold as other titles. A thin line shows when you point at it or reach it with the keyboard.
+- A long title in the opening of a page without a picture takes two even lines on a wide window. It was squeezed into four or five. Beside a picture the title keeps its column.
+- The opening of a page has one soft light from its top right corner in place of the waves, which ran behind the words. **Ribbon lines**, **Contours** and **Grid** are as they were. An opening whose colours nobody chose takes them from the colour set of the site. Colours you chose stay.
+- The opening of a page without a picture is about half as tall, and its title starts on the line of the header and the text. Needs the Theme Foundation of this release.
+- A click on the picture of a team member, of a picture beside text or of a split hero opens the address of its button. Before, only the button did.
+- Themes and packages can use the same picture link in their own cards: `<x-capell-block-library::picture-link>`.
+- The visual editor draws a page in the theme its layout names, as the site does. Before, it took the theme of the site, so the colours and the place of the pictures could differ from the page visitors see.
+- A demo command that leaves out a page because its address is already in use says so in one line, with the name and the address.
+- The assistant of the visual editor says why when the AI service refuses a question, such as no credit or an unknown model.
+- Of the pages a widget links to, the assistant of the visual editor names only public ones to the AI service. Linked articles and events are not named.
+- The assistant in the visual editor is now the same panel as on every other admin screen, and the conversation goes along between them in the same browser tab. The panel is part of AI Orchestrator, so update both packages together.
+- People who may edit a page's content can change its words in the visual editor, and its pictures and links. Moving, adding and removing sections, and how they look, still take the right to edit layouts.
+- **Each widget says how it works.** A badge says **You write it**, **You choose what it shows**, **Fills itself** or **Shows the page's own text**, with what to do next. It is in the window that adds a widget, in the panel and in the full screen.
+- **A widget with a list or many fields opens full screen**, over the visual editor, with its whole form. A small one still opens in the panel, and **Edit full screen** there takes along what you typed. An administrator can choose per kind of widget with **Opens in** on its blueprint. A widget can also be opened in a new tab.
+- **The page's own text is edited where you see it.** A click on it opens the title, summary, text and description over the page, at the words you clicked. It is saved in the page's draft and goes live with **Publish**. Before, the editor only led to the page form.
+- A click on any block of a widget chooses that widget. A click on the header, footer or a menu says where to change it.
+- For themes: a widget that draws several blocks side by side can mark the others with `data-layout-widget-part` and the widget's id.
+- The panel holds only what is changed often: words, picture, buttons, rows and items. The other settings are in the full screen, and the panel says which of them were changed.
+- A widget's form no longer asks for a heading, a button or a picture that the widget never shows. A field that already holds something stays.
+- The menu of a widget says **Show it here again** and **Change only this one**, in place of **Repeat it here** and **Make a separate copy**.
+- For packages: `WidgetPickerCopyRegistry` takes where a widget's content comes from, and `registerDrawn()` which general fields it shows. `WidgetPart::look()` stands in the whole form only. `WidgetContentFields::MAIN_CHOICE` keeps one choice beside the page.
+- Deleting several widgets names the ones that were deleted and the ones that are still used. A section that cannot be published says why.
+- The migration that gives role permissions no longer stops on a server that runs only the public role. Needs the Core release that builds permission names without Filament Shield.
+- Publishing in the visual editor checks that the page is still the one you opened. **Look at the changes** in the message opens it again.
+- The picture and the background picture that a widget takes from the library show on the page. The editor said that visitors see the change, but they kept the old picture, and a chosen background was not even stored. Sections in cards, rows and hero slides show their library picture too, the short form of a section keeps the one chosen there, and the previews in the editor show it. A picture that visitors may not see stays hidden. Needs the Core release that reads library pictures.
+- Saving a section, or a page that you edit inside a widget, keeps the stored settings that its form does not show, such as its variant or the page a section links to. They were lost at the first save.
+- A command and a public page need less memory: the page form's layout field is loaded only when somebody opens the admin.
+- The demo's figures no longer claim a customer satisfaction, and its support plan no longer promises a guarantee.
+- The list of items for a section, and the name of the page that a button opens, come from the sites you work on.
+- The name of a section or a widget is shown as it was typed.
+- The background of a hero slide takes a colour and nothing else.
+- A text block with a title is shown, with the title above the text.
+- The heading of a title or text block is always one of the known heading levels.
+- Names are shown exactly as typed in headings, lists and pickers, also when they hold signs such as `<` or `&`.
+- A picture added to a widget passes the same check as one in the media library.
+- Two people can have the same widget open and nobody's change is lost. **Save** keeps what the other one saved, the items they added too, and adds the fields you changed. When both of you changed the same field, nothing is saved until you choose: Capell says who saved it and when, and your words stay in the form. It needs a Capell Admin that does this for its own forms.
+- A change to a widget or a section is on the site at the next visit, also where no queue worker runs. It needs an HTML Cache that takes pages away without a worker, too.
+- A Hero that shows the heading of the page tells **Page content** below it, so the page has its heading once. A Hero in an area that some screens do not get leaves the heading to **Page content**.
+- **Headline** in the panel of a Hero has **Edit as HTML**, like **Title** in the page form: a word in italics or in the accent colour, or a line break. New plain words never change it; the panel says when the two differ.
+- **Give this page its own items** and **Use the shared items** switch a widget over. Before, they said it was done and changed nothing.
+- The page in the visual editor can be used as soon as its text and styles are there. Before, one slow picture, font or deferred script kept **Loading the page…** on the screen and refused every click.
+- A preset shows the shared items of its widgets as soon as you insert it. Before, the widgets looked empty until you saved and opened the page again.
+- Unsaved changes that you restore can be saved when they hold a new section. Before, the save was refused.
+- One **Undo** in the page builder and the visual editor takes back one action, and one **Redo** brings it back. After you copied, removed or renamed an area, saved its settings, copied a widget or changed its items, Undo took the change before it as well.
+- The parts that belonged to the editor on the live page are gone. That editor was taken out of Frontend Authoring on 10 December. **Edit this page** opens the page in the visual editor, as before.
 - A section that is used on a Blog article opens after Blog is uninstalled, and the items of a widget can be searched. Both ended in a server error.
+- With a workspace open in preview, **Save** in the visual editor asks once before visitors see the change, with **Save as draft** beside it. Changes made there cannot wait in a workspace.
+- The colours window leaves out a colour that no part of the theme uses, and says what a colour is for where the theme says so. What is stored for a colour that is left out stays. A theme says it with `colourUses` in its definition.
+- The window that adds a widget can describe one widget of a package by its key, so two lists drawn by the same component each have words of their own.
 - A preview of another theme shows that theme's own sections in its own style. Before, they were drawn plainly in Foundation's style, as if they belonged to another theme.
 - On a site without a domain the visual editor says that the site has no address yet, in the place where the page would show, with a link to add one. Before, that place showed a server error. Everything else in the editor works as before.
 - A section or a Hero that links to a page of a site without a domain is drawn without the link. Before, it ended in a server error.
@@ -32,9 +141,8 @@ All notable changes to `capell-app/layout-builder` will be documented in this fi
 - The panel has no Save button of its own in the visual editor. The one in the bar and Cmd/Ctrl+S save it. Cmd/Ctrl+S also saves while you type a heading on the page.
 - Somebody who may edit a live page and not publish it saves in the page's draft from the visual editor, new pictures included. Before, the editor refused. The pictures go live when somebody who may publish does so.
 - Pressing Save again while a save is under way saves what you typed in between.
-- Each person can choose where pages open. **Always open pages in the visual editor** is a tick box in the Layout tab, below **Change in visual editor**; **Always open pages in the page form** is in the menu behind the arrow in the visual editor. The **Visual editor** button at the top of the page form is gone: **Change in visual editor** in the Layout tab is the way in.
 - **Hero options** stand on the label line of **Hero text** in the page editor. They had a line of their own above it. While the page has no hero, **Add a hero** is in the place of the text. Where a hero widget on the page supplies the text, **Hero options** stay there instead.
-- The full-screen visual editor has an **Assistant** when AI Orchestrator is installed, an AI service is connected in its settings and AI has a monthly budget there. It answers questions about the page as it is on the screen, also before you save, and suggests new words, each beside the old ones. **Keep** puts them in the page's draft and **Undo** gives back exactly what was there. It never saves, publishes or schedules the page. Text with links or formatting it only gives to copy. A line under the question says which service the words go to. Without a connected service, or without a budget for a paid one, nothing of it is shown. A site that has AI Orchestrator needs version 1.0.63 of it or later.
+- The full-screen visual editor has an **Assistant** when AI Orchestrator is installed, an AI service is connected in its settings and AI has a monthly budget there. It answers questions about the page as it is on the screen, also before you save, and suggests new words, each beside the old ones. **Keep** puts them in the page's draft and **Undo** gives back exactly what was there. It never saves, publishes or schedules the page. Text with links or formatting it only gives to copy. A line under the question says which service the words go to. Without a connected service, or without a budget for a paid one, nothing of it is shown. A site that has AI Orchestrator needs version 1.0.64 of it or later.
 - **Save in the visual editor keeps a draft.** Words, pictures, items, the layout and a Hero's heading stay in it until you press **Publish**, and then they go live together or not at all. Before, words, pictures and the layout changed the live page as soon as you saved. The page form and the visual editor share one draft, and each says what the draft has from the other. When you come back, you see the draft.
 - **Publish** in the visual editor names the other pages that change with it, says before a page is scheduled that those change at once, and asks before it replaces something that changed on the live page since the draft was begun. That includes the same item put in the same place by a colleague.
 - When the page got another layout after its draft was begun, publishing leaves the old layout alone, with the items every page on it shows. Before, those items moved, and the other pages no longer showed them.
@@ -181,18 +289,15 @@ All notable changes to `capell-app/layout-builder` will be documented in this fi
 - `capell:make:widget` now creates a widget that renders: the view goes under `resources/views/components/widgets`, and a generated service provider registers its renderable. A widget whose renderable is not registered is left out of the public page and logged, instead of failing every page on its layout.
 - Public routes now revalidate on every request through the shared public-read projection headers instead of a five-minute shared-cache lifetime, so restricted content cannot persist in shared caches.
 - Hide stored container keys behind deterministic public presentation identifiers.
-
 - Render saved catalogue builder blocks safely in public Blade output, including owner-scoped Spatie logo and team images.
 - Fixed installed-runtime registration in roles that exclude authoring providers (such as the public role): Layout Builder no longer aborts on the unbound Admin runtime activator, so its public fragment and lazy widget routes are registered and no registration failure is logged.
 - Blueprint selectors use the registered subject so unrelated blueprint types are not offered or selected by default.
-
 - Split `BuildLayoutContentInventoryAction` into a coordinator plus focused content-inventory item projection and grouping collaborators.
 - Added direct coverage for `PersistLayoutBuilderStateAction`, including page assignment, preview invalidation, widget-asset callback execution, and transaction rollback.
 - Added a static notification translation guard so Layout Builder editor notifications cannot regress to inline English or raw exception messages.
 - Removed the unused no-op `ApplyLayoutPlanAction` and added package-local coverage for the compatibility `InstallPackageAction` used by consuming package setup helpers.
 - Removed the unused `CapellLayoutCacheKeyEnum` so future cache work follows the active `LayoutLoader` cache path.
 - Reconciled `docs/screenshots.json` with committed light/dark layout-builder screenshots and added manifest tests that require referenced screenshots to exist.
-
 - Prepared package metadata and documentation for ongoing Capell 0.0.x package work.
 - A section added to a widget in the visual editor now stays there until the layout is saved, and reaches the page. Before, opening the panel again dropped it, and the save still reported success. The same goes when its widget is moved, repeated or copied, and when the same widget is in two areas of the page.
 - Picking an existing item in the visual editor lists items of the chosen type. It listed pages for every type, and used the number of the chosen page as a section. The list holds only what the person may see and this page may show.

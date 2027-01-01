@@ -10,6 +10,32 @@
     );
 }
 
+/* A light opening stands on the page of the site, also when it is drawn without a background. */
+.widget-hero--light {
+    background: var(--site-opening-paper, #fbfaf7);
+    color: var(--site-opening-ink, #1f2923);
+}
+
+/* An opening whose colours nobody chose takes them, and those of its words, from the colour set of the site. */
+.hero-background--of-site {
+    --hero-background-color: var(--site-opening-paper, #f4f7fb);
+    --hero-accent-color: var(--site-opening-accent, #315f8f);
+    --hero-accent-color-alt: var(--site-opening-accent, #7aa0c4);
+}
+
+.hero-item:has(.hero-background--of-site):not(
+        :has(.hero-bg-img, .swiper-slide-inner > :is(picture, video))
+    ) {
+    color: var(--site-opening-ink, #1f2923);
+
+    .hero-content {
+        --tw-prose-body: var(--site-opening-ink, #334155);
+        --tw-prose-headings: var(--site-opening-ink, #0f172a);
+        --tw-prose-bold: var(--site-opening-ink, #0f172a);
+        --tw-prose-links: var(--site-opening-ink, #0f172a);
+    }
+}
+
 /* A drawn background follows dark mode: the chosen colour becomes a tint of the
    dark page and the text turns light. A photo or video keeps its own colours. */
 .dark
@@ -96,19 +122,39 @@
     stroke: var(--hero-accent-color-alt, #7aa0c4);
 }
 
-.hero-background--mesh .hero-background__ribbons,
-.hero-background--mesh .hero-background__grid,
-.hero-background--mesh .hero-background__contours,
-.hero-background--ribbons .hero-background__mesh,
-.hero-background--ribbons .hero-background__grid,
-.hero-background--ribbons .hero-background__contours,
-.hero-background--grid .hero-background__mesh,
-.hero-background--grid .hero-background__ribbons,
-.hero-background--grid .hero-background__contours,
-.hero-background--contours .hero-background__mesh,
-.hero-background--contours .hero-background__ribbons,
-.hero-background--contours .hero-background__grid {
-    display: none;
+/* "Soft mesh" is one soft light from the top right corner over a very light tint, without shapes or hard edges, and one
+   thin line where the opening ends. The light is weak where the words stand, so any colour and strength can be read. */
+.hero-background--mesh {
+    border-block-end: 1px solid
+        color-mix(in oklab, var(--hero-accent-color, #315f8f) 24%, transparent);
+}
+
+.hero-background--mesh .hero-background__base {
+    background: color-mix(
+        in oklab,
+        var(--hero-accent-color, #315f8f) 3%,
+        var(--hero-surface-color, var(--hero-background-color, #f4f7fb))
+    );
+}
+
+.hero-background--mesh .hero-background__overlay {
+    background: radial-gradient(
+        ellipse 52% 100% at 94% 0,
+        var(--hero-accent-color-alt, #7aa0c4),
+        color-mix(
+                in srgb,
+                var(--hero-accent-color-alt, #7aa0c4) 62%,
+                transparent
+            )
+            30%,
+        color-mix(
+                in srgb,
+                var(--hero-accent-color-alt, #7aa0c4) 18%,
+                transparent
+            )
+            68%,
+        transparent
+    );
 }
 
 .hero-content > :first-child {
@@ -130,7 +176,32 @@
 }
 
 .hero-content.hero-page-content > :first-child {
+    font-size: clamp(2.5rem, 6cqi, 3.75rem);
     margin-bottom: 0;
+}
+
+/* A title that links to a page looks like any other title. A line under letters this large ran through the row below it;
+   a thin one shows when the link is pointed at or has the focus. */
+.hero-content .hero-heading a {
+    font-weight: inherit;
+    text-decoration-line: none;
+}
+
+.hero-content .hero-heading a:is(:hover, :focus-visible) {
+    text-decoration-line: underline;
+    text-decoration-thickness: 0.05em;
+    text-underline-offset: 0.08em;
+}
+
+/* Without a picture beside it a title may use about two thirds of the page, so a long one takes two lines and not five. */
+.hero-content.hero-page-content > :first-child,
+.hero-content.hero-content--alone .hero-heading {
+    max-width: min(100%, 52rem);
+}
+
+.hero-content.hero-page-content > .hero-heading--long {
+    font-size: clamp(2rem, 5cqi, 3rem);
+    line-height: 1.08;
 }
 
 .hero-content.hero-page-content > :not(:first-child),

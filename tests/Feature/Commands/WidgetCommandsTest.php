@@ -3,7 +3,10 @@
 declare(strict_types=1);
 
 use Capell\Core\Models\Blueprint;
+use Capell\Core\Models\Language;
+use Capell\LayoutBuilder\Enums\WidgetGeneralFieldEnum;
 use Capell\LayoutBuilder\Models\Widget;
+use Capell\LayoutBuilder\Support\Widgets\WidgetPickerCopyRegistry;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\File;
@@ -49,6 +52,7 @@ afterEach(function (): void {
     File::deleteDirectory($this->widgetApplicationPath);
 });
 
+// Outcome: the files the command writes into an app, and the seeder lines it prints, are its whole result.
 it('creates a widget view and a PHPUnit test in an app without Pest, and prints the seeder snippet', function (): void {
     File::delete(base_path('tests/Pest.php'));
 
@@ -64,17 +68,19 @@ it('creates a widget view and a PHPUnit test in an app without Pest, and prints 
         ->and(File::get($testPath))
         ->toContain('final class PricingTableWidgetTest extends TestCase')
         ->toContain('public function test_it_renders_the_pricing_table_widget(): void')
-        ->toContain("view('components.widgets.pricing-table', ['widget' => (object) ['name' => 'Pricing Table']])")
+        ->toContain("view('components.widgets.pricing-table'")
         ->not->toContain('it(')
         ->and($lint->successful())->toBeTrue($lint->output() . $lint->errorOutput());
 
     // The generated test's render passes against the generated view.
-    expect(view()->file(resource_path('views/components/widgets/pricing-table.blade.php'), ['widget' => (object) ['name' => 'Pricing Table']])->render())
+    expect(view()->file(resource_path('views/components/widgets/pricing-table.blade.php'), ['widget' => (object) ['translation' => (object) ['title' => 'Pricing Table', 'content' => '']]])->render())
         ->toContain('capell-layout-widget-pricing-table')
         ->toContain('Pricing Table');
 });
 
 it('makes a widget that renders on a layout after following the command, seeder and placement', function (): void {
+    Language::factory()->create();
+
     expect(Artisan::call('capell:make:widget', ['name' => 'OpeningHours']))->toBe(0);
     $output = Artisan::output();
 
@@ -87,7 +93,9 @@ it('makes a widget that renders on a layout after following the command, seeder 
     Blade::anonymousComponentPath(resource_path('views/components'));
 
     $seederPath = base_path('seed.php');
-    File::put($seederPath, "<?php\n" . substr($output, (int) strpos($output, 'use Capell')));
+    // What somebody copies: from the first line of the snippet to the last, without the message after it.
+    $snippet = substr($output, (int) strpos($output, 'use Capell'));
+    File::put($seederPath, "<?php\n" . substr($snippet, 0, (int) strrpos($snippet, "}\n") + 2));
     require $seederPath;
 
     $widget = Widget::query()->where('key', 'opening-hours')->sole();
@@ -95,7 +103,76 @@ it('makes a widget that renders on a layout after following the command, seeder 
     expect($widget->getComponent())->toBe('widgets.opening-hours')
         ->and(Blade::render('<x-dynamic-component :component="$component" :$widget />', ['component' => $widget->getComponent(), 'widget' => $widget]))
         ->toContain('capell-layout-widget-opening-hours')
-        ->toContain('Opening Hours');
+        ->toContain('Opening Hours')
+        // The form offers only what the view prints.
+        ->and(resolve(WidgetPickerCopyRegistry::class)->drawnBy('widgets.opening-hours'))->toBe([WidgetGeneralFieldEnum::Words]);
+});
+
+it('makes a widget that can be placed at once', function (): void {
+    expect(Artisan::call('capell:make:widget', ['name' => 'OpeningHours']))->toBe(0);
+
+    expect(listedWidgets())->toHaveCount(1)
+        ->and(listedWidgets()[0])->toMatchArray([
+            'key' => 'opening-hours',
+            'name' => 'Opening Hours',
+            'component' => 'widgets.opening-hours',
+            'enabled' => true,
+        ]);
+});
+
+it('gives the new widget a title and a text that its page prints safely', function (): void {
+    $language = Language::factory()->create();
+
+    expect(Artisan::call('capell:make:widget', ['name' => 'OpeningHours']))->toBe(0);
+
+    $widget = Widget::query()->where('key', 'opening-hours')->sole();
+    $words = $widget->translations()->where('language_id', $language->id)->sole();
+
+    expect(data_get($widget, 'blueprint.admin.type_configurator') === 'Widget')->toBeTrue();
+    expect($words->title === 'Opening Hours')->toBeTrue();
+
+    $words->update(['title' => 'Open <b>late</b>', 'content' => '<p>Until ten</p><script>alert(1)</script>']);
+    $widget->setRelation('translation', $words->refresh());
+
+    view()->addLocation(resource_path('views'));
+    Blade::anonymousComponentPath(resource_path('views/components'));
+
+    expect(Blade::render('<x-widgets.opening-hours :$widget />', ['widget' => $widget]))
+        ->toContain('Open &lt;b&gt;late&lt;/b&gt;')
+        ->toContain('<p>Until ten</p>')
+        ->not->toContain('<script>');
+});
+
+it('leaves a widget that already has the key as it is', function (): void {
+    $blueprint = Blueprint::query()->create(['type' => 'widget', 'key' => 'opening-hours', 'name' => 'Hours', 'status' => true]);
+    $widget = Widget::query()->create(['blueprint_id' => $blueprint->id, 'key' => 'opening-hours', 'name' => 'Our hours', 'status' => false, 'component' => 'widgets.our-own']);
+
+    $this->artisan('capell:make:widget', ['name' => 'OpeningHours', '--force' => true])->assertSuccessful();
+
+    $kept = Widget::query()->where('key', 'opening-hours')->sole();
+
+    expect($kept->is($widget))->toBeTrue()
+        ->and($kept->name)->toBe('Our hours')
+        ->and($kept->getMetaComponent())->toBe('widgets.our-own')
+        ->and((bool) $kept->status)->toBeFalse();
+});
+
+it('writes the files of a widget where the database cannot be reached', function (): void {
+    $connection = config('database.default');
+    config([
+        'database.connections.unreachable' => ['driver' => 'sqlite', 'database' => $this->widgetApplicationPath . '/missing.sqlite', 'prefix' => ''],
+        'database.default' => 'unreachable',
+    ]);
+
+    try {
+        $exitCode = Artisan::call('capell:make:widget', ['name' => 'OpeningHours']);
+    } finally {
+        config(['database.default' => $connection]);
+    }
+
+    expect($exitCode)->toBe(0)
+        ->and(File::exists(resource_path('views/components/widgets/opening-hours.blade.php')))->toBeTrue()
+        ->and(Widget::query()->where('key', 'opening-hours')->exists())->toBeFalse();
 });
 
 it('warns when there is no bootstrap providers file to register the widget in', function (): void {

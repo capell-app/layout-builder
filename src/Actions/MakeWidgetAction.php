@@ -73,14 +73,15 @@ class MakeWidgetAction
     {
         return <<<PHP
             use Capell\Core\Models\Blueprint;
+            use Capell\Core\Models\Language;
             use Capell\LayoutBuilder\Models\Widget;
 
             \$type = Blueprint::firstOrCreate(
                 ['type' => 'widget', 'key' => '{$kebab}'],
-                ['name' => '{$headline}', 'status' => true],
+                ['name' => '{$headline}', 'status' => true, 'admin' => ['type_configurator' => 'Widget']],
             );
 
-            Widget::firstOrCreate(
+            \$widget = Widget::firstOrCreate(
                 ['blueprint_id' => \$type->id, 'key' => '{$kebab}'],
                 [
                     'name' => '{$headline}',
@@ -88,6 +89,10 @@ class MakeWidgetAction
                     'meta' => ['component' => 'widgets.{$kebab}'],
                 ],
             );
+
+            foreach (Language::all() as \$language) {
+                \$widget->translations()->firstOrCreate(['language_id' => \$language->id], ['title' => '{$headline}']);
+            }
             PHP;
     }
 

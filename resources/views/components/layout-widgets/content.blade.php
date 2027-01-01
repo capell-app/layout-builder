@@ -4,6 +4,7 @@
     use Capell\Frontend\Actions\RenderHtmlContentAction;
     use Capell\Frontend\Facades\Frontend;
     use Capell\Frontend\Support\View\PublicModelMeta;
+    use Capell\LayoutBuilder\Enums\HeadingTag;
 
     $page = Frontend::page();
     $theme = Frontend::theme();
@@ -72,8 +73,13 @@
     @endif
 
     @if ($title)
-        @php($titleTag = $titleHeadingSize ?: 'div')
-        <{{ $titleTag }}> {{ __($title, $pageVariables) }} </{{ $titleTag }}>
+        @php
+            $titleTag = HeadingTag::known($titleHeadingSize, HeadingTag::Div);
+            // Only words can stand in for a placeholder of a title. The page's own details are a list.
+            $titleWords = array_map(strval(...), array_filter($pageVariables, static fn (mixed $value): bool => is_scalar($value) || $value instanceof Stringable));
+        @endphp
+
+        <{{ $titleTag }}> {{ __($title, $titleWords) }} </{{ $titleTag }}>
     @endif
 
     {{ RenderHtmlContentAction::run((string) $content, $pageVariables) }}

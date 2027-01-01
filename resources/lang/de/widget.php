@@ -19,10 +19,11 @@ return [
     ],
     'force_delete_bulk_modal' => [
         'heading' => 'Diese Widgets endgültig löschen?',
-        'description' => 'Für jeden ausgewählten Datensatz: Dadurch werden das Widget und die zugehörigen hochgeladenen Medien endgültig entfernt. Layout-Verweise können ohne Widget zurückbleiben. Dies kann nicht rückgängig gemacht werden.',
+        'description' => 'Für jeden ausgewählten Datensatz: Dadurch werden das Widget, die zugehörigen hochgeladenen Medien und die Inhalte, die Seiten in das Widget gelegt haben, endgültig entfernt. Layout-Verweise können ohne Widget zurückbleiben. Dies kann nicht rückgängig gemacht werden.',
     ],
     'force_delete_modal' => [
         'heading' => 'Dieses Widget endgültig löschen?',
         'description' => 'Dadurch werden das Widget und die zugehörigen hochgeladenen Medien endgültig entfernt. Layout-Verweise können ohne Widget zurückbleiben. Dies kann nicht rückgängig gemacht werden.',
+        'page_items' => '{1} Eine Seite hat Inhalte in dieses Widget gelegt. Sie werden mit entfernt.|[2,*] :count Seiten haben Inhalte in dieses Widget gelegt. Sie werden mit entfernt.',
     ],
 ];

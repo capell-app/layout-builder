@@ -11,8 +11,11 @@ const script = (name) =>
     read(
         `packages/layout-builder/resources/views/livewire/filament/layout-builder/visual-editor/scripts/${name}.blade.php`,
     ).replace(/\{\{--[\s\S]*?--\}\}/g, '')
+// The panel is AI Orchestrator's, and the editor puts it in its own place.
+const panelScript = read('packages/ai-orchestrator/resources/js/assistant.js')
 const styles =
     read('vendor/filament/filament/dist/theme.css') +
+    read('packages/ai-orchestrator/resources/css/ai-orchestrator.css') +
     read(
         'packages/layout-builder/resources/css/layout-builder/admin/capell-layout-filament.css',
     )
@@ -67,7 +70,7 @@ const openEditor = async (
     await page.addScriptTag({
         content: read('vendor/livewire/livewire/dist/livewire.js'),
     })
-    await page.addScriptTag({ content: script('assistant') })
+    await page.addScriptTag({ content: panelScript })
     await page.evaluate(
         ({ members, assistant }) => {
             const builder = document.querySelector(
@@ -76,7 +79,7 @@ const openEditor = async (
 
             builder.innerHTML = `<div data-layout-builder-lock-scope><div x-data="editor">
                 <section class="layout-builder-visual-editor" data-tree-collapsed="true" data-theme-open="false"
-                    x-effect="selectedNode && $dispatch('capell-assistant-hide')"
+                    x-effect="selectedNode && $dispatch('capell-ai-assistant-hide', { place: 'editor' })"
                     x-bind:data-inspector-open="selectedNode ? 'true' : 'false'">${builder.innerHTML}
                     <div class="layout-builder-visual-grid"><main class="layout-builder-visual-canvas">The page</main>${assistant}</div>
                 </section></div></div>`
@@ -125,10 +128,10 @@ const openEditor = async (
                 },
             })
 
-            const original = window.capellEditorAssistant
+            const original = window.capellAssistant
 
             // The same component, with less waiting.
-            window.capellEditorAssistant = (words) => ({
+            window.capellAssistant = (words) => ({
                 ...original(words),
                 pollAfter: 20,
                 slowAfter: 300,
@@ -142,11 +145,11 @@ const openEditor = async (
     return page
 }
 
-const panel = (page) => page.locator('.layout-builder-assistant')
+const panel = (page) => page.locator('.capell-assistant')
 const toggle = (page) =>
     page.locator('[data-layout-builder-action="assistant"]')
 const act = (page, name) =>
-    page.locator(`[data-layout-builder-action="${name}"]`)
+    page.locator(`[data-capell-assistant-action="${name}"]`)
 const calls = (page, name) =>
     page.evaluate(
         (name) => window.calls.filter(([called]) => called === name),
@@ -182,7 +185,7 @@ test('a question gets its answer as plain words, and the next one takes the conv
 
     await answerWith(page, { answer: 'Kitchens, made here' })
     await panel(page).locator('textarea').fill('Shorter?')
-    await act(page, 'assistant-send').click()
+    await act(page, 'send').click()
     await panel(page).getByText('Kitchens, made here').waitFor()
 
     const [, second] = await calls(page, 'askAssistant')
@@ -202,7 +205,7 @@ test('an answer that comes after Stop is not shown', async (t) => {
     await page.waitForFunction(() =>
         window.calls.some(([name]) => name === 'readAssistantAnswer'),
     )
-    await act(page, 'assistant-stop').click()
+    await act(page, 'stop').click()
     await answerWith(page, answer)
     await page.waitForTimeout(100)
 
@@ -211,7 +214,7 @@ test('an answer that comes after Stop is not shown', async (t) => {
     ])
     assert.doesNotMatch(await panel(page).textContent(), /opening hours\./)
     assert.match(await panel(page).textContent(), /may still cost money/)
-    assert.ok(await act(page, 'assistant-send').isVisible())
+    assert.ok(await act(page, 'send').isVisible())
 })
 
 test('an answer for a closed panel puts a dot on the button, and choosing a widget closes the panel', async (t) => {
@@ -246,13 +249,11 @@ test('a slow answer says that the work can go on, and a failure keeps the messag
     await toggle(page).click()
     await panel(page).locator('textarea').fill('Why?')
     await page.keyboard.press('Enter')
-    await panel(page)
-        .getByText('Still working. You can keep editing.')
-        .waitFor()
+    await panel(page).getByText('Still working.').waitFor()
     await answerWith(page, { problem: 'No answer came. Nothing was changed.' })
     await panel(page).getByText('No answer came.').waitFor()
     await answerWith(page, answer)
-    await act(page, 'assistant-try-again').click()
+    await act(page, 'try-again').click()
     await panel(page).getByText('Add your opening hours.').waitFor()
 
     assert.equal((await calls(page, 'askAssistant'))[1][1], 'Why?')
@@ -263,7 +264,7 @@ test('Escape closes the panel and gives the focus back to its button', async (t)
 
     await toggle(page).click()
     await page.waitForFunction(() =>
-        document.activeElement.closest('.layout-builder-assistant'),
+        document.activeElement.closest('.capell-assistant'),
     )
     await page.keyboard.press('Escape')
     await panel(page).waitFor({ state: 'hidden' })
@@ -313,10 +314,10 @@ test('Keep sends the new words, Undo the old ones, and an answer alone sends not
     assert.equal((await calls(page, 'changeWordsInDraft')).length, 0)
     assert.equal(await page.evaluate(() => window.broken), undefined)
 
-    await act(page, 'assistant-keep').first().click()
+    await act(page, 'keep').first().click()
     await panel(page).getByText('Kept', { exact: true }).first().waitFor()
-    await act(page, 'assistant-undo').first().click()
-    await act(page, 'assistant-keep').first().waitFor()
+    await act(page, 'undo').first().click()
+    await act(page, 'keep').first().waitFor()
 
     const { old, text } = proposal.changes[0]
 
@@ -329,12 +330,12 @@ test('Keep sends the new words, Undo the old ones, and an answer alone sends not
 test('Keep all and Undo all take every change, and Discard leaves one out', async (t) => {
     const page = await openWithChanges(t)
 
-    await act(page, 'assistant-keep-all').click()
-    await act(page, 'assistant-undo-all').click()
-    await act(page, 'assistant-keep-all').waitFor()
-    await act(page, 'assistant-discard').first().click()
+    await act(page, 'keep-all').click()
+    await act(page, 'undo-all').click()
+    await act(page, 'keep-all').waitFor()
+    await act(page, 'discard').first().click()
     await panel(page).getByText('Not used').first().waitFor()
-    assert.equal(await act(page, 'assistant-keep-all').isVisible(), false)
+    assert.equal(await act(page, 'keep-all').isVisible(), false)
 
     const sent = await calls(page, 'changeWordsInDraft')
 
@@ -350,22 +351,20 @@ test('the keyboard stays with a change after Keep, Undo and Discard', async (t) 
     const hasFocus = (name) =>
         page.waitForFunction(
             (name) =>
-                document.activeElement?.dataset.layoutBuilderAction === name,
+                document.activeElement?.dataset.capellAssistantAction === name,
             name,
             { timeout: 2000 },
         )
 
-    await act(page, 'assistant-keep').first().focus()
+    await act(page, 'keep').first().focus()
     await page.keyboard.press('Enter')
-    await hasFocus('assistant-undo')
+    await hasFocus('undo')
     await page.keyboard.press('Enter')
-    await hasFocus('assistant-keep')
+    await hasFocus('keep')
     await page.keyboard.press('Tab')
     await page.keyboard.press('Enter')
     await page.waitForFunction(
-        () =>
-            document.activeElement?.className ===
-            'layout-builder-assistant-talk',
+        () => document.activeElement?.className === 'capell-assistant-talk',
         null,
         { timeout: 2000 },
     )
@@ -381,10 +380,10 @@ test('a change that could not be made says why and can be tried again', async (t
     await page.evaluate(() => {
         window.server.change = { done: [], problem: 'Ada saved a draft.' }
     })
-    await act(page, 'assistant-keep').first().click()
+    await act(page, 'keep').first().click()
     await panel(page).getByText('Ada saved a draft.').waitFor()
 
-    assert.ok(await act(page, 'assistant-keep').first().isVisible())
+    assert.ok(await act(page, 'keep').first().isVisible())
     assert.equal(
         await panel(page).getByText('Kept', { exact: true }).count(),
         2,
@@ -410,7 +409,7 @@ test('the panel stays open when the editor starts again after a change', async (
         })
 
     assert.equal(await startAgain(), null)
-    await act(page, 'close-assistant').click()
+    await act(page, 'close').click()
     await panel(page).waitFor({ state: 'hidden' })
     assert.equal(await startAgain(), 'main')
 })
@@ -471,7 +470,7 @@ for (const [width, dark, locale] of [
         await shoot('answer')
 
         const outside = await page.evaluate(() => {
-            const root = document.querySelector('.layout-builder-assistant')
+            const root = document.querySelector('.capell-assistant')
             const box = root.getBoundingClientRect()
             const bar = document
                 .querySelector('.layout-builder-fullscreen-bar')

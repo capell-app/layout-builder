@@ -9,6 +9,7 @@ use Capell\Admin\Support\SiteScope;
 use Capell\ContentSections\Models\Section;
 use Capell\Core\Contracts\Permissions\UserAccess;
 use Capell\Core\Models\AssetAttachment;
+use Illuminate\Auth\Access\Response;
 use Illuminate\Foundation\Auth\User;
 use Spatie\Permission\Exceptions\PermissionDoesNotExist;
 
@@ -44,14 +45,14 @@ final class SectionAssetAttachmentPolicy
         }
     }
 
-    public function update(User $user, AssetAttachment $attachment): bool
+    public function update(User $user, AssetAttachment $attachment): bool|Response
     {
         $section = $attachment->related;
 
-        return $section instanceof Section && $this->sections->update($user, $section);
+        return $section instanceof Section ? $this->sections->update($user, $section) : false;
     }
 
-    public function delete(User $user, AssetAttachment $attachment): bool
+    public function delete(User $user, AssetAttachment $attachment): bool|Response
     {
         return $this->update($user, $attachment);
     }

@@ -9,7 +9,6 @@ use Capell\LayoutBuilder\Bridges\PublishingStudio\WidgetItemDraftBridge;
 use Capell\LayoutBuilder\Data\WidgetAssetSlotData;
 use Capell\LayoutBuilder\Models\Widget;
 use Capell\LayoutBuilder\Models\WidgetAsset;
-use Capell\LayoutBuilder\Support\Assets\AssetVisibility;
 use Capell\LayoutBuilder\Support\LayoutWidgetData;
 use Capell\LayoutBuilder\Support\SharedWidgetAccess;
 use Filament\Facades\Filament;
@@ -181,7 +180,7 @@ trait SavesWidgetAssets
 
     protected function canSeeAsset(WidgetAsset $row): bool
     {
-        return $row->asset instanceof Model && AssetVisibility::allows($row->asset);
+        return $row->asset instanceof Model && $this->canUseAssetRecord($row->asset);
     }
 
     /**

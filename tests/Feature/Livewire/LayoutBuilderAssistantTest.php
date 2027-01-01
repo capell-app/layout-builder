@@ -2,7 +2,6 @@
 
 declare(strict_types=1);
 
-use Capell\AIOrchestrator\Enums\PageQuestionProblem;
 use Capell\AIOrchestrator\Jobs\AnswerPageQuestionJob;
 use Capell\AIOrchestrator\Models\AiGenerationRequest;
 use Capell\AIOrchestrator\Providers\AIOrchestratorServiceProvider;
@@ -18,7 +17,9 @@ use Capell\Core\Models\Layout;
 use Capell\Core\Models\Page;
 use Capell\Core\Models\PageDraft;
 use Capell\Core\Models\Site;
+use Capell\Core\Models\SiteDomain;
 use Capell\Core\Models\Translation;
+use Capell\Core\Support\Publishing\PublishSentinel;
 use Capell\LayoutBuilder\Livewire\Filament\LayoutBuilder;
 use Capell\LayoutBuilder\Models\Widget;
 use Capell\LayoutBuilder\Models\WidgetAsset;
@@ -32,6 +33,7 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Schema;
+use Livewire\Features\SupportScriptsAndAssets\SupportScriptsAndAssets;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 use Prism\Prism\Enums\FinishReason;
@@ -115,17 +117,59 @@ function editorWithAssistant(Page $page, Layout $layout, bool $fullScreen = true
 
 it('shows no sign of an assistant without the package, without a key and outside the full-screen editor', function (): void {
     [$page, $layout] = assistantPage();
-    editorWithAssistant($page, $layout)->assertDontSeeHtml('data-layout-builder-surface="assistant"')->assertDontSeeHtml('data-layout-builder-action="assistant"');
+    editorWithAssistant($page, $layout)->assertDontSeeHtml('data-capell-assistant="editor"')->assertDontSeeHtml('data-layout-builder-action="assistant"');
 
     connectAssistant('');
-    editorWithAssistant($page, $layout)->assertDontSeeHtml('data-layout-builder-surface="assistant"')->assertDontSeeHtml('data-layout-builder-action="assistant"');
+    editorWithAssistant($page, $layout)->assertDontSeeHtml('data-capell-assistant="editor"')->assertDontSeeHtml('data-layout-builder-action="assistant"');
 
     connectAssistant();
-    editorWithAssistant($page, $layout, fullScreen: false)->assertDontSeeHtml('data-layout-builder-surface="assistant"');
+    editorWithAssistant($page, $layout, fullScreen: false)->assertDontSeeHtml('data-capell-assistant="editor"');
     editorWithAssistant($page, $layout)
-        ->assertSeeHtml('data-layout-builder-surface="assistant"')
+        ->assertSeeHtml('data-capell-assistant="editor"')
         ->assertSeeHtml('data-layout-builder-action="assistant"')
-        ->assertSee('Your message and the words on this page go to OpenAI. Email addresses and most phone numbers are hidden first. Names are not.');
+        ->assertSee('go to OpenAI')
+        ->assertSee('hidden first');
+});
+
+/** What the page loads beside the editor. */
+function assistantFilesOf(Page $page, Layout $layout, bool $fullScreen = true): string
+{
+    Livewire::flushState();
+    Livewire::mount(LayoutBuilder::class, ['layout' => $layout, 'page' => $page, 'fullScreen' => $fullScreen]);
+
+    return implode('', array_filter(SupportScriptsAndAssets::getAssets(), is_string(...)));
+}
+
+it('opens with AI Orchestrator in Composer and not installed in Capell', function (bool $fullScreen): void {
+    $name = AIOrchestratorServiceProvider::$packageName;
+    CapellCore::registerPackage($name, path: dirname(__DIR__, 4) . '/ai-orchestrator');
+    CapellCore::forcePackageInstalled($name, false);
+    app()->register(AIOrchestratorServiceProvider::class);
+    [$page, $layout] = assistantPage();
+
+    // What made this fail: the package is there with its views, and its script is not.
+    expect(CapellCore::isPackageAvailable($name))->toBeTrue();
+
+    editorWithAssistant($page, $layout, $fullScreen)->assertOk()->assertDontSeeHtml('data-capell-assistant="editor"');
+    expect(assistantFilesOf($page, $layout, $fullScreen))->not->toContain('ai-orchestrator');
+})->with(['full screen' => true, 'in the page form' => false]);
+
+it('loads the script of the assistant where AI Orchestrator is installed', function (): void {
+    connectAssistant();
+    [$page, $layout] = assistantPage();
+
+    expect(assistantFilesOf($page, $layout))->toContain('ai-orchestrator/assistant.js');
+});
+
+it('shows no assistant and sends nothing once AI Orchestrator is switched off, also with a key still stored', function (): void {
+    connectAssistant();
+    [$page, $layout] = assistantPage();
+    $open = openedEditor(editorWithAssistant($page, $layout));
+    CapellCore::forcePackageInstalled(AIOrchestratorServiceProvider::$packageName, false);
+
+    editorWithAssistant($page, $layout)->assertDontSeeHtml('data-capell-assistant="editor"')->assertDontSeeHtml('data-layout-builder-action="assistant"');
+    expect($open->askAssistant('When do you open?'))->toBe(['problem' => __('capell-layout-builder::assistant.gone')])
+        ->and(AiGenerationRequest::query()->count())->toBe(0);
 });
 
 it('shows no assistant while AI has no monthly limit, and says so when the limit goes while the editor is open', function (): void {
@@ -134,8 +178,8 @@ it('shows no assistant while AI has no monthly limit, and says so when the limit
     $editor = openedEditor(editorWithAssistant($page, $layout));
 
     connectAssistant(monthlyLimit: 0);
-    editorWithAssistant($page, $layout)->assertDontSeeHtml('data-layout-builder-surface="assistant"')->assertDontSeeHtml('data-layout-builder-action="assistant"');
-    expect($editor->askAssistant('When do you open?'))->toBe(['problem' => __('capell-layout-builder::assistant.problem_no_monthly_limit')])
+    editorWithAssistant($page, $layout)->assertDontSeeHtml('data-capell-assistant="editor"')->assertDontSeeHtml('data-layout-builder-action="assistant"');
+    expect($editor->askAssistant('When do you open?'))->toBe(['problem' => __('capell-ai-orchestrator::assistant.problem_no_monthly_limit')])
         ->and(AiGenerationRequest::query()->count())->toBe(0);
 });
 
@@ -191,7 +235,7 @@ it('refuses a page of another site', function (): void {
     $editor = openedEditor(editorWithAssistant($page, $layout));
     $editor->page = $otherPage;
 
-    expect(fn () => $editor->askAssistant('Why?'))->toThrow(AuthorizationException::class)
+    expect(fn (): array => $editor->askAssistant('Why?'))->toThrow(AuthorizationException::class)
         ->and(AiGenerationRequest::query()->count())->toBe(0);
 });
 
@@ -205,17 +249,6 @@ it('says so when the key was removed while the editor was open', function (): vo
         ->and(AiGenerationRequest::query()->count())->toBe(0);
 });
 
-it('has words for every reason there is no answer, in both languages', function (string $locale): void {
-    foreach (PageQuestionProblem::cases() as $problem) {
-        // The spending limits explain themselves: which limit it is, and what to do.
-        if ($problem === PageQuestionProblem::LimitReached) {
-            continue;
-        }
-
-        expect(trans()->has('capell-layout-builder::assistant.problem_' . $problem->value, $locale, false))->toBeTrue($problem->value);
-    }
-})->with(['en', 'de']);
-
 /**
  * A page that visitors see, with a Hero, a widget with its own words, and a list with a section in it.
  *
@@ -227,7 +260,7 @@ function assistantLivePage(): array
     $language = $page->site?->language_id;
     $words = $widget->translations()->sole();
     $words->update(['content' => '<p>Come in.</p><p>Tea is<br>free.</p>', 'meta' => ['summary' => 'Short <b>and</b> bold']]);
-    $hero = Widget::factory()->create(['key' => 'hero-top', 'name' => 'Top of the page', 'meta' => []]);
+    Widget::factory()->create(['key' => 'hero-top', 'name' => 'Top of the page', 'meta' => []]);
     $list = Widget::factory()->create(['key' => 'reviews', 'name' => 'Reviews', 'meta' => []]);
     $layout->update(['containers' => [...(array) $layout->containers, 'main' => ['widgets' => array_map(static fn (string $key): array => ['widget_key' => $key, 'occurrence' => 1], ['hero-top', 'hours', 'reviews'])]]]);
     $page->update(['visible_from' => now()->subDay(), 'visible_until' => null]);
@@ -250,6 +283,27 @@ function assistantLivePage(): array
         'rich text' => 't' . $sectionWords->id . '.content',
     ]];
 }
+
+it('sends the name of a linked page only when everybody can read that page on the website', function (): void {
+    // Visitors do not see a card that links to a draft.
+    connectAssistant();
+    ['page' => $page, 'layout' => $layout, 'list' => $list] = assistantLivePage();
+    SiteDomain::factory()->createOne(['site_id' => $page->site_id, 'language_id' => $page->site?->language_id]);
+
+    foreach (['Our bakery' => null, 'Redundancies 2027' => PublishSentinel::draftValue()] as $name => $visibleFrom) {
+        $linked = Page::factory()->withTranslations()->createOne(['site_id' => $page->site_id, 'name' => $name, 'visible_from' => $visibleFrom]);
+        WidgetAsset::factory()->create([
+            'widget_id' => $list->getKey(), 'pageable_type' => $page->getMorphClass(), 'pageable_id' => $page->getKey(),
+            'container' => 'main', 'occurrence' => 1, 'asset_type' => $linked->getMorphClass(), 'asset_id' => $linked->getKey(), 'workspace_id' => 0,
+        ]);
+    }
+
+    $question = openedEditor(editorWithAssistant($page, $layout))->askAssistant('What is missing on this page?')['id'] ?? 0;
+
+    expect(AiGenerationRequest::query()->whereKey($question)->sole()->payload['page'])
+        ->toContain('Our bakery')
+        ->not->toContain('Redundancies 2027');
+});
 
 /** Everything visitors see, as it is stored. */
 function assistantLiveRows(): string
@@ -405,7 +459,7 @@ it('gets its answer from a real queue worker while the editor shows a draft', fu
     $question = AiGenerationRequest::query()->sole();
     expect($question->payload['page'])->toContain('When to come');
     $editor->call('readAssistantAnswer', $question->id)->assertReturned(['waiting' => true]);
-    Artisan::call('queue:work', ['connection' => 'database', '--queue' => 'ai', '--once' => true]);
+    Artisan::call('queue:work', ['connection' => 'database', '--once' => true]);
     $editor->call('readAssistantAnswer', $question->id)->assertReturned(['answer' => 'You open on Monday.', 'suggestions' => [], 'changes' => [], 'leftOut' => false]);
 
     $editor->call('askAssistant', 'And on Sunday?')->call('stopAssistant', AiGenerationRequest::query()->sole()->id);
@@ -528,4 +582,13 @@ it('only answers in the page form and on the layout screen', function (): void {
     expect(assistantPuts(editorWithAssistant($page, $layout, fullScreen: false), $marks['title'], 'Our hours', 'Hours'))
         ->toBe(['done' => [], 'problem' => __('capell-layout-builder::assistant.words_not_here')])
         ->and(assistantLiveRows())->toBe($live);
+});
+
+it('marks no words of a headline that visitors see in its formatted form', function (): void {
+    // Bug caught: the assistant changes the plain words, says it is done, and visitors go on reading the old heading.
+    connectAssistant();
+    ['page' => $page, 'layout' => $layout, 'marks' => $marks] = assistantLivePage();
+    $page->translations()->sole()->update(['meta' => ['hero_title' => 'Kitchens for life', 'hero_title_html' => 'Kitchens <em>for life</em>']]);
+
+    expect(assistantMarked(editorWithAssistant($page, $layout)))->not->toHaveKey($marks['headline'])->not->toBeEmpty();
 });

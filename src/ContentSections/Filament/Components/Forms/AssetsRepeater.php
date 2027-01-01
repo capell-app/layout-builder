@@ -29,7 +29,6 @@ use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Gate;
-use Illuminate\Support\HtmlString;
 use Illuminate\Support\Str;
 use RuntimeException;
 
@@ -155,14 +154,14 @@ class AssetsRepeater extends Repeater
                     fn (Get $get): null|string|Heroicon => CapellCore::getAsset(self::assetType($get))->getIcon(),
                 )
                 ->selectablePlaceholder(false)
-                ->getOptionLabelFromRecordUsing(function (Select $component, Model $record): HtmlString {
+                ->getOptionLabelFromRecordUsing(function (Select $component, Model $record): string {
                     if (! $record instanceof Pageable) {
                         $titleAttribute = $component->getRelationshipTitleAttribute();
 
-                        return new HtmlString(is_string($titleAttribute) ? (string) $record->getAttribute($titleAttribute) : (string) $record->getKey());
+                        return is_string($titleAttribute) ? (string) $record->getAttribute($titleAttribute) : (string) $record->getKey();
                     }
 
-                    $label = ($record->site->name ?? '') . ' &raquo; ';
+                    $label = ($record->site->name ?? '') . ' » ';
 
                     if ($record instanceof Page) {
                         $ancestors = $record->ancestors()->get();
@@ -170,12 +169,12 @@ class AssetsRepeater extends Repeater
                         if ($ancestors->isNotEmpty()) {
                             $label .= $ancestors->pluck('name')
                                 ->map(fn (string $name): string => Str::limit($name, 30))
-                                ->implode(' &raquo; ')
-                                . ' &raquo; ';
+                                ->implode(' » ')
+                                . ' » ';
                         }
                     }
 
-                    return new HtmlString($label . Str::limit($record->name, 40));
+                    return $label . Str::limit($record->name, 40);
                 })
                 ->createOptionForm(function (Schema $schema, Get $get): Schema {
                     $asset = CapellCore::getAsset(self::assetType($get));

@@ -1,3 +1,9 @@
-<div class="capell-layout-widget capell-layout-widget-{{ name }}">
-    {{ $widget->name ?? '{{ class }}' }}
+<div class="capell-layout-widget capell-layout-widget-{{ name }} container py-10">
+    @if (filled($widget->translation?->title))
+        <h2 class="capell-component capell-widgets-title block-heading mb-4">{{ $widget->translation->title }}</h2>
+    @endif
+
+    <div class="capell-component capell-widgets-content">
+        {{ \Capell\Frontend\Actions\RenderHtmlContentAction::run((string) $widget->translation?->content) }}
+    </div>
 </div>

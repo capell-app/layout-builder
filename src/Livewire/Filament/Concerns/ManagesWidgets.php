@@ -399,7 +399,6 @@ trait ManagesWidgets
         $this->assertContainerIsDetached($containerKey);
 
         $this->ensureLoaded();
-        $this->rememberLayoutMutation();
 
         $removes = isset($this->containers[$containerKey]['widgets'][$widgetIndex]);
 
@@ -444,8 +443,6 @@ trait ManagesWidgets
         if (! isset($this->containers[$containerKey]['widgets'][$widgetIndex])) {
             return;
         }
-
-        $this->rememberLayoutMutation();
 
         $this->containers[$containerKey]['widgets'][$widgetIndex]['meta'] = array_merge(
             $this->containers[$containerKey]['widgets'][$widgetIndex]['meta'] ?? [],

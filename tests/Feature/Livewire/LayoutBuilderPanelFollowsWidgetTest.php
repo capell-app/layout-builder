@@ -22,6 +22,11 @@ beforeEach(function (): void {
     CapellCore::forcePackageInstalled('capell-app/publishing-studio', false);
 });
 
+function headingInPanel(Widget $widget): string
+{
+    return 'inspectorWidgetData.translations.record-' . $widget->translations()->sole()->id . '.title';
+}
+
 /**
  * Three widgets in one area and one in another. The second, `quote`, is open with typed words that are not saved.
  *
@@ -51,7 +56,7 @@ function openPanelFixture(): array
     $translations = (array) data_get($component->get('inspectorWordsData'), 'asset.translations');
     $words = 'inspectorWordsData.asset.translations.' . array_key_first($translations) . '.title';
 
-    $component->set('inspectorWidgetData.name', 'Typed name')->set($words, 'Typed words');
+    $component->set(headingInPanel($widgets['quote']), 'Typed heading')->set($words, 'Typed words');
 
     return [$component, $widgets, $section, $words];
 }
@@ -67,7 +72,7 @@ it('keeps the open widget and what is typed in its panel when widgets change pla
         ->assertSet('inspectorWidgetIndex', $index)
         ->assertSet('selectedContainerKey', $container)
         ->assertSet('selectedWidgetIndex', $index)
-        ->assertSet('inspectorWidgetData.name', 'Typed name')
+        ->assertSet(headingInPanel($widgets['quote']), 'Typed heading')
         ->assertSet($words, 'Typed words');
 
     expect($component->get('selectedPreviewNodeHandle'))->when(
@@ -77,11 +82,11 @@ it('keeps the open widget and what is typed in its panel when widgets change pla
 
     $component->call('saveInspector', true, true)->assertHasNoErrors();
 
-    expect($widgets['quote']->refresh()->name)->toBe('Typed name')
+    expect($widgets['quote']->translations()->value('title'))->toBe('Typed heading')
         ->and($section->translations()->firstOrFail()->title)->toBe('Typed words');
 
     foreach (['hero', 'prices', 'aside'] as $other) {
-        expect($widgets[$other]->refresh()->name)->toBe('Stored ' . $other);
+        expect($widgets[$other]->translations()->value('title'))->toBe('Stored ' . $other);
     }
 })->with([
     'moved up with the button or a key' => ['moveWidgetUp', ['main', 1], 'main', 0],
@@ -107,7 +112,7 @@ it('chooses the area, not the next widget, when the open widget is removed', fun
         ->assertSet('selectedContainerKey', 'main')
         ->assertSet('selectedWidgetIndex', null);
 
-    expect($widgets['prices']->refresh()->name)->toBe('Stored prices');
+    expect($widgets['prices']->translations()->value('title'))->toBe('Stored prices');
 });
 
 it('keeps the open widget and what is typed when its area gets another name', function (): void {
@@ -122,7 +127,7 @@ it('keeps the open widget and what is typed when its area gets another name', fu
         ->call('saveInspectorWidget')
         ->assertHasNoErrors();
 
-    expect($widgets['quote']->refresh()->name)->toBe('Typed name');
+    expect($widgets['quote']->translations()->value('title'))->toBe('Typed heading');
 });
 
 it('keeps the area chosen when it gets another name', function (): void {
@@ -143,9 +148,9 @@ it('does not say that it saved a widget whose package was removed while its pane
 
     $component->call('saveInspectorWidget')
         ->assertNotified(__('capell-layout-builder::message.inspector_kind_is_gone'))
-        ->assertSet('inspectorWidgetData.name', 'Typed name');
+        ->assertSet(headingInPanel($widgets['quote']), 'Typed heading');
 
-    expect($widgets['quote']->refresh()->name)->toBe('Stored quote');
+    expect($widgets['quote']->translations()->value('title'))->toBe('Stored quote');
 });
 
 it('keeps the open widget when a copied one is put in above it', function (): void {
@@ -158,5 +163,5 @@ it('keeps the open widget when a copied one is put in above it', function (): vo
         ->call('saveInspectorWidget')
         ->assertHasNoErrors();
 
-    expect($widgets['quote']->refresh()->name)->toBe('Typed name');
+    expect($widgets['quote']->translations()->value('title'))->toBe('Typed heading');
 });

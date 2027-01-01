@@ -19,8 +19,10 @@ use Capell\ContentSections\Support\SectionRegistry;
 use Capell\Core\Models\Blueprint;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\Lang;
+use Illuminate\Support\Str;
 use Illuminate\View\DynamicComponent;
 
 it('registers the main sections', function (): void {
@@ -176,7 +178,7 @@ it('exposes inline blueprint creation from the section details schema', function
     expect($blueprintSelect?->hasCreateOptionActionFormSchema())->toBeTrue();
 });
 
-it('renders every registered section demo component', function (): void {
+it('shows the words of the example of every section', function (): void {
     $registry = new SectionRegistry;
 
     RegisterDefaultSectionsAction::run($registry);
@@ -187,6 +189,8 @@ it('renders every registered section demo component', function (): void {
     registerBlockLibraryCatalogComponentsForDynamicRendering();
     Blade::anonymousComponentPath(__DIR__ . '/../../Fixtures/components', 'capell');
 
+    $missing = [];
+
     foreach (array_keys($registry->all()) as $key) {
         $data = BuildSectionDemoDataAction::run($key);
         $html = Blade::render(
@@ -194,8 +198,19 @@ it('renders every registered section demo component', function (): void {
             $data,
         );
 
-        expect($html)->toContain('section');
+        // The words of the example itself, so an empty frame does not pass.
+        $shown = Str::squish(html_entity_decode(strip_tags($html), ENT_QUOTES));
+        $missing[$key] = collect(Arr::flatten($data['meta']))
+            ->filter(static fn (mixed $value): bool => is_string($value) && str_contains($value, ' '))
+            ->flatMap(static fn (string $value): array => preg_split('/\R|\|/', strip_tags($value)) ?: [])
+            ->map(static fn (string $line): string => Str::squish($line))
+            ->reject(static fn (string $line): bool => str_contains($shown, $line))
+            ->values()
+            ->all();
     }
+
+    expect(array_filter($missing))->toBe([])
+        ->and(array_keys($missing))->toContain('accordion', 'faq', 'pricing');
 });
 
 it('localises section demo payload copy', function (): void {

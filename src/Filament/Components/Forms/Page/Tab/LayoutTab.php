@@ -7,6 +7,7 @@ namespace Capell\LayoutBuilder\Filament\Components\Forms\Page\Tab;
 use Capell\Admin\Actions\ReplicateLayoutAction;
 use Capell\Core\Contracts\Pageable;
 use Capell\Core\Models\Layout;
+use Capell\LayoutBuilder\Support\LayoutOfOnePage;
 use Filament\Actions\Action;
 use Filament\Facades\Filament;
 use Filament\Notifications\Notification;
@@ -38,12 +39,12 @@ class LayoutTab
                         ->modalDescription(__('capell-layout-builder::message.clone_layout_for_page_confirmation'))
                         ->visible(fn (Get $get, ?Pageable $record = null): bool => ($layout = self::layout($get, $record)) instanceof Layout
                             && self::otherPagesCount($layout, $record) > 0
-                            && self::can('update', $layout)
+                            && self::can('update', LayoutOfOnePage::asItsOwn($layout, $record))
                             && self::can('create', Layout::class))
                         ->action(function (Get $get, Set $set, ?Pageable $record = null): void {
                             $layout = self::layout($get, $record);
 
-                            abort_unless($layout instanceof Layout && self::can('update', $layout) && self::can('create', Layout::class), 403);
+                            abort_unless($layout instanceof Layout && self::can('update', LayoutOfOnePage::asItsOwn($layout, $record)) && self::can('create', Layout::class), 403);
 
                             $copy = ReplicateLayoutAction::run($layout);
                             // The builder is keyed by layout, so it mounts again on the copy.

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Capell\Hero\Data;
 
 use Capell\Core\Actions\PublicRead\ResolvePublicPageTextAction;
+use Capell\Core\Contracts\Media\MediaContract;
 use Capell\Core\Contracts\Pageable;
 use Capell\Core\Enums\MediaCollectionEnum;
 use Capell\Core\Models\Blueprint;
@@ -21,11 +22,12 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use RuntimeException;
+use Spatie\MediaLibrary\MediaCollections\Models\Media as SpatieMedia;
 
 final readonly class HeroAssetSlideData
 {
     /**
-     * @param  Collection<int, Media>|null  $images
+     * @param  Collection<int, MediaContract>|null  $images
      * @param  Collection<int, array{url: string|null, title: string|null, summary: string|null, linkText: string|null}>  $related
      */
     public function __construct(
@@ -155,7 +157,7 @@ final readonly class HeroAssetSlideData
     }
 
     /**
-     * @return Collection<int, Media>|null
+     * @return Collection<int, MediaContract>|null
      */
     private static function resolveImages(WidgetAsset $widgetAsset): ?Collection
     {
@@ -171,11 +173,20 @@ final readonly class HeroAssetSlideData
 
         $images = $widgetAssetMedia instanceof Collection ? $widgetAssetMedia->where('collection_name', $collection) : null;
 
-        if (! $images?->isNotEmpty() && $assetMedia instanceof Collection) {
-            $images = $assetMedia->where('collection_name', $collection);
+        if ($images?->isNotEmpty() !== true) {
+            // The section or page answers itself which picture it has: it may come from the library.
+            $chosen = $asset instanceof Model ? self::loadedRelation($asset, 'image') : null;
+
+            if ($chosen instanceof MediaContract && ! $chosen instanceof SpatieMedia) {
+                return collect([$chosen]);
+            }
+
+            $images = $assetMedia instanceof Collection ? $assetMedia->where('collection_name', $collection) : null;
         }
 
-        return $images?->isNotEmpty() ? $images->values() : null;
+        $images = $images?->whereInstanceOf(MediaContract::class)->values();
+
+        return $images?->isNotEmpty() ? $images : null;
     }
 
     /**

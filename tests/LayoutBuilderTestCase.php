@@ -20,6 +20,7 @@ use Capell\Frontend\Providers\FrontendServiceProvider;
 use Capell\Hero\Providers\HeroServiceProvider;
 use Capell\HtmlCache\Providers\HtmlCacheServiceProvider;
 use Capell\LayoutBuilder\LayoutBuilderServiceProvider;
+use Capell\LayoutBuilder\Tests\Support\UndoStepWatch;
 use Capell\MigrationAssistant\Providers\MigrationAssistantServiceProvider;
 use Capell\Navigation\Providers\NavigationServiceProvider;
 use Capell\PublishingStudio\Providers\PublishingStudioServiceProvider;
@@ -37,6 +38,8 @@ abstract class LayoutBuilderTestCase extends AbstractTestCase
     protected function setUp(): void
     {
         parent::setUp();
+
+        UndoStepWatch::watch();
 
         if ($this->isSectionTest()) {
             $this->setUpSectionIntegrations();

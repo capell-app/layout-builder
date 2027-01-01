@@ -6,9 +6,9 @@ namespace Capell\LayoutBuilder\Filament\Components\Forms\Inspector;
 
 use BackedEnum;
 use Capell\Core\Enums\MediaCollectionEnum;
-use Capell\Core\Models\Blueprint;
 use Capell\LayoutBuilder\Filament\Components\Forms\AssetsRepeater;
 use Capell\LayoutBuilder\Models\Widget;
+use Capell\LayoutBuilder\Support\ContentRights\WidgetContentFields;
 use Capell\LayoutBuilder\Support\WidgetSwitches;
 use Filament\Forms\Components\Builder;
 use Filament\Forms\Components\Checkbox;
@@ -22,6 +22,7 @@ use Filament\Forms\Components\Toggle;
 use Filament\Forms\Components\ToggleButtons;
 use Filament\Schemas\Components\Component;
 use Filament\Schemas\Components\Section;
+use Filament\Schemas\Schema;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
@@ -42,7 +43,7 @@ final class InspectorGroupValue
         return self::sentence(self::changes($group)) ?? $whenUnset ?? (string) __('capell-layout-builder::generic.inspector_standard');
     }
 
-    /** What the widget's own look is, then what else was set, with the background, whose picture is stored outside `meta`. */
+    /** What was chosen in the group, then what else was set in it, with the background, whose picture is stored outside `meta`. */
     public static function look(Section $group): string
     {
         $own = self::ownFields($group);
@@ -59,7 +60,7 @@ final class InspectorGroupValue
     }
 
     /** What a part of the widget holds: how many rows, or else the words typed in it, as the form shows them now. */
-    public static function held(Section $group): string
+    public static function held(Section $group, string $whenEmpty = 'inspector_nothing_yet'): string
     {
         $fields = self::ownFields($group);
 
@@ -71,12 +72,7 @@ final class InspectorGroupValue
             }
         }
 
-        return self::sentence(self::choices($fields)) ?? (string) __('capell-admin::generic.none');
-    }
-
-    public static function background(Section $group): string
-    {
-        return self::backgroundKind(self::stored($group)) ?? (string) __('capell-admin::generic.none');
+        return self::sentence(self::choices($fields)) ?? (string) __('capell-layout-builder::generic.' . $whenEmpty);
     }
 
     /** @param  string|null  $otherwise  the name in `meta` of the address that the page shows while no picture is chosen */
@@ -85,8 +81,28 @@ final class InspectorGroupValue
         return (string) match (true) {
             self::hasPicture(self::stored($group)) => __('capell-layout-builder::generic.inspector_set'),
             PictureFromElsewhere::address(self::stored($group), $otherwise) !== null => __('capell-layout-builder::generic.inspector_picture_from_design'),
-            default => __('capell-admin::generic.none'),
+            default => __('capell-layout-builder::generic.inspector_no_picture'),
         };
+    }
+
+    /**
+     * The settings that are changed and stand in none of these places, so the panel can say that they are there.
+     *
+     * @param  list<string>  $paths
+     * @return list<string>
+     */
+    public static function changedOutside(Schema $form, array $paths): array
+    {
+        $root = $form->getStatePath();
+        $shown = array_filter(
+            $form->getFlatFields(withHidden: true),
+            static fn (Field $field): bool => WidgetContentFields::isMainChoice($field)
+                || array_any($paths, static fn (string $path): bool => Str::is([$root . '.' . $path, $root . '.' . $path . '.*'], (string) $field->getStatePath())),
+        );
+        $changes = self::changes($form, array_values($shown));
+        $background = self::backgroundKind($form->getRecord());
+
+        return $background === null ? $changes : [...$changes, __('capell-layout-builder::tab.background') . ': ' . $background];
     }
 
     /** Whether the picture that any widget can have is set. */
@@ -96,6 +112,7 @@ final class InspectorGroupValue
         $source = data_get($record, 'meta.image_source');
 
         return (is_array($source) && filled(array_filter(Arr::except($source, 'type'))))
+            || filled(data_get($record, 'meta.image_id'))
             || ($record instanceof HasMedia && $record->hasMedia(MediaCollectionEnum::Image->value));
     }
 
@@ -113,7 +130,7 @@ final class InspectorGroupValue
         $buttons = is_array($buttons) ? array_values(array_filter($buttons, is_array(...))) : [];
 
         if ($buttons === []) {
-            return (string) __('capell-admin::generic.none');
+            return (string) __('capell-layout-builder::generic.inspector_no_buttons');
         }
 
         $labels = array_filter(Arr::pluck($buttons, 'label'), static fn (mixed $label): bool => is_string($label) && $label !== '');
@@ -131,22 +148,12 @@ final class InspectorGroupValue
         return trans_choice('capell-layout-builder::generic.inspector_item_count', $count, ['count' => $count]);
     }
 
-    public static function widgetType(Section $group): ?string
-    {
-        $record = $group->getRecord();
-        $blueprint = $record instanceof Widget ? $record->getRelationValue('blueprint') : null;
-
-        return $blueprint instanceof Blueprint
-            ? (string) __('capell-layout-builder::generic.inspector_type', ['type' => $blueprint->name])
-            : null;
-    }
-
     private static function backgroundKind(mixed $stored): ?string
     {
         $colour = filled(data_get($stored, 'meta.background_color'));
-        $picture = $stored instanceof HasMedia
+        $picture = filled(data_get($stored, 'meta.background_image_id')) || ($stored instanceof HasMedia
             ? $stored->hasMedia(MediaCollectionEnum::BackgroundImage->value)
-            : filled(data_get($stored, 'background_image'));
+            : filled(data_get($stored, 'background_image')));
 
         return match (true) {
             $colour && $picture => (string) __('capell-layout-builder::form.background_mode_color_image'),
@@ -225,14 +232,14 @@ final class InspectorGroupValue
      * @param  list<Field>  $without  fields that are named in another way
      * @return list<string>
      */
-    private static function changes(Section $group, array $without = []): array
+    private static function changes(Section|Schema $group, array $without = []): array
     {
-        $stored = self::stored($group);
-        $root = $group->getRootContainer()->getStatePath();
+        $stored = $group instanceof Schema ? $group->getRecord() : self::stored($group);
+        $root = $group instanceof Schema ? $group->getStatePath() : $group->getRootContainer()->getStatePath();
         $whileUnset = $stored instanceof Widget ? WidgetSwitches::whileUnset($stored) : [];
         $changes = [];
 
-        foreach ($group->getChildSchema()?->getFlatFields() ?? [] as $field) {
+        foreach (($group instanceof Schema ? $group : $group->getChildSchema())?->getFlatFields() ?? [] as $field) {
             $path = Str::after((string) $field->getStatePath(), $root . '.');
 
             if (in_array($field, $without, true)) {

@@ -217,6 +217,36 @@ test('the strip on a widget keeps only move, add below and More, and the section
     assert.equal(bar(doc, 'clb-canvas-widget'), null)
 })
 
+test('a widget whose words alone may be changed has no buttons over it, and Enter opens its panel', (t) => {
+    // Bug caught: More stood over every widget for people who may not arrange the page, and opened nothing.
+    const { canvas, doc, point } = openCanvas(t, 1200)
+    const opened = []
+    const widget = doc.getElementById('dom-hero-0')
+
+    canvas.previewContainerActions.hero.canEditLayout = false
+    Object.assign(canvas.previewWidgetActions['hero-0'], {
+        canEditLayout: false,
+        canEditContent: true,
+        canToggleHidden: false,
+    })
+    canvas.selectPreviewNode = (node) => opened.push(node) > 0
+    canvas.wantInspectorField = (wanted) => opened.push(wanted)
+    point('dom-hero-0')
+
+    assert.equal(doc.querySelectorAll('#clb-canvas-overlay button').length, 0)
+
+    widget.focus()
+    widget.dispatchEvent(
+        new doc.defaultView.KeyboardEvent('keydown', {
+            key: 'Enter',
+            bubbles: true,
+            cancelable: true,
+        }),
+    )
+
+    assert.deepEqual(opened, ['hero-0', '*'])
+})
+
 test('a hidden widget is one line that says so, with a button that shows it again', async (t) => {
     const { canvas, doc } = openCanvas(t, 1200, { hidden: true })
     const calls = []

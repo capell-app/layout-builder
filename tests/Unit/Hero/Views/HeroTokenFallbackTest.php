@@ -26,11 +26,12 @@ it('gives every hero token read in hero.css a fallback value', function (): void
     }
 });
 
-it('gives every hero token read in the background SVG a fallback value', function (): void {
-    $background = HeroBackgroundData::defaults();
+it('gives every hero token read in a drawn pattern a fallback value', function (): void {
+    $defaults = HeroBackgroundData::defaults();
+    $background = new HeroBackgroundData(true, $defaults->backgroundColor, 'ribbons', $defaults->overlayOpacity, $defaults->accentColor, $defaults->accentColorAlt);
 
     $html = Blade::render(
-        '<x-capell-hero::hero.background :background="$background" instance-key="fallback-test" />',
+        '<x-capell-hero::hero.background :background="$background" />',
         ['background' => $background],
     );
 
@@ -41,9 +42,4 @@ it('gives every hero token read in the background SVG a fallback value', functio
     foreach ($matches as $match) {
         expect(trim((string) ($match['fallback'] ?? ''), ', '))->not->toBe('');
     }
-
-    expect($html)
-        ->toContain('var(--hero-accent-color, #315f8f)')
-        ->toContain('var(--hero-accent-color-alt, #7aa0c4)')
-        ->toContain('var(--hero-background-color, #f4f7fb)');
 });

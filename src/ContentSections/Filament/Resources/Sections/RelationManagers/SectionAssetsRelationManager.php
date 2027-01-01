@@ -15,6 +15,7 @@ use Capell\ContentSections\Support\SectionReview;
 use Capell\Core\Data\AssetData;
 use Capell\Core\Facades\CapellCore;
 use Capell\Core\Models\AssetAttachment;
+use Capell\LayoutBuilder\Support\ContentRights\OtherSites;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Schemas\Schema;
@@ -65,10 +66,20 @@ class SectionAssetsRelationManager extends RelationManager
     public function table(Table $table): Table
     {
         return $table
-            ->modifyQueryUsing(self::applyTableQuery(...))
+            ->modifyQueryUsing(fn (Builder $query): Builder => self::applyTableQuery($query)->afterQuery(function (mixed $rows): void {
+                // The rights to each row are those to this section, so they are asked once.
+                OtherSites::rows([$section = $this->getOwnerRecord()]);
+
+                foreach (is_iterable($rows) ? $rows : [] as $row) {
+                    if ($row instanceof AssetAttachment) {
+                        $row->setRelation('related', $section);
+                    }
+                }
+            }))
             ->description(__('capell-admin::generic.content_assets_description'))
             ->columns([
                 TextColumn::make('asset_id')
+                    ->label(__('capell-layout-builder::table.id'))
                     ->toggleable(isToggledHiddenByDefault: true)
                     ->searchable(query: self::applyAssetIdSearch(...)),
                 NameColumn::make('asset.name'),
@@ -103,6 +114,7 @@ class SectionAssetsRelationManager extends RelationManager
             ])
             ->toolbarActions([
                 DeleteBulkAction::make()
+                    ->authorizeIndividualRecords('delete')
                     ->modalHeading(__('capell-layout-builder::sections.section_asset.delete_modal.heading'))
                     ->modalDescription(__('capell-layout-builder::sections.section_asset.delete_modal.description')),
             ]);

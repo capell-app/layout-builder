@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Capell\LayoutBuilder\Data;
 
 use Capell\LayoutBuilder\Models\LayoutPreset;
+use Override;
 use Spatie\LaravelData\Data;
 
 final class LayoutPresetLinkData extends Data
@@ -17,7 +18,7 @@ final class LayoutPresetLinkData extends Data
     ) {}
 
     /**
-     * @param  array<string, mixed>  $meta
+     * @param  array<array-key, mixed>  $meta
      */
     public static function fromMeta(array $meta): ?self
     {
@@ -41,6 +42,7 @@ final class LayoutPresetLinkData extends Data
     }
 
     /** @return array<string, int|string|bool> */
+    #[Override]
     public function toArray(): array
     {
         return [

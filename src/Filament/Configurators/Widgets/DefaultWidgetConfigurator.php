@@ -27,6 +27,7 @@ use Capell\LayoutBuilder\Filament\Components\Forms\Widget\Tab\WidgetPresentation
 use Capell\LayoutBuilder\Filament\Components\Forms\Widget\Tab\WidgetSettingsTab;
 use Capell\LayoutBuilder\Filament\Components\Forms\Widget\TranslationsRepeater;
 use Capell\LayoutBuilder\Filament\Components\Forms\Widget\WidgetPart;
+use Capell\LayoutBuilder\Filament\Components\Forms\Widget\WordsInOtherLanguages;
 use Capell\LayoutBuilder\Models\Widget;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
@@ -58,6 +59,30 @@ class DefaultWidgetConfigurator implements ConfiguratorInterface
     public static function getExtenders(): iterable
     {
         return app()->tagged(SchemaExtenderEnum::Widget->value);
+    }
+
+    /** @return list<Component> */
+    public static function contentComponentsOf(Widget $widget, ?Schema $configurator = null): array
+    {
+        $component = $widget->getMetaComponent();
+
+        if ($component === null) {
+            return [];
+        }
+
+        $configurator ??= Schema::make()->record($widget);
+        $components = [];
+        $asked = [];
+
+        foreach (static::getExtenders() as $extender) {
+            // A package that is registered twice would otherwise give each of its fields twice.
+            if ($extender instanceof WidgetContentExtender && ! in_array($extender::class, $asked, true)) {
+                $asked[] = $extender::class;
+                array_push($components, ...$extender->contentComponents($configurator, $component));
+            }
+        }
+
+        return WordsInOtherLanguages::offer($components);
     }
 
     /**
@@ -135,7 +160,7 @@ class DefaultWidgetConfigurator implements ConfiguratorInterface
         return [
             // Shown only for a Hero, in the visual editor: the page's headline is the first thing a new user wants to change.
             PageHeadlineInput::make(),
-            PageHeadlineInput::seen(),
+            ...PageHeadlineInput::companions(),
             ...$this->contentComponents($configurator) ?: [TranslationsRepeater::make($configurator)],
             ...$this->getExtraSchema($configurator, withSettingsTab: true),
         ];
@@ -161,24 +186,8 @@ class DefaultWidgetConfigurator implements ConfiguratorInterface
     protected function contentComponents(Schema $configurator): array
     {
         $record = $configurator->getRecord();
-        $component = $record instanceof Widget ? $record->getMetaComponent() : null;
 
-        if ($component === null) {
-            return [];
-        }
-
-        $components = [];
-        $asked = [];
-
-        foreach (static::getExtenders() as $extender) {
-            // A package that is registered twice would otherwise give each of its fields twice.
-            if ($extender instanceof WidgetContentExtender && ! in_array($extender::class, $asked, true)) {
-                $asked[] = $extender::class;
-                array_push($components, ...$extender->contentComponents($configurator, $component));
-            }
-        }
-
-        return $components;
+        return $record instanceof Widget ? self::contentComponentsOf($record, $configurator) : [];
     }
 
     /**

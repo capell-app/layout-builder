@@ -49,6 +49,7 @@ function signInPageEditorOf(Site $site): void
     $editor->assignRoleForSite($site, $role->name);
     resolve(PermissionRegistrar::class)->forgetCachedPermissions();
     resolve(PermissionRegistrar::class)->setPermissionsTeamId($site->id);
+
     test()->actingAs($editor);
 }
 
@@ -60,8 +61,8 @@ function editorOfPage(Page $page): Testable
     return livewire(LayoutBuilder::class, ['siteId' => $page->site_id, 'layoutId' => $page->layout_id, 'pageId' => $page->getKey(), 'pageClass' => Page::class, 'fullScreen' => true]);
 }
 
-it('says that the site has no address in the place of the page, and asks for the page once there is one', function (bool $mayEditSite): void {
-    // Bug caught: the frame asked for a page that cannot be drawn without an address, and showed a server error.
+it('asks for the page while the domain is switched off, and says that the site has no address once there is no domain', function (bool $mayEditSite): void {
+    // Bug caught: the frame asked for a page that cannot be drawn without a domain, and showed a server error.
     $site = Site::factory()->withTranslations()->createOne();
     $layout = Layout::factory()->site($site)->createOne(['containers' => ['main' => ['widgets' => []]]]);
     $page = Page::factory()->site($site)->layout($layout)->withTranslations()->createOne();
@@ -70,17 +71,18 @@ it('says that the site has no address in the place of the page, and asks for the
     $mayEditSite ? test()->actingAsAdmin() : signInPageEditorOf($site);
     $siteScreen = e(SiteResource::getUrl('edit', ['record' => $site])) . '?relation=';
 
-    $editor = editorOfPage($page)->assertOk()
+    // A site that is being prepared keeps the picture of its pages.
+    editorOfPage($page)->assertOk()
+        ->assertSeeHtml('x-ref="canvasFramePayload"')
+        ->assertDontSeeHtml('data-layout-builder-surface="no-site-address"');
+
+    $domain->forceDelete();
+
+    $editor = editorOfPage($page->refresh())->assertOk()
         ->assertSet('canvasDraftToken', '')
         ->assertSeeHtml('data-layout-builder-surface="no-site-address"')
         ->assertSeeText($mayEditSite ? 'This site has no address yet. Add one to see the page here.' : 'This site has no address yet. Ask an administrator to add one.')
         ->assertDontSeeHtml('<iframe')
         ->assertDontSeeHtml('x-ref="canvasFramePayload"');
     $mayEditSite ? $editor->assertSeeHtml($siteScreen) : $editor->assertDontSeeHtml($siteScreen);
-
-    $domain->update(['status' => true]);
-
-    editorOfPage($page->refresh())->assertOk()
-        ->assertSeeHtml('x-ref="canvasFramePayload"')
-        ->assertDontSeeHtml('data-layout-builder-surface="no-site-address"');
 })->with(['who may edit the site' => [true], 'who may only edit pages' => [false]]);

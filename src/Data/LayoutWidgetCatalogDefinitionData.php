@@ -60,10 +60,6 @@ class LayoutWidgetCatalogDefinitionData extends Data
                 admin: [
                     'icon' => 'heroicon-o-megaphone',
                 ],
-                translations: [
-                    'title' => __('capell-layout-builder::generic.announcement_bar'),
-                    'content' => '<p>' . __('capell-layout-builder::generic.announcement_bar_description') . '</p>',
-                ],
             ),
             new self(
                 key: 'snippet',
@@ -76,10 +72,6 @@ class LayoutWidgetCatalogDefinitionData extends Data
                 ],
                 admin: [
                     'icon' => 'heroicon-o-code-bracket-square',
-                ],
-                translations: [
-                    'title' => __('capell-layout-builder::generic.snippet'),
-                    'content' => '<p>' . __('capell-layout-builder::generic.snippet_description') . '</p>',
                 ],
             ),
             new self(
@@ -168,7 +160,6 @@ class LayoutWidgetCatalogDefinitionData extends Data
                 ],
                 translations: [
                     'title' => __('capell-admin::heading.latest_pages'),
-                    'content' => '<p>' . __('capell-layout-builder::generic.latest_pages_description') . '</p>',
                 ],
             ),
             new self(

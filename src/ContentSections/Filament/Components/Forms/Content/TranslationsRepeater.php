@@ -8,6 +8,7 @@ use Capell\Admin\Filament\Components\Forms\ContentEditor;
 use Capell\Admin\Filament\Components\Forms\RepeaterTabs;
 use Capell\Admin\Filament\Components\Forms\TranslationLanguageSelect;
 use Capell\Admin\Filament\Components\Forms\TranslationsRepeater as BaseTranslationsRepeater;
+use Capell\ContentSections\Models\Section;
 use Capell\Core\Models\Blueprint;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
@@ -29,7 +30,6 @@ class TranslationsRepeater
         Schema $configurator,
         array $components = [],
         bool $hasTitle = true,
-        bool $hasContent = true,
     ): RepeaterTabs {
         $operation = $configurator->getOperation();
 
@@ -40,7 +40,7 @@ class TranslationsRepeater
             )
             ->schema([
                 ...($hasTitle ? self::getTitleSchema() : []),
-                ...($hasContent ? self::getContentSchema($configurator) : []),
+                ...self::getContentSchema($configurator),
                 ...$components,
             ]);
     }
@@ -51,14 +51,14 @@ class TranslationsRepeater
     private static function getContentSchema(Schema $configurator): array
     {
         $record = $configurator->getRecord();
-
         if ($record instanceof Model && $record->relationLoaded('blueprint')) {
             $loadedBlueprint = $record->getRelationValue('blueprint');
             $blueprint = $loadedBlueprint instanceof Blueprint ? $loadedBlueprint : null;
         } else {
             $rawState = $configurator->getRawState();
             $state = $rawState instanceof Arrayable ? $rawState->toArray() : $rawState;
-            $blueprintId = $state['blueprint_id'] ?? null;
+            // An empty form is being opened: the stored section still says which editor its text needs.
+            $blueprintId = $state['blueprint_id'] ?? ($record instanceof Section ? $record->getAttribute('blueprint_id') : null);
             $blueprint = is_numeric($blueprintId) ? Blueprint::query()->find((int) $blueprintId) : null;
         }
 

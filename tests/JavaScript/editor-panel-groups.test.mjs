@@ -165,3 +165,52 @@ test('a click on the picture goes to the button that replaces it', async () => {
     await tab.getByText('Upload').waitFor({ state: 'visible' })
     await context.close()
 })
+
+test('the hint of an empty widget leads to the title, or to the button that adds something, and waits for its own panel', async () => {
+    const context = await browser.newContext()
+    const tab = await open(context)
+    await tab.evaluate((body) => {
+        const root = document.querySelector('#editor')
+        document
+            .querySelector('form')
+            .insertAdjacentHTML(
+                'beforeend',
+                '<input type="text" id="form.translations.record-6.title" value="Snippet">',
+            )
+        root.querySelector(
+            '[data-layout-builder-surface="inspector"]',
+        ).insertAdjacentHTML(
+            'beforeend',
+            '<details data-layout-builder-surface="inspector-add-content"><summary id="add">Add content</summary></details>',
+        )
+        const panel = {
+            ...new Function(body)(),
+            $wire: { inspectorWidgetId: 1, inspectorOpensFullScreen: true },
+            selectedNode: 'snippet',
+            previewWidgetActions: { snippet: { widgetId: 6 } },
+            previewContainerActions: {},
+        }
+        window.fill = (kind) => {
+            root.clbInspectorWanted = '*fill ' + kind
+            panel.focusInspectorField(root)
+        }
+        window.panelArrives = () => (panel.$wire.inspectorWidgetId = 6)
+    }, scripts)
+    const focused = () => tab.evaluate(() => document.activeElement.id)
+
+    await tab.evaluate(() => window.fill('words'))
+    assert.equal(await focused(), '')
+    await tab.evaluate(() => window.panelArrives())
+    await tab.waitForFunction(() =>
+        document.activeElement.id.endsWith('.title'),
+    )
+    await tab.keyboard.type('Call us')
+    assert.equal(
+        await tab.evaluate(() => document.activeElement.value),
+        'Call us',
+    )
+
+    await tab.evaluate(() => window.fill('items'))
+    await tab.waitForFunction(() => document.activeElement.id === 'add')
+    await context.close()
+})

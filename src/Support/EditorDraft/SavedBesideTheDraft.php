@@ -122,20 +122,26 @@ final class SavedBesideTheDraft
 
     public function forget(): void
     {
-        $this->seen = $this->newest = [];
+        $this->seen = [];
+        $this->newest = [];
     }
 
     /**
+     * A picture that is new in a block of the page's own text belongs to the page, and waits in the draft with that text.
+     *
      * @param  list<class-string<Model>>  $items  what else can be placed in a widget here
      * @return array<class-string<Model>, array<int, array{}>>
      */
-    public function inDraft(array $items): array
+    public function inDraft(Page $page, array $items): array
     {
         $ids = [];
 
         foreach ($this->seen as $class => $models) {
             foreach ($models as $id => $model) {
-                if (is_int($id) && $class !== LayoutPreset::class && $this->isOfDraft($this->ownerOf($model), $items)) {
+                $owner = $this->ownerOf($model);
+                $isNewOnPage = $model instanceof Media && $id > ($this->newest[Media::class] ?? 0) && $owner === [$page::class, $page->id];
+
+                if (is_int($id) && $class !== LayoutPreset::class && ($isNewOnPage || $this->isOfDraft($owner, $items))) {
                     $ids[$class][$id] = [];
                 }
             }
@@ -159,7 +165,7 @@ final class SavedBesideTheDraft
                 [$owner, $ownerId] = $this->ownerOf($model);
                 $isThisPage = $owner === $page::class && $ownerId === $page->id;
 
-                if (! $isThisPage && ! $this->isOfDraft([$owner, $ownerId], $items) && self::isMadeByPeople($owner)) {
+                if (! $isThisPage && ! $this->isOfDraft([$owner, $ownerId], $items) && $this->isMadeByPeople($owner)) {
                     $row = DB::table($model->getTable())->where($model->getKeyName(), $model->getKey())->first();
                     $found[] = ['model' => $model, 'row' => $row === null ? null : (array) $row];
                 }
@@ -175,7 +181,7 @@ final class SavedBesideTheDraft
      *
      * @param  class-string<Model>|null  $class
      */
-    private static function isMadeByPeople(?string $class): bool
+    private function isMadeByPeople(?string $class): bool
     {
         return $class !== null && (is_a($class, LayoutPreset::class, true) || Filament::getModelResource($class) !== null);
     }

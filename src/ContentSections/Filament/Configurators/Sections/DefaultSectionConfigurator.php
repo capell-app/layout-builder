@@ -95,7 +95,7 @@ class DefaultSectionConfigurator implements ConfiguratorInterface
                 ->hiddenLabel()
                 ->contained(),
             ...SettingsSchema::make($configurator),
-            MediaLibraryFileUpload::make('image'),
+            MediaLibraryFileUpload::makeOnRecord('image'),
             PublishSchema::make($configurator),
         ];
     }

@@ -552,6 +552,7 @@ it('does not count an item kept aside as used', function (): void {
     expect(BuildSectionUsageSummaryAction::run($section)->widgetCount)->toBe(0);
 });
 
+// Outcome: a page is never offered as an item of itself
 it('does not offer a page as an item of itself', function (): void {
     ['page' => $page, 'extra' => $extra] = savedRowsFixture('own');
     $editor = savedRowsEditor($page)->instance();
@@ -564,3 +565,15 @@ it('does not offer a page as an item of itself', function (): void {
 
     expect($offered->pluck('id')->all())->toContain($extra->getKey())->not->toContain($page->getKey());
 });
+
+it('puts a new item after the last one, seen or not, when the places have a gap', function (string $kind): void {
+    ['page' => $page, 'x' => $x, 'extra' => $extra] = savedRowsFixture($kind);
+    $x->forceFill(['order' => 5])->save();
+
+    savedRowsEditor($page)
+        ->call('addAssetsToWidget', ['containerKey' => 'main', 'widgetIndex' => 0, 'hasPageAssets' => true], 'page', [$extra->getKey()])
+        ->call('saveLayout')->assertHasNoErrors();
+
+    expect(WidgetAsset::query()->where('asset_type', $extra->getMorphClass())->where('asset_id', $extra->getKey())->sole()->order)->toBe(6)
+        ->and($x->refresh()->order)->toBe(5);
+})->with(['own', 'hidden']);

@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Capell\Admin\Filament\ListKit\Widgets\ListKitStatsWidget;
+use Capell\Core\Models\Language;
 use Capell\Core\Models\Layout;
 use Capell\Core\Models\LayoutContentSnapshot;
 use Capell\Core\Models\Site;
@@ -147,12 +148,15 @@ it('shows no unused count and offers no delete to someone who cannot see every s
     $registrar = resolve(PermissionRegistrar::class);
     $registrar->teams = true;
     $registrar->setPermissionsTeamId($site);
+
     $role = Role::findOrCreate('widgets-site-editor', 'web');
     foreach (['ViewAny:Widget', 'View:Widget', 'Delete:Widget', 'DeleteAny:Widget', 'ViewAny:Layout', 'View:Layout'] as $permission) {
         $role->givePermissionTo(Permission::findOrCreate($permission, 'web'));
     }
+
     $editor = User::factory()->create();
     $editor->assignRoleForSite($site, $role->name);
+
     $registrar->forgetCachedPermissions();
     test()->actingAs($editor);
 
@@ -173,16 +177,39 @@ it('offers no delete to someone without the widget delete permission', function 
     $registrar = resolve(PermissionRegistrar::class);
     $registrar->teams = true;
     $registrar->setPermissionsTeamId($site);
+
     $role = Role::findOrCreate('widgets-viewer', 'web');
     foreach (['ViewAny:Widget', 'View:Widget'] as $permission) {
         $role->givePermissionTo(Permission::findOrCreate($permission, 'web'));
     }
+
     $viewer = User::factory()->create();
     $viewer->assignRoleForSite($site, $role->name);
+
     $registrar->forgetCachedPermissions();
     test()->actingAs($viewer);
 
     Livewire::test(ListWidgets::class)->assertActionHidden('deleteUnused');
 
     expect(Widget::query()->whereKey($unused->getKey())->exists())->toBeTrue();
+});
+
+it('shows the title, words and component of a widget as text in the list', function (): void {
+    Widget::factory()
+        ->create(['key' => 'fish', 'name' => 'Fish', 'component' => 'fish<s>-card</s>'])
+        ->translations()->create([
+            'language_id' => Language::factory()->default()->create()->getKey(),
+            'title' => 'Fish <b>& chips</b>',
+            'content' => '<p>Fresh <u>every day</u></p><p>Open<br>late</p>',
+        ]);
+
+    Livewire::test(ListWidgets::class)
+        ->toggleAllTableColumns()
+        ->assertSuccessful()
+        ->assertSee('Fish <b>& chips</b>')
+        ->assertDontSeeHtml('<b>& chips</b>')
+        ->assertSee('Fresh every day Open late')
+        ->assertDontSeeHtml('<u>every day</u>')
+        ->assertSee('fish<s>-card</s>')
+        ->assertDontSeeHtml('<s>-card</s>');
 });

@@ -8,8 +8,12 @@ use Capell\Admin\Enums\ResourceEnum;
 use Capell\Admin\Support\AdminSurfaceLookup;
 use Capell\Core\Models\Layout;
 use Capell\Core\Models\Page;
+use Capell\LayoutBuilder\Data\LayoutBuilderTreeWidgetData;
+use Capell\LayoutBuilder\Enums\WidgetSourceEnum;
 use Capell\LayoutBuilder\Models\Widget;
+use Capell\LayoutBuilder\Support\ContentInventory\LayoutContentInventoryItemFactory;
 use Capell\LayoutBuilder\Support\Widgets\WidgetPickerCopyRegistry;
+use Illuminate\Support\Str;
 
 /**
  * What the visual editor's panel says about the selected widget: what it shows, what can be done with it, and whether
@@ -20,11 +24,14 @@ trait DescribesInspectorSelection
     /** One plain sentence: the owner's own note first, then what the package that made the widget says it does. */
     public function widgetSummary(Widget $widget): ?string
     {
-        $notes = $widget->admin['notes'] ?? null;
-        $component = $widget->getMetaComponent() ?? config('capell-layout-builder.default_widget');
-        $copy = resolve(WidgetPickerCopyRegistry::class)->forComponent(is_string($component) ? $component : null);
+        // Only a widget on this screen is described.
+        if (! in_array($widget->key, $this->widgetKeysOnScreen(), true)) {
+            return null;
+        }
 
-        foreach ([$notes, $copy['description'] ?? null] as $sentence) {
+        $notes = $widget->admin['notes'] ?? null;
+
+        foreach ([$notes, $this->widgetCopy($widget)['description'] ?? null] as $sentence) {
             $sentence = is_string($sentence) ? trim(strip_tags($sentence)) : '';
 
             if ($sentence !== '') {
@@ -33,6 +40,32 @@ trait DescribesInspectorSelection
         }
 
         return null;
+    }
+
+    /** What visitors read first in the widget, or how many items it has, so that somebody finds it by its own words. */
+    public function firstWordsOf(LayoutBuilderTreeWidgetData $placed): ?string
+    {
+        if ($placed->isMissing) {
+            return null;
+        }
+
+        if ($placed->usesPageContent) {
+            $title = data_get($this->page, 'translation.title', data_get($this->page, 'name'));
+
+            return is_string($title) ? $title : null;
+        }
+
+        $words = resolve(LayoutContentInventoryItemFactory::class)->widgetCopy($this->getContainerWidget($placed->containerKey, $placed->widgetIndex))['text'];
+
+        return filled($words)
+            ? Str::limit((string) $words, 80)
+            : ($placed->assetCount > 0 ? trans_choice('capell-layout-builder::message.layout_tree_asset_count', $placed->assetCount, ['count' => $placed->assetCount]) : null);
+    }
+
+    /** Where what the widget shows comes from. Null for a widget whose package does not say. */
+    public function widgetSource(Widget $widget): ?WidgetSourceEnum
+    {
+        return $this->widgetCopy($widget)['source'] ?? null;
     }
 
     /**
@@ -78,5 +111,13 @@ trait DescribesInspectorSelection
             ->get()
             ->where('layouts_count', '>', 0)
             ->isNotEmpty();
+    }
+
+    /** @return array{name: string, description: string, icon: string|null, words: string, source: WidgetSourceEnum|null}|null */
+    private function widgetCopy(Widget $widget): ?array
+    {
+        $component = $widget->getMetaComponent() ?? config('capell-layout-builder.default_widget');
+
+        return resolve(WidgetPickerCopyRegistry::class)->forWidget($widget->key, is_string($component) ? $component : null);
     }
 }

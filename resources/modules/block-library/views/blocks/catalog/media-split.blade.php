@@ -45,17 +45,19 @@
             <figure
                 @class(['overflow-hidden rounded-[var(--capell-block-radius,0.625rem)] bg-[var(--capell-block-surface-muted,light-dark(#f5f5f4,#292524))]', 'md:order-1' => $mediaFirst])
             >
-                <img
-                    src="{{ $image['url'] }}"
-                    alt="{{ $image['alt'] ?? '' }}"
-                    @if (is_int($image['width'] ?? null) && is_int($image['height'] ?? null))
-                        width="{{ $image['width'] }}"
-                        height="{{ $image['height'] }}"
-                    @endif
-                    loading="lazy"
-                    decoding="async"
-                    class="block h-auto w-full object-cover"
-                />
+                <x-capell-block-library::picture-link :url="$url">
+                    <img
+                        src="{{ $image['url'] }}"
+                        alt="{{ $image['alt'] ?? '' }}"
+                        @if (is_int($image['width'] ?? null) && is_int($image['height'] ?? null))
+                            width="{{ $image['width'] }}"
+                            height="{{ $image['height'] }}"
+                        @endif
+                        loading="lazy"
+                        decoding="async"
+                        class="block h-auto w-full object-cover"
+                    />
+                </x-capell-block-library::picture-link>
             </figure>
         @endif
     </div>

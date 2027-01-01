@@ -13,6 +13,8 @@ use Capell\Core\Enums\BlueprintGroupEnum;
 use Capell\Core\Facades\CapellCore;
 use Capell\Core\Models\AssetAttachment;
 use Capell\Core\Models\Page;
+use Capell\Core\Support\Permissions\SiteAccess;
+use Capell\LayoutBuilder\Support\Assets\PlaceableAssets;
 use Filament\Actions\Action;
 use Filament\Actions\CreateAction;
 use Filament\Forms\Components\MorphToSelect;
@@ -24,8 +26,8 @@ use Filament\Schemas\Schema;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Gate;
-use Illuminate\Support\HtmlString;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use RuntimeException;
 
 /**
@@ -45,6 +47,10 @@ trait HasAssetsRelationManager
 
                 $asset = null;
                 $ownerRecord = $livewire->ownerRecord;
+
+                if (count(PlaceableAssets::accepted($data['asset_type'], $data['asset_id'], siteId: null, workspaceId: null)) !== count($data['asset_id'])) {
+                    throw ValidationException::withMessages(['mountedActions.0.data.asset_id' => __('capell-layout-builder::message.item_cannot_be_used')]);
+                }
 
                 foreach ($data['asset_id'] as $uuid) {
                     $asset = $ownerRecord->assets()->create([
@@ -91,9 +97,9 @@ trait HasAssetsRelationManager
                 fn (Builder $query): Builder => self::modifyAssetOptionsQuery($query, $asset, $record),
             )
             ->getOptionLabelFromRecordUsing(
-                fn (Model $record): string|HtmlString => match ($record::class) {
+                fn (Model $record): string => match ($record::class) {
                     Page::class => self::getPageOptionLabel($record),
-                    default => $record->getAttributeValue($asset->getTitleKey()),
+                    default => is_scalar($title = $record->getAttributeValue($asset->getTitleKey())) ? (string) $title : '',
                 },
             )
             ->modifyKeySelectUsing(
@@ -137,7 +143,7 @@ trait HasAssetsRelationManager
      */
     protected static function modifyAssetOptionsQuery(Builder $query, AssetData $asset, Model $record): Builder
     {
-        return $query
+        return SiteAccess::current()->scope($query)
             ->when(
                 $record instanceof $asset->model,
                 fn (Builder $query): Builder => $query->whereKeyNot($record->getKey()),
@@ -202,9 +208,9 @@ trait HasAssetsRelationManager
             ->orWhereNull('group');
     }
 
-    protected static function getPageOptionLabel(Pageable $page): HtmlString
+    protected static function getPageOptionLabel(Pageable $page): string
     {
-        $label = ($page->site->name ?? '') . ' &raquo; ';
+        $label = ($page->site->name ?? '') . ' » ';
 
         if ($page instanceof Page) {
             $ancestors = $page->ancestors()->get();
@@ -212,11 +218,11 @@ trait HasAssetsRelationManager
             if ($ancestors->isNotEmpty()) {
                 $label .= $ancestors->pluck('name')
                     ->map(fn (string $name): string => Str::limit($name, 30))
-                    ->implode(' &raquo; ')
-                    . ' &raquo; ';
+                    ->implode(' » ')
+                    . ' » ';
             }
         }
 
-        return new HtmlString($label . Str::limit($page->name, 40));
+        return $label . Str::limit($page->name, 40);
     }
 }

@@ -7,6 +7,7 @@ namespace Capell\LayoutBuilder\Support;
 use Capell\Core\Actions\PageSavedAction;
 use Capell\Core\Models\Page;
 use Capell\Core\Models\Translation;
+use Capell\Core\Support\Content\PageHeading;
 use Capell\Core\Support\Publishing\PageReviewGuard;
 use Capell\LayoutBuilder\Enums\WidgetComponentEnum;
 use Capell\LayoutBuilder\Exceptions\LayoutNeedsPublishRightException;
@@ -31,6 +32,11 @@ final readonly class PageHeadline
     /** The heading as the panel was filled with it, so a save can tell that the page changed in the meantime. */
     public const string SEEN_FIELD = 'page_headline_seen';
 
+    /** The same heading with a little formatting, for a heading of the Hero's own ({@see PageHeading}). */
+    public const string FORMATTED_FIELD = 'page_headline_html';
+
+    public const string FORMATTED_SEEN_FIELD = 'page_headline_html_seen';
+
     public const int MAX_LENGTH = 255;
 
     public function __construct(private LayoutBuilder $builder) {}
@@ -43,7 +49,7 @@ final readonly class PageHeadline
      */
     public static function without(array $data): array
     {
-        unset($data[self::FIELD], $data[self::SEEN_FIELD]);
+        unset($data[self::FIELD], $data[self::SEEN_FIELD], $data[self::FORMATTED_FIELD], $data[self::FORMATTED_SEEN_FIELD]);
 
         return $data;
     }
@@ -56,6 +62,18 @@ final readonly class PageHeadline
     public function stored(mixed $widget = null): ?string
     {
         return $this->source($widget instanceof Widget ? $widget : null)['text'] ?? null;
+    }
+
+    /** The formatted form of the heading as it is stored now, or null when it has none. */
+    public function storedFormatted(mixed $widget = null): ?string
+    {
+        return $this->mayBeFormatted($widget) ? PageHeading::clean(data_get($this->translation()?->meta, PageHeading::HERO_TITLE_KEY)) : null;
+    }
+
+    /** Only a `hero_title` has a formatted form. The one-paragraph `hero` is a text of its own. */
+    public function mayBeFormatted(mixed $widget = null): bool
+    {
+        return ($this->source($widget instanceof Widget ? $widget : null)['key'] ?? null) === 'hero_title';
     }
 
     /** The value the heading is stored as, with the paragraph around a `hero`, or null when there is none to edit here. */
@@ -113,25 +131,52 @@ final readonly class PageHeadline
 
         $stored = $this->stored($widget);
 
-        throw_unless($widget->exists && $this->showsPageHeading($widget) && $stored !== null, PageHeadlineNotSavedException::class, __('capell-layout-builder::message.page_headline_unavailable'));
-
-        // Someone changed the heading after this form was filled: theirs must not be written over unseen.
-        throw_unless($stored === $seen, PageHeadlineNotSavedException::class, __('capell-layout-builder::message.page_headline_changed'));
-
-        throw_if($this->builder->pageIsHeldBySomeoneElse, PageHeadlineNotSavedException::class, __('capell-layout-builder::message.theme_page_locked'));
+        $this->refuseUnlessWritable($widget, $stored !== null, $stored === $seen);
 
         return $headline;
+    }
+
+    /**
+     * The same checks for the formatted form of the heading: what to write, an empty text to take it away, or null to
+     * leave it. New plain words never change it.
+     *
+     * @param  array<array-key, mixed>  $state
+     *
+     * @throws AuthorizationException when this person may not change the page directly
+     * @throws PageHeadlineNotSavedException when it cannot be saved now; nothing has been written
+     */
+    public function requestedFormatted(Widget $widget, array $state): ?string
+    {
+        if (! array_key_exists(self::FORMATTED_FIELD, $state)) {
+            return null;
+        }
+
+        $formatted = PageHeading::clean($state[self::FORMATTED_FIELD]);
+        $seen = PageHeading::clean($state[self::FORMATTED_SEEN_FIELD] ?? null);
+
+        if ($formatted === $seen) {
+            return null;
+        }
+
+        throw_if(mb_strlen((string) $formatted) > PageHeading::MAX_LENGTH, PageHeadlineNotSavedException::class, __('capell-layout-builder::message.page_headline_too_long', ['max' => PageHeading::MAX_LENGTH]));
+
+        $this->authorise();
+        $this->refuseUnlessWritable($widget, $this->mayBeFormatted($widget), $this->storedFormatted($widget) === $seen);
+
+        return (string) $formatted;
     }
 
     /**
      * Writes the heading where the Hero reads it from and records the page revision the way a page save does. Call it
      * inside the widget's transaction.
      *
+     * @param  string|null  $headline  the plain words, or null to leave them
      * @param  string|null  $asStored  what {@see self::asStored()} gave for this heading before, to put back to the letter
+     * @param  string|null  $formatted  what {@see self::requestedFormatted()} gave
      */
-    public function write(string $headline, ?string $asStored = null): void
+    public function write(?string $headline, ?string $asStored = null, ?string $formatted = null): void
     {
-        $translation = $this->withHeadline($headline, $asStored);
+        $translation = $this->withHeadline($headline, $asStored, $formatted);
         $page = $this->page();
 
         throw_unless($translation instanceof Translation && $page instanceof Page, PageHeadlineNotSavedException::class, __('capell-layout-builder::message.page_headline_unavailable'));
@@ -142,7 +187,7 @@ final readonly class PageHeadline
     }
 
     /** The page's words with this heading where the Hero reads it from, not stored. */
-    public function withHeadline(string $headline, ?string $asStored = null): ?Translation
+    public function withHeadline(?string $headline, ?string $asStored = null, ?string $formatted = null): ?Translation
     {
         $translation = $this->translation();
         $source = $this->source();
@@ -152,9 +197,33 @@ final readonly class PageHeadline
         }
 
         $meta = is_array($translation->meta) ? $translation->meta : [];
-        $meta[$source['key']] = $asStored ?? ($source['key'] === 'hero' ? '<p>' . e($headline) . '</p>' : $headline);
+
+        if ($headline !== null) {
+            $meta[$source['key']] = $asStored ?? ($source['key'] === 'hero' ? '<p>' . e($headline) . '</p>' : $headline);
+        }
+
+        if ($formatted !== null && $source['key'] === 'hero_title') {
+            $meta[PageHeading::HERO_TITLE_KEY] = $formatted;
+            $meta = PageHeading::cleanMeta($meta);
+        }
 
         return $translation->fill(['meta' => $meta]);
+    }
+
+    /**
+     * @param  bool  $isThere  whether the page has this heading to change here
+     * @param  bool  $isAsSeen  whether it still is what the form was filled with
+     *
+     * @throws PageHeadlineNotSavedException
+     */
+    private function refuseUnlessWritable(Widget $widget, bool $isThere, bool $isAsSeen): void
+    {
+        throw_unless($widget->exists && $this->showsPageHeading($widget) && $isThere, PageHeadlineNotSavedException::class, __('capell-layout-builder::message.page_headline_unavailable'));
+
+        // Someone changed the heading after this form was filled: theirs must not be written over unseen.
+        throw_unless($isAsSeen, PageHeadlineNotSavedException::class, __('capell-layout-builder::message.page_headline_changed'));
+
+        throw_if($this->builder->pageIsHeldBySomeoneElse, PageHeadlineNotSavedException::class, __('capell-layout-builder::message.theme_page_locked'));
     }
 
     /**
@@ -221,6 +290,11 @@ final readonly class PageHeadline
 
         if (is_string($title) && trim($title) !== '') {
             return ['key' => 'hero_title', 'text' => $title];
+        }
+
+        // The page form has a field for this paragraph and goes on with what it was opened on, so there it is changed.
+        if ($this->builder->inPageForm) {
+            return null;
         }
 
         $hero = $meta['hero'] ?? null;

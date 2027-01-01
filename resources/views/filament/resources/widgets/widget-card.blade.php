@@ -76,6 +76,13 @@
                     {{ $preview->description !== '' ? $preview->description : __('capell-layout-builder::table.widget_description_fallback', ['widget' => $preview->name]) }}
                 </p>
 
+                @if ($preview->source !== null)
+                    <span
+                        class="layout-builder-widget-source mt-2"
+                        >{{ $preview->source->label() }}</span
+                    >
+                @endif
+
                 @if ($preview->disabled)
                     <x-filament::badge
                         color="danger"

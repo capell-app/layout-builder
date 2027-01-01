@@ -10,6 +10,8 @@ use Capell\Admin\Filament\Concerns\HasBlueprintRelationManagers;
 use Capell\Admin\Filament\Concerns\HasConfigurableFormActionPosition;
 use Capell\Admin\Filament\Concerns\HasExtensibleRecordHeading;
 use Capell\Admin\Filament\Concerns\HasPrimaryHeaderAction;
+use Capell\Admin\Filament\Concerns\KeepsTypedWork;
+use Capell\Admin\Filament\Concerns\SavesAllOrNothing;
 use Capell\Admin\Support\AdminSurfaceLookup;
 use Capell\LayoutBuilder\Actions\BuildWidgetDeletionImpactAction;
 use Capell\LayoutBuilder\Actions\MergeWidgetMetadataAction;
@@ -17,6 +19,7 @@ use Capell\LayoutBuilder\Enums\ResourceEnum;
 use Capell\LayoutBuilder\Filament\Actions\CreateWidgetAction;
 use Capell\LayoutBuilder\Filament\Resources\Layouts\Tables\LayoutsTable;
 use Capell\LayoutBuilder\Models\Widget;
+use Capell\LayoutBuilder\Models\WidgetAsset;
 use Capell\LayoutBuilder\Support\PublicPageText\PageTextWidgetKeys;
 use Carbon\CarbonInterface;
 use Filament\Actions\ActionGroup;
@@ -39,6 +42,8 @@ class EditWidget extends EditRecord
     use HasConfigurableFormActionPosition;
     use HasExtensibleRecordHeading;
     use HasPrimaryHeaderAction;
+    use KeepsTypedWork;
+    use SavesAllOrNothing;
 
     /** The key under which layouts show the page's text by this widget, before it is saved. */
     private ?string $pageTextKey = null;
@@ -55,11 +60,9 @@ class EditWidget extends EditRecord
     {
         $recordTitle = $this->getRecordTitle();
 
-        return new HtmlString(
-            __('capell-layout-builder::heading.edit_widget_record', [
-                'name' => Str::limit($recordTitle instanceof Htmlable ? $recordTitle->toHtml() : $recordTitle, 40),
-            ]),
-        );
+        return (string) __('capell-layout-builder::heading.edit_widget_record', [
+            'name' => Str::limit($recordTitle instanceof Htmlable ? strip_tags($recordTitle->toHtml()) : $recordTitle, 40),
+        ]);
     }
 
     #[Override]
@@ -71,7 +74,7 @@ class EditWidget extends EditRecord
 
         if ($type !== null) {
             $subheading .= __('capell-layout-builder::heading.widget_type', [
-                'type' => $type->name,
+                'type' => e($type->name),
             ]);
         }
 
@@ -123,6 +126,12 @@ class EditWidget extends EditRecord
         }
 
         return $data;
+    }
+
+    /** @return list<string> */
+    protected function savedWithRecord(): array
+    {
+        return ['widgetAssets'];
     }
 
     protected function beforeSave(): void
@@ -190,7 +199,7 @@ class EditWidget extends EditRecord
                 ->modalDescription(fn (Widget $record): string => __('capell-layout-builder::widget.delete_modal.description') . ' ' . $this->deletionImpactDescription($record)),
             ForceDeleteAction::make('forceDelete')
                 ->modalHeading(__('capell-layout-builder::widget.force_delete_modal.heading'))
-                ->modalDescription(__('capell-layout-builder::widget.force_delete_modal.description')),
+                ->modalDescription(fn (Widget $record): string => trim(__('capell-layout-builder::widget.force_delete_modal.description') . ' ' . $this->pageItemsDescription($record))),
             LayoutsTable::getBulkChangeLayoutsAction(sourceWidget: $this->record),
             ActionGroup::make([
                 CreateWidgetAction::make('create')
@@ -254,6 +263,15 @@ class EditWidget extends EditRecord
         $widgets->forget();
 
         return $widgets->printsPageText($key);
+    }
+
+    /** The items pages placed in the widget go with it, which is more than the widget itself shows. */
+    private function pageItemsDescription(Widget $record): ?string
+    {
+        $placed = WidgetAsset::query()->where('widget_id', $record->getKey())->whereNotNull('pageable_id')->distinct()->select(['pageable_type', 'pageable_id'])->toBase();
+        $pages = $record->getConnection()->query()->fromSub($placed, 'placed')->count();
+
+        return $pages === 0 ? null : trans_choice('capell-layout-builder::widget.force_delete_modal.page_items', $pages, ['count' => $pages]);
     }
 
     private function deletionImpactDescription(Widget $record): string

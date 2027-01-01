@@ -88,6 +88,7 @@
                 'addBelow' => __('capell-layout-builder::button.canvas_add_below'),
                 'addSection' => '+ ' . __('capell-layout-builder::button.canvas_add_section'),
                 'addWidget' => __('capell-layout-builder::button.canvas_add_widget'),
+                'notAWidget' => __('capell-layout-builder::message.not_a_widget'),
                 'hiddenWidget' => __('capell-layout-builder::message.widget_hidden_line'),
                 'more' => __('capell-layout-builder::button.inspector_more'),
                 'move' => __('capell-layout-builder::button.canvas_move'),
@@ -117,7 +118,7 @@
         >
             <iframe
                 x-ref="canvasFrame"
-                x-on:load="prepareCanvasFrame(); followCanvasLoad()"
+                x-on:load="canvasFrameArrived()"
                 {{-- No new tabs, forms or leaving through the frame, whatever the page's own scripts try. --}}
                 sandbox="allow-same-origin allow-scripts"
                 title="{{ __('capell-layout-builder::generic.canvas') }}"

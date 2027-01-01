@@ -11,15 +11,11 @@ use Capell\Core\Models\Page;
 use Capell\Core\Models\Site;
 use Capell\Core\Models\Translation;
 use Capell\LayoutBuilder\Filament\Resources\Widgets\Pages\EditWidget;
-use Capell\LayoutBuilder\Filament\Resources\Widgets\RelationManagers\WidgetAssetsRelationManager;
-use Capell\LayoutBuilder\Filament\Resources\Widgets\Tables\WidgetAssetsTable;
 use Capell\LayoutBuilder\Livewire\Filament\LayoutBuilder;
 use Capell\LayoutBuilder\Models\Widget;
 use Capell\LayoutBuilder\Models\WidgetAsset;
 use Capell\Tests\Fixtures\Models\User;
 use Capell\Tests\Support\Concerns\CreatesAdminUser;
-use Filament\Actions\Action;
-use Illuminate\Validation\ValidationException;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 use Spatie\Permission\Models\Permission;
@@ -82,6 +78,7 @@ function widgetFormItemsSignIn(Page $page, bool $seesSections): void
     $editor->assignRoleForSite($site, 'widget-form-items-editor');
     resolve(PermissionRegistrar::class)->forgetCachedPermissions();
     resolve(PermissionRegistrar::class)->setPermissionsTeamId($site->id);
+
     test()->actingAs($editor);
 }
 
@@ -162,40 +159,16 @@ it('does not let the browser claim a stored item the person cannot see', functio
 });
 
 it('still saves a widget whose stored item could no longer be chosen', function (): void {
-    ['page' => $page, 'row' => $row] = widgetFormItemsFixture();
+    ['page' => $page, 'widget' => $widget, 'row' => $row] = widgetFormItemsFixture();
     $row->asset?->forceFill(['site_id' => Site::factory()->create()->id])->saveQuietly();
     widgetFormItemsSignIn($page, seesSections: true);
 
     Livewire::test(LayoutBuilder::class, ['layoutId' => $page->layout_id, 'siteId' => $page->site_id, 'pageId' => $page->getKey(), 'pageClass' => Page::class])
         ->call('openInspectorWidget', 'main', 0)
-        ->set('inspectorWidgetData.name', 'Renamed')
+        ->set('inspectorWidgetData.translations.record-' . $widget->translations()->sole()->id . '.title', 'Our news')
         ->call('saveInspectorWidget')
         ->assertHasNoErrors();
 
     expect(widgetFormItemsStored())->toBe(['Kept'])
-        ->and(Widget::query()->where('key', 'items')->value('name'))->toBe('Renamed');
+        ->and($widget->translations()->value('title'))->toBe('Our news');
 });
-
-it('adds only live items the person may see to the list under a widget', function (string $source): void {
-    ['page' => $page, 'widget' => $widget] = widgetFormItemsFixture();
-    $section = Section::factory()->create(['name' => 'Sent', 'site_id' => $page->site_id, 'workspace_id' => $source === 'another workspace' ? 7 : 0]);
-    widgetFormItemsSignIn($page, seesSections: $source !== 'not viewable');
-
-    $manager = new WidgetAssetsRelationManager;
-    $manager->ownerRecord = $widget;
-    $create = new ReflectionMethod(WidgetAssetsTable::class, 'createResourcesAction')->invoke(null);
-    throw_unless($create instanceof Action, RuntimeException::class, 'Expected the add button.');
-    $using = new ReflectionProperty($create, 'using')->getValue($create);
-    throw_unless($using instanceof Closure, RuntimeException::class, 'Expected what the add button does.');
-    $add = static fn (): mixed => $using(['asset_type' => 'section', 'asset_id' => [$section->getKey()]], $manager);
-
-    if ($source === 'here') {
-        $add();
-        expect(widgetFormItemsStored())->toContain('Sent');
-
-        return;
-    }
-
-    expect($add)->toThrow(ValidationException::class)
-        ->and(widgetFormItemsStored())->toBe(['Kept']);
-})->with(['here', 'another workspace', 'not viewable']);

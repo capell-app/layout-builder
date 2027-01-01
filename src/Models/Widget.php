@@ -31,6 +31,7 @@ use Capell\Core\Models\Page;
 use Capell\Core\Support\Activity\ActivityLogCompat;
 use Capell\Core\Support\Activity\LogOptions;
 use Capell\Core\Support\Activity\LogsActivity;
+use Capell\Core\Support\Media\PagePicture;
 use Capell\Core\Support\TableName;
 use Capell\LayoutBuilder\Actions\AnnouncePageTextChangeAction;
 use Capell\LayoutBuilder\Database\Factories\WidgetFactory;
@@ -46,6 +47,7 @@ use Illuminate\Database\Eloquent\Relations\MorphToMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Facades\Context;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use InvalidArgumentException;
 use Override;
 use Spatie\MediaLibrary\HasMedia;
@@ -78,6 +80,9 @@ class Widget extends Model implements Blueprintable, HasMedia, Publishable, Sche
     use HasUserstamps;
     use LogsActivity;
     use SoftDeletes;
+
+    /** What {@see keyForCopy()} adds to a key. */
+    private const string COPY_MARK = '/--[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/';
 
     protected $table = 'widgets';
 
@@ -124,6 +129,41 @@ class Widget extends Model implements Blueprintable, HasMedia, Publishable, Sche
         $widget->isMissingPlaceholder = true;
 
         return $widget;
+    }
+
+    /**
+     * Fills both picture relations of every widget: with the picture chosen from the library, or else from the loaded
+     * media. Every upload has the type "image", so only its collection tells a background from a picture that stands
+     * beside the words.
+     *
+     * @param  iterable<array-key, self>  $widgets
+     */
+    public static function setPicturesOf(iterable $widgets): void
+    {
+        $widgets = collect($widgets)->values()->all();
+        $image = MediaCollectionEnum::Image;
+        $background = MediaCollectionEnum::BackgroundImage;
+        $fromLibrary = PagePicture::fromLibrary($widgets, [$image, $background]);
+
+        foreach ($widgets as $position => $widget) {
+            $uploads = $widget->media->where('type', $image->value);
+            $chosen = $fromLibrary[$position] ?? [];
+
+            $widget->setRelation('image', $chosen[$image->value] ?? $uploads->firstWhere('collection_name', '!=', $background->value));
+            $widget->setRelation('backgroundImage', $chosen[$background->value] ?? $uploads->firstWhere('collection_name', $background->value));
+        }
+    }
+
+    /** The key that themes know this widget by. A copy has a key of its own but looks as its original does. */
+    public function designKey(): string
+    {
+        return (string) preg_replace(self::COPY_MARK, '', (string) $this->key);
+    }
+
+    /** A key for an own copy of this widget. It starts with the key whose look the copy has. */
+    public function keyForCopy(): string
+    {
+        return Str::limit($this->designKey(), 90, '') . '--' . Str::uuid();
     }
 
     public function isMissingPlaceholder(): bool
@@ -266,17 +306,9 @@ class Widget extends Model implements Blueprintable, HasMedia, Publishable, Sche
         return $this->morphOneMedia(MediaCollectionEnum::BackgroundImage->value);
     }
 
-    /**
-     * Fills both picture relations from the loaded media. Every picture has the type "image", so only its collection
-     * tells a background from a picture that stands beside the words.
-     */
     public function setPicturesFromLoadedMedia(): void
     {
-        $background = MediaCollectionEnum::BackgroundImage->value;
-        $pictures = $this->media->where('type', MediaCollectionEnum::Image->value);
-
-        $this->setRelation('image', $pictures->firstWhere('collection_name', '!=', $background));
-        $this->setRelation('backgroundImage', $pictures->firstWhere('collection_name', $background));
+        self::setPicturesOf([$this]);
     }
 
     /** @return HasMany<WidgetAsset, $this> */

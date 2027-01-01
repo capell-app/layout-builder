@@ -88,6 +88,13 @@
                                     <span class="capell-widget-picker-words">
                                         <b>{{ $card['name'] }}</b>
                                         <span>{{ $card['description'] }}</span>
+                                        @if ($card['source'] !== '')
+                                            <span
+                                                class="layout-builder-widget-source"
+                                                data-widget-next="{{ $card['next'] }}"
+                                                >{{ $card['source'] }}</span
+                                            >
+                                        @endif
                                     </span>
                                 </div>
                             @endforeach
@@ -144,6 +151,7 @@
                     </div>
                     <b x-text="chosen.name"></b>
                     <p x-text="chosen.description"></p>
+                    <p x-show="chosen.next" x-text="chosen.next"></p>
                 </div>
             </template>
         </div>

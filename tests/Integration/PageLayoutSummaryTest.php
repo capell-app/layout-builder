@@ -25,8 +25,7 @@ it('leaves the name and count of the layout to its select, and offers a clone wh
     Livewire::test(EditPage::class, ['record' => $page->getRouteKey()])
         ->assertDontSeeText('Uses layout')
         ->assertDontSeeHtml('editPageLayout')
-        ->assertSeeHtml('clonePageLayout')
-        ->assertDontSeeHtml('capell-layout-builder::filament.layout-builder');
+        ->assertSeeHtml('clonePageLayout');
 });
 
 it('offers no clone when no other page shares the layout', function (): void {
@@ -45,7 +44,7 @@ it('clones a shared layout and points the page at the copy', function (): void {
     Page::factory()->createOne(['layout_id' => $layout->getKey()]);
 
     $editor = Livewire::test(EditPage::class, ['record' => $page->getRouteKey()])
-        ->assertSeeHtml('data-layout-builder-action="change-in-visual-editor"')
+        ->assertSeeHtml('capell-layout-builder::filament.layout-builder')
         ->callAction(TestAction::make('clonePageLayout')->schemaComponent('page-layout-actions', schema: 'form'))
         ->assertHasNoErrors();
 
@@ -55,8 +54,8 @@ it('clones a shared layout and points the page at the copy', function (): void {
         ->and(Layout::query()->whereKey($copyId)->exists())->toBeTrue()
         ->and(__('capell-layout-builder::message.clone_layout_for_page_confirmation'))->toContain('Save the page');
 
-    // The list of items and the editor show the saved layout, so they wait for the save.
-    $editor->assertDontSeeHtml('data-layout-builder-action="change-in-visual-editor"')
+    // The editor shows the saved layout, so it waits behind a sentence for the save.
+    $editor->assertSee(__('capell-layout-builder::message.save_before_editing_other_layout_live'))
         ->call('save')
         ->assertHasNoFormErrors();
 

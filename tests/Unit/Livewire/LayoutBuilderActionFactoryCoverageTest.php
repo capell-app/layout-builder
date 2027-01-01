@@ -15,18 +15,20 @@ use Capell\LayoutBuilder\Tests\Fixtures\LayoutBuilderActionFlowHarness;
 use Capell\LayoutBuilder\Tests\Fixtures\LayoutBuilderActionSchemaHarness;
 use Capell\LayoutBuilder\Tests\Fixtures\LayoutBuilderMutationHarness;
 use Capell\Tests\Fixtures\Models\User;
+use Capell\Tests\Support\Concerns\CreatesAdminUser;
 use Filament\Actions\Action;
-use Filament\Actions\Exceptions\ActionNotResolvableException;
 use Filament\Forms\Components\Select;
 use Filament\Schemas\Components\Livewire as LivewireComponent;
 use Filament\Schemas\Schema;
-use Filament\Support\Exceptions\Halt;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Translation\Translator;
+use Livewire\Livewire;
+
+uses(CreatesAdminUser::class);
 
 it('shows the layout copy action only when the page context and layout permissions allow them', function (
     bool $inPageContext,
@@ -84,304 +86,43 @@ it('shows the layout copy action only when the page context and layout permissio
     'layout editor outside page context' => [false, true, true, true, false],
 ]);
 
-it('builds every layout builder action with stable names', function (): void {
-    $layoutBuilder = new LayoutBuilder;
-    $layoutBuilder->layout = Layout::factory()->create();
-    $layoutBuilder->containers = [
-        'main' => [
-            'widgets' => [],
-        ],
-    ];
-    $layoutBuilder->assets = ['main' => []];
-    $layoutBuilder->selectedRecords = ['main' => []];
+it('does what each button of the editor says, and can undo a move', function (): void {
+    test()->actingAsAdmin();
+    $first = Widget::factory()->create(['key' => 'first']);
+    $second = Widget::factory()->create(['key' => 'second']);
+    $layout = Layout::factory()->create(['containers' => [
+        'main' => ['widgets' => [['widget_key' => $first->key, 'occurrence' => 1], ['widget_key' => $second->key, 'occurrence' => 1]]],
+        'aside' => ['widgets' => []],
+    ]]);
+    $builder = Livewire::test(LayoutBuilder::class, ['layout' => $layout]);
+    $press = static function (string $button, array $arguments = [], array $data = []) use ($builder): array {
+        $builder->callAction($button, data: $data, arguments: $arguments)->assertHasNoActionErrors();
 
-    $factory = new LayoutBuilderActionFactory($layoutBuilder);
+        return array_map(
+            static fn (mixed $container): array => array_column(capell_test_array(data_get($container, 'widgets', [])), 'widget_key'),
+            capell_test_array($builder->get('containers')),
+        );
+    };
 
-    $actions = [
-        $factory->saveLayoutAction(),
-        $factory->duplicateLayoutAction(),
-        $factory->undoLayoutMutationAction(),
-        $factory->redoLayoutMutationAction(),
-        $factory->addContainerAction(),
-        $factory->editContainerAction(),
-        $factory->removeContainerAction(),
-        $factory->moveContainerUpAction(),
-        $factory->moveContainerDownAction(),
-        $factory->duplicateContainerAction(),
-        $factory->editLayoutWidgetAction(),
-        $factory->addWidgetAction(),
-        $factory->editWidgetAction(),
-        $factory->duplicateWidgetAction(),
-        $factory->moveWidgetUpAction(),
-        $factory->moveWidgetDownAction(),
-        $factory->moveWidgetToContainerAction(),
-        $factory->removeWidgetAction(),
-        $factory->selectAssetAction(),
-        $factory->addAssetAction(),
-        $factory->editWidgetAssetAction(),
-        $factory->moveAssetUpAction(),
-        $factory->moveAssetDownAction(),
-        $factory->removeAssetsAction(),
-        $factory->changeLayoutAction(),
-        $factory->togglePageAssetsAction(),
-    ];
+    expect($press('moveWidgetDown', ['containerKey' => 'main', 'widgetIndex' => 0]))->toBe(['main' => ['second', 'first'], 'aside' => []])
+        ->and($press('moveWidgetUp', ['containerKey' => 'main', 'widgetIndex' => 1]))->toBe(['main' => ['first', 'second'], 'aside' => []])
+        ->and($press('moveWidgetToContainer', ['containerKey' => 'main', 'widgetIndex' => 0], ['target_container' => 'aside']))->toBe(['main' => ['second'], 'aside' => ['first']])
+        ->and($press('duplicateWidget', ['containerKey' => 'aside', 'widgetIndex' => 0]))->toBe(['main' => ['second'], 'aside' => ['first', 'first']])
+        ->and($press('removeWidget', ['containerKey' => 'aside', 'widgetIndex' => 1]))->toBe(['main' => ['second'], 'aside' => ['first']])
+        ->and($press('moveContainerDown', ['containerKey' => 'main']))->toBe(['aside' => ['first'], 'main' => ['second']])
+        ->and($press('moveContainerUp', ['containerKey' => 'main']))->toBe(['main' => ['second'], 'aside' => ['first']])
+        ->and($press('undoLayoutMutation'))->toBe(['aside' => ['first'], 'main' => ['second']])
+        ->and($press('redoLayoutMutation'))->toBe(['main' => ['second'], 'aside' => ['first']])
+        ->and(array_values($press('duplicateContainer', ['containerKey' => 'main'])))->toBe([['second'], ['second'], ['first']])
+        ->and(array_values($press('removeContainer', ['containerKey' => 'aside'])))->toBe([['second'], ['second']]);
 
-    expect($actions)
-        ->each->toBeInstanceOf(Action::class)
-        ->and(array_map(
-            static fn (Action $action): string => $action->getName() ?? '',
-            $actions,
-        ))->toBe([
-            'saveLayout',
-            'duplicateLayout',
-            'undoLayoutMutation',
-            'redoLayoutMutation',
-            'addContainer',
-            'editContainer',
-            'removeContainer',
-            'moveContainerUp',
-            'moveContainerDown',
-            'duplicateContainer',
-            'editLayoutWidget',
-            'addWidget',
-            'editWidget',
-            'duplicateWidget',
-            'moveWidgetUp',
-            'moveWidgetDown',
-            'moveWidgetToContainer',
-            'removeWidget',
-            'selectAsset',
-            'addAsset',
-            'editWidgetAsset',
-            'moveAssetUp',
-            'moveAssetDown',
-            'removeAssets',
-            'changeLayout',
-            'togglePageAssets',
-        ]);
-});
+    $press('editContainer', ['containerKey' => 'main'], ['key' => 'main', 'meta' => ['area' => 'main', 'html_class' => 'featured']]);
+    $press('saveLayout');
 
-it('runs layout builder action closures through the expected editor workflow methods', function (): void {
-    $layoutBuilder = new LayoutBuilderActionFlowHarness;
-    $layoutBuilder->layout = Layout::factory()->create();
-    $layoutBuilder->containers = [
-        'main' => [
-            'widgets' => [],
-        ],
-        'aside' => [
-            'widgets' => [],
-        ],
-    ];
-    $layoutBuilder->assets = ['main' => [[]]];
-    $layoutBuilder->selectedRecords = ['main' => [[]]];
-
-    $factory = new LayoutBuilderActionFactory($layoutBuilder);
-
-    invokeLayoutBuilderAction($factory->saveLayoutAction(), $layoutBuilder);
-    invokeLayoutBuilderAction(
-        $factory->addContainerAction(),
-        $layoutBuilder,
-        arguments: ['position' => 0],
-    );
-    invokeLayoutBuilderAction(
-        $factory->editContainerAction(),
-        $layoutBuilder,
-        data: ['key' => 'primary', 'meta' => []],
-        arguments: ['containerKey' => 'main'],
-    );
-    invokeLayoutBuilderAction($factory->removeContainerAction(), $layoutBuilder, arguments: ['containerKey' => 'aside']);
-    invokeLayoutBuilderAction($factory->moveContainerUpAction(), $layoutBuilder, arguments: ['containerKey' => 'main']);
-    invokeLayoutBuilderAction($factory->moveContainerDownAction(), $layoutBuilder, arguments: ['containerKey' => 'main']);
-    invokeLayoutBuilderAction($factory->duplicateContainerAction(), $layoutBuilder, arguments: ['containerKey' => 'main']);
-    invokeLayoutBuilderAction(
-        $factory->editLayoutWidgetAction(),
-        $layoutBuilder,
-        data: ['html_class' => 'featured'],
-        arguments: ['containerKey' => 'main', 'widgetIndex' => 0],
-    );
-    $pickedWidget = Widget::factory()->create(['status' => true]);
-    invokeLayoutBuilderAction(
-        $factory->addWidgetAction(),
-        $layoutBuilder,
-        arguments: ['containerKey' => 'aside', 'position' => 1, 'widget' => $pickedWidget->getKey()],
-    );
-    invokeLayoutBuilderAction($factory->duplicateWidgetAction(), $layoutBuilder, arguments: ['containerKey' => 'main', 'widgetIndex' => 0]);
-    invokeLayoutBuilderAction($factory->moveWidgetUpAction(), $layoutBuilder, arguments: ['containerKey' => 'main', 'widgetIndex' => 1]);
-    invokeLayoutBuilderAction($factory->moveWidgetDownAction(), $layoutBuilder, arguments: ['containerKey' => 'main', 'widgetIndex' => 0]);
-    invokeLayoutBuilderAction(
-        $factory->moveWidgetToContainerAction(),
-        $layoutBuilder,
-        data: ['target_container' => 'aside'],
-        arguments: ['containerKey' => 'main', 'widgetIndex' => 0],
-    );
-    invokeLayoutBuilderAction($factory->removeWidgetAction(), $layoutBuilder, arguments: ['containerKey' => 'main', 'widgetIndex' => 0]);
-    invokeLayoutBuilderAction(
-        $factory->selectAssetAction(),
-        $layoutBuilder,
-        data: ['assets' => [123]],
-        arguments: ['containerKey' => 'main', 'widgetIndex' => 0, 'type' => 'Page'],
-    );
-    invokeLayoutBuilderAction($factory->moveAssetUpAction(), $layoutBuilder, arguments: ['containerKey' => 'main', 'widgetIndex' => 0, 'assetIndex' => 1]);
-    invokeLayoutBuilderAction($factory->moveAssetDownAction(), $layoutBuilder, arguments: ['containerKey' => 'main', 'widgetIndex' => 0, 'assetIndex' => 0]);
-    invokeLayoutBuilderAction($factory->removeAssetsAction(), $layoutBuilder, arguments: ['containerKey' => 'main', 'widgetIndex' => 0]);
-    invokeLayoutBuilderAction($factory->togglePageAssetsAction(), $layoutBuilder, arguments: ['containerKey' => 'main', 'widgetIndex' => 0]);
-
-    invokeLayoutBuilderAction($factory->undoLayoutMutationAction(), $layoutBuilder);
-    invokeLayoutBuilderAction($factory->redoLayoutMutationAction(), $layoutBuilder);
-
-    $calls = collect($layoutBuilder->recordedCalls)
-        ->map(fn (array $call): string => $call['method'])
-        ->all();
-
-    expect($calls)->toContain(
-        'saveLayout',
-        'insertContainerAtPosition',
-        'saveContainer',
-        'removeContainer',
-        'moveContainerUp',
-        'moveContainerDown',
-        'duplicateContainer',
-        'editLayoutWidget',
-        'addWidgetsToContainer',
-        'duplicateWidget',
-        'moveWidgetUp',
-        'moveWidgetDown',
-        'moveWidgetToContainer',
-        'removeWidget',
-        'addAssetsToWidget',
-        'moveAssetUp',
-        'moveAssetDown',
-        'removeSelectedAssets',
-        'togglePageAssets',
-        'undoLayoutMutation',
-        'redoLayoutMutation',
-    );
-
-    expect($layoutBuilder->recordedCalls[1])->toMatchArray([
-        'method' => 'insertContainerAtPosition',
-        'arguments' => [0],
-    ]);
-
-    $addWidgetCall = collect($layoutBuilder->recordedCalls)
-        ->firstWhere('method', 'addWidgetsToContainer');
-    $addWidgetCall = capell_test_array($addWidgetCall);
-
-    expect($addWidgetCall['arguments'] ?? null)->toBe(['aside', [$pickedWidget->getKey()], null, 1]);
-
-    $selectAssetCall = collect($layoutBuilder->recordedCalls)
-        ->firstWhere('method', 'addAssetsToWidget');
-    $selectAssetCall = capell_test_array($selectAssetCall);
-
-    expect($selectAssetCall['arguments'] ?? null)->toBe([
-        [
-            'containerKey' => 'main',
-            'widgetIndex' => 0,
-            'hasPageAssets' => false,
-        ],
-        'Page',
-        [123],
-    ]);
-});
-
-it('evaluates layout builder action presentation and modal workflows from editor state', function (): void {
-    $layoutBuilder = new LayoutBuilderActionFlowHarness;
-    $layoutBuilder->layout = Layout::factory()->create(['name' => 'Current layout']);
-    $layoutBuilder->page = Page::factory()->create();
-    $layoutBuilder->containers = [
-        'main' => [
-            'widgets' => [
-                ['widget_key' => 'hero', 'meta' => ['html_class' => 'lead']],
-            ],
-        ],
-        'aside' => [
-            'widgets' => [],
-        ],
-    ];
-    $layoutBuilder->assets = [
-        'main' => [
-            [
-                [
-                    'asset_id' => $layoutBuilder->page->getKey(),
-                    'asset_type' => 'Page',
-                    'meta' => ['caption' => 'Hero image'],
-                    'order' => 1,
-                    'occurrence' => 1,
-                    'pageable_id' => $layoutBuilder->page->getKey(),
-                    'pageable_type' => $layoutBuilder->page->getMorphClass(),
-                    'container' => 'main',
-                ],
-            ],
-        ],
-    ];
-    $layoutBuilder->selectedRecords = ['main' => [['Page.' . $layoutBuilder->page->getKey()]]];
-
-    $widget = Widget::factory()->create([
-        'name' => 'Hero widget',
-        'key' => 'hero',
-        'admin' => ['asset_types' => ['Page']],
-    ]);
-    $widgetAsset = WidgetAsset::query()->make([
-        'widget_id' => $widget->getKey(),
-        'asset_id' => $layoutBuilder->page->getKey(),
-        'asset_type' => 'Page',
-        'meta' => ['caption' => 'Hero image'],
-        'order' => 1,
-        'occurrence' => 1,
-    ]);
-    $widgetAsset->exists = true;
-    $widgetAsset->setRelation('asset', $layoutBuilder->page);
-
-    $widget->setRelation('assets', new EloquentCollection([$widgetAsset]));
-    $layoutBuilder->containerWidgetRecord = $widget;
-
-    $factory = new LayoutBuilderActionFactory($layoutBuilder);
-    $schema = layoutBuilderActionSchema($layoutBuilder);
-
-    expect(layoutBuilderActionValue($factory->addWidgetAction(), 'label', $layoutBuilder, arguments: []))->toBeString()
-        ->and(layoutBuilderActionValue($factory->addWidgetAction(), 'label', $layoutBuilder, arguments: ['position' => 1]))->toBeString()
-        ->and(layoutBuilderActionValue($factory->addWidgetAction(), 'schema', $layoutBuilder, arguments: [], schema: $schema))->toBeInstanceOf(Schema::class)
-        ->and(layoutBuilderActionValue($factory->addWidgetAction(), 'schema', $layoutBuilder, arguments: ['containerKey' => 'main'], schema: $schema))->toBeInstanceOf(Schema::class)
-        ->and(layoutBuilderActionValue($factory->editContainerAction(), 'schema', $layoutBuilder, arguments: ['containerKey' => 'main'], schema: $schema))->toBeInstanceOf(Schema::class)
-        ->and(layoutBuilderActionValue($factory->editLayoutWidgetAction(), 'isVisible', $layoutBuilder, arguments: ['containerKey' => 'main', 'widgetIndex' => 0]))->toBeTrue()
-        ->and(layoutBuilderActionValue($factory->editLayoutWidgetAction(), 'modalDescription', $layoutBuilder, arguments: ['containerKey' => 'main', 'widgetIndex' => 0]))->toBeString()
-        ->and(layoutBuilderActionValue($factory->editLayoutWidgetAction(), 'schema', $layoutBuilder, arguments: ['containerKey' => 'main', 'widgetIndex' => 0], schema: $schema))->toBeInstanceOf(Schema::class)
-        ->and(layoutBuilderActionValue($factory->selectAssetAction(), 'label', $layoutBuilder, arguments: ['type' => 'Page']))->toBeString()
-        ->and(layoutBuilderActionValue($factory->selectAssetAction(), 'modalHeading', $layoutBuilder, arguments: ['containerKey' => 'main', 'widgetIndex' => 0, 'type' => 'Page']))->toBeString()
-        ->and(layoutBuilderActionValue($factory->selectAssetAction(), 'schema', $layoutBuilder, arguments: ['containerKey' => 'main', 'widgetIndex' => 0, 'type' => 'Page'], schema: $schema))->toBeInstanceOf(Schema::class)
-        ->and(layoutBuilderActionValue($factory->addAssetAction(), 'modalHeading', $layoutBuilder, arguments: ['containerKey' => 'main', 'widgetIndex' => 0, 'type' => 'Page']))->toBeString()
-        ->and(layoutBuilderActionValue($factory->editWidgetAssetAction(), 'modalHeading', $layoutBuilder, arguments: ['containerKey' => 'main', 'widgetIndex' => 0, 'index' => 0, 'type' => 'Page']))->toBeString()
-        ->and(layoutBuilderActionValue($factory->editWidgetAssetAction(), 'modalDescription', $layoutBuilder, arguments: ['containerKey' => 'main', 'widgetIndex' => 0, 'index' => 0, 'type' => 'Page']))->toBeString()
-        ->and(layoutBuilderActionValue($factory->togglePageAssetsAction(), 'isVisible', $layoutBuilder, arguments: ['containerKey' => 'main', 'widgetIndex' => 0]))->toBeTrue()
-        ->and(layoutBuilderActionValue($factory->togglePageAssetsAction(), 'modalDescription', $layoutBuilder, arguments: ['containerKey' => 'main', 'widgetIndex' => 0]))->toBeString()
-        ->and(layoutBuilderActionValue($factory->removeAssetsAction(), 'extraAttributes', $layoutBuilder, arguments: ['containerKey' => 'main', 'widgetIndex' => 0]))->toHaveKey('x-show');
-
-    try {
-        invokeLayoutBuilderAction($factory->duplicateLayoutAction(), $layoutBuilder);
-        invokeLayoutBuilderAction($factory->changeLayoutAction(), $layoutBuilder, data: ['layout_id' => Layout::factory()->create()->getKey()]);
-    } catch (ActionNotResolvableException) {
-        // These actions normally run while mounted by Filament; the layout mutation path above is still exercised.
-    }
-
-    $layoutBuilder->selectedAssetValues = [];
-
-    try {
-        invokeLayoutBuilderAction($factory->removeAssetsAction(), $layoutBuilder, arguments: ['containerKey' => 'main', 'widgetIndex' => 0]);
-    } catch (Halt) {
-        // The editor deliberately halts when the remove action is submitted with no selected assets.
-    }
-
-    invokeLayoutBuilderAction($factory->togglePageAssetsAction(), $layoutBuilder, arguments: ['containerKey' => 'main', 'widgetIndex' => 0]);
-
-    expect(collect($layoutBuilder->recordedCalls)->pluck('method')->all())->toContain(
-        'assertCanUpdateLayout',
-        'assertCanGiveThePageAnotherLayout',
-        'layoutUpdated',
-        'getContainerSchema',
-        'getContainerWidgetConfigurator',
-        'getWidgetAssetsByType',
-        'ensureLoaded',
-        'togglePageAssets',
-    );
+    $saved = capell_test_array($layout->refresh()->containers);
+    expect($saved)->toHaveCount(2)->not->toHaveKey('aside')
+        ->and(data_get($saved, 'main.widgets.0.widget_key'))->toBe('second')
+        ->and(data_get($saved, 'main.meta.html_class'))->toBe('featured');
 });
 
 it('builds change layout options from site-aware layout state', function (): void {
@@ -412,7 +153,7 @@ it('builds change layout options from site-aware layout state', function (): voi
         ->and($select->getDefaultState())->toBeInt();
 });
 
-it('adds and edits widget assets through layout builder action callbacks', function (): void {
+it('adds an item to a widget, and stores the words changed on it', function (): void {
     $layoutBuilder = new LayoutBuilderActionFlowHarness;
     $layoutBuilder->layout = Layout::factory()->create(['name' => 'Asset workflow layout']);
     // Nobody is signed in, and changes to a live page need somebody who may publish it.
@@ -522,8 +263,6 @@ it('adds and edits widget assets through layout builder action callbacks', funct
         ],
     );
 
-    $calls = collect($layoutBuilder->recordedCalls)->pluck('method')->all();
-
     expect($layoutBuilder->assets['main'][0][0])->toMatchArray([
         'meta' => ['caption' => 'Edited through the action'],
     ])
@@ -536,20 +275,10 @@ it('adds and edits widget assets through layout builder action callbacks', funct
             'container' => 'main',
         ])
         ->and($persistedAsset->fresh()?->meta)->toBe(['caption' => 'Edited through the action'])
-        ->and($layoutBuilder->assets['main'][0][0]['meta'])->toBe(['caption' => 'Edited through the action'])
-        ->and($calls)->toContain(
-            'assertCanUpdateLayout',
-            'loadFromStore',
-            'assertCanEditContent',
-            'getContainerWidget',
-            'getContainerWidgetOccurrence',
-            'updateWidgetAssetContentState',
-            'reloadContainerWidgetAsset',
-            'layoutUpdated',
-        );
+        ->and($layoutBuilder->assets['main'][0][0]['meta'])->toBe(['caption' => 'Edited through the action']);
 });
 
-it('mutates real layout builder container and widget state through editor operations', function (): void {
+it('keeps widgets, items and settings together when areas are renamed, copied and removed', function (): void {
     $heroWidget = Widget::factory()->create(['key' => 'hero', 'name' => 'Hero']);
     $cardsWidget = Widget::factory()->create(['key' => 'cards', 'name' => 'Cards']);
     $featureWidget = Widget::factory()->create(['key' => 'feature', 'name' => 'Feature']);
@@ -616,7 +345,6 @@ it('mutates real layout builder container and widget state through editor operat
         ->and($primaryWidgets)->toHaveCount(3)
         ->and($layoutBuilder->containerWidgetsForTest()['primary'][0]->is($featureWidget))->toBeTrue()
         ->and($layoutBuilder->containerWidgetKeysForTest())->toContain('feature', 'hero')
-        ->and($layoutBuilder->events)->toContain('assertCanUpdateLayout', 'ensureLoaded', 'layoutUpdated')
         ->and($layoutBuilder->layoutModified)->toBeTrue();
 });
 
@@ -714,80 +442,6 @@ function invokeLayoutBuilderWidgetAssetEditAction(
             Schema::class => $schema,
         ],
     );
-}
-
-function layoutBuilderActionSchema(LayoutBuilderActionFlowHarness $layoutBuilder): Schema
-{
-    unset($layoutBuilder);
-
-    return Schema::make(new LayoutBuilderActionSchemaHarness)->operation('edit');
-}
-
-/**
- * @param  array<array-key, mixed>  $arguments
- */
-function layoutBuilderActionValue(
-    Action $action,
-    string $property,
-    LayoutBuilderActionFlowHarness $layoutBuilder,
-    array $arguments = [],
-    ?Schema $schema = null,
-): mixed {
-    $value = layoutBuilderActionRawProperty($action, $property);
-
-    if (! $value instanceof Closure) {
-        if ($property !== 'extraAttributes') {
-            return $value;
-        }
-
-        $attributes = [];
-
-        foreach ($value as $extraAttributes) {
-            $attributes = [
-                ...$attributes,
-                ...(is_array($extraAttributes)
-                    ? $extraAttributes
-                    : $action->evaluate($extraAttributes, ['arguments' => $arguments, 'livewire' => $layoutBuilder])),
-            ];
-        }
-
-        return $attributes;
-    }
-
-    $schema ??= layoutBuilderActionSchema($layoutBuilder);
-
-    return $action->evaluate(
-        $value,
-        [
-            'action' => $action,
-            'arguments' => $arguments,
-            'livewire' => $layoutBuilder,
-            'schema' => $schema,
-        ],
-        [
-            Action::class => $action,
-            LayoutBuilder::class => $layoutBuilder,
-            LayoutBuilderActionFlowHarness::class => $layoutBuilder,
-            Schema::class => $schema,
-        ],
-    );
-}
-
-function layoutBuilderActionRawProperty(Action $action, string $property): mixed
-{
-    $reflection = new ReflectionClass($action);
-
-    while ($reflection !== false) {
-        if ($reflection->hasProperty($property)) {
-            $propertyReflection = $reflection->getProperty($property);
-
-            return $propertyReflection->getValue($action);
-        }
-
-        $reflection = $reflection->getParentClass();
-    }
-
-    throw new RuntimeException(sprintf('Action property [%s] was not found.', $property));
 }
 
 it('adds the picked widget through the translated one-click picker', function (): void {

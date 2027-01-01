@@ -18,6 +18,7 @@ use Capell\LayoutBuilder\Models\Widget;
 use Capell\LayoutBuilder\Support\Canvas\LayoutCanvasDraftStore;
 use Capell\LayoutBuilder\Support\Canvas\LayoutCanvasRenderScope;
 use Capell\LayoutBuilder\Support\Canvas\UnsavedPanelValues;
+use Capell\LayoutBuilder\Support\ContentRights\WidgetContentAccess;
 use Capell\LayoutBuilder\Support\EditorDraft\EditorDraftPart;
 use Capell\LayoutBuilder\Support\EditorDraft\EditorDraftWorld;
 use Capell\LayoutBuilder\Support\LayoutContainerVisibility;
@@ -69,9 +70,10 @@ final class LayoutCanvasController extends BaseController
         abort_unless($site instanceof Site, Response::HTTP_NOT_FOUND);
         abort_unless(SiteAccess::forActor($actor, acrossAssignedSites: true)->can($site), Response::HTTP_FORBIDDEN);
 
-        $theme = $site->theme;
         $language = $site->language;
         $layout = Layout::query()->find($draft['layout_id']);
+        // A layout can bring its own theme, and a visitor sees the page in that one, with its stylesheet.
+        $theme = $layout->theme ?? $site->theme;
         abort_unless($theme instanceof Theme && $language instanceof Language && $layout instanceof Layout, Response::HTTP_NOT_FOUND);
 
         // What is hidden still has to be on the canvas to be shown again; the editor marks it there.
@@ -80,7 +82,7 @@ final class LayoutCanvasController extends BaseController
         $layout->setAttribute('containers', $containers);
         $page->setRelation('layout', $layout);
 
-        $unsaved = $this->unsavedValues($drafts->typed($token)['values'], $actor, $layout);
+        $unsaved = $this->unsavedValues($drafts->typed($token)['values'], $actor, $layout, $draft['in_page_draft'] && WidgetContentAccess::allows($actor, $page, $layout));
         $stored = $page->translations->firstWhere('language_id', $language->getKey());
         $words = $stored instanceof Translation ? $unsaved?->pageWords($stored) : null;
 
@@ -94,7 +96,7 @@ final class LayoutCanvasController extends BaseController
             $containers,
             $draft['assets'],
             fn (): Response => resolve(ThemePreviewRendererInterface::class)->render($theme, $site, $page, $language),
-        ), $unsaved);
+        ), $unsaved, $draft['assets']);
 
         $response->headers->set('Cache-Control', 'private, no-cache, no-store, must-revalidate');
         $response->headers->set('X-Robots-Tag', 'noindex, nofollow');
@@ -109,7 +111,7 @@ final class LayoutCanvasController extends BaseController
      *
      * @param  PanelValues  $values
      */
-    private function unsavedValues(array $values, Authenticatable $actor, Layout $layout): ?UnsavedPanelValues
+    private function unsavedValues(array $values, Authenticatable $actor, Layout $layout, bool $mayEditContent): ?UnsavedPanelValues
     {
         if ($values === []) {
             return null;
@@ -117,7 +119,10 @@ final class LayoutCanvasController extends BaseController
 
         return new UnsavedPanelValues($values)->allowedFor(
             $actor,
-            static fn (Widget $widget): bool => Gate::forUser($actor)->allows('update', $layout) && SharedWidgetAccess::canChange($actor, $widget),
+            // Whoever may change only the content of a widget typed nothing else: the editor took no more from them.
+            static fn (Widget $widget): bool => (Gate::forUser($actor)->allows('update', $layout) && SharedWidgetAccess::canChange($actor, $widget))
+                || ($mayEditContent && WidgetContentAccess::reachesOnlyOwnSites($actor, $widget)),
+            $mayEditContent,
         );
     }
 }

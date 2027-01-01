@@ -10,7 +10,7 @@ To swap a widget across many layouts, choose Move or replace widgets on the Layo
 
 - **Price and availability:** Check current availability and price on the [Capell Marketplace listing](https://capell.app/marketplace/extensions/layout-builder).
 - **Licence:** Published under MIT in `composer.json`.
-- **Requires:** `PHP ^8.4`, `capell-app/admin ^1.0.100`, `capell-app/core ^1.0.100`, `capell-app/frontend ^1.0.81`.
+- **Requires:** `PHP ^8.4`, `capell-app/admin ^1.0.101`, `capell-app/core ^1.0.101`, `capell-app/frontend ^1.0.81`.
 - **Install:** `composer require capell-app/layout-builder`.
 
 ## Quick Start
@@ -30,7 +30,7 @@ Registries and typed Actions provide stable extension points for widget definiti
 
 ## Limits And Pitfalls
 
-- Install the required Capell packages at the versions in `composer.json`: `capell-app/admin ^1.0.100`, `capell-app/core ^1.0.100`, `capell-app/frontend ^1.0.81`.
+- Install the required Capell packages at the versions in `composer.json`: `capell-app/admin ^1.0.101`, `capell-app/core ^1.0.101`, `capell-app/frontend ^1.0.81`.
 - Run migrations before opening package resources or public routes.
 - Keep the host Laravel scheduler running so package-registered schedules can execute: `capell:layout-builder:prune-bulk-change-runs (daily; manifest declared)`, `capell:widget-snapshots:prune (daily; manifest declared)`, `content-sections:invalidate-due-caches (everyMinute; manifest declared)`.
 - Keep public Blade and cached HTML free of authoring markers, model IDs, permissions, signed editor URLs, and lazy database queries.
@@ -81,12 +81,12 @@ Source: [`BuildPublicLayoutGraphAction`](src/Actions/BuildPublicLayoutGraphActio
 - Broken and unscoped widget asset integrity states (admin).
 - Sections admin index (admin).
 - Widgets admin index with admin sidebar menu open (admin).
+- Close-up of the widget search (admin).
 
 ## Works With
 
 - [Ai Orchestrator](../ai-orchestrator/README.md): optional integration backed by the interop evidence map.
 - [Filament Peek](../filament-peek/README.md): optional integration backed by the interop evidence map.
-- [Frontend Authoring](../frontend-authoring/README.md): optional integration backed by the interop evidence map.
 - [Html Cache](../html-cache/README.md): optional integration backed by the interop evidence map.
 - [Navigation](../navigation/README.md): optional integration backed by the interop evidence map.
 - [Public Actions](../public-actions/README.md): optional integration backed by the interop evidence map.
@@ -136,6 +136,6 @@ Read [CHANGELOG.md](CHANGELOG.md) before upgrading.
 - [Capell content language plan](../../docs/CONTENT_LANGUAGE_PLAN.md)
 - [Capell documentation design system](../../docs/DESIGN_SYSTEM.md)
 - [Capell and package ERD notes](../../docs/erd/capell-and-package-erds.md)
-- Related packages: [AI Orchestrator](../ai-orchestrator/README.md), [Filament Peek](../filament-peek/README.md), [Frontend Authoring](../frontend-authoring/README.md), [HTML Cache](../html-cache/README.md), [Navigation](../navigation/README.md), [Public Actions](../public-actions/README.md), [Publishing Studio](../publishing-studio/README.md), [Structured Content Library](../structured-content-library/README.md), [Foundation Theme](../theme-foundation/README.md).
+- Related packages: [AI Orchestrator](../ai-orchestrator/README.md), [Filament Peek](../filament-peek/README.md), [HTML Cache](../html-cache/README.md), [Navigation](../navigation/README.md), [Public Actions](../public-actions/README.md), [Publishing Studio](../publishing-studio/README.md), [Structured Content Library](../structured-content-library/README.md), [Foundation Theme](../theme-foundation/README.md).
 
 <!-- prettier-ignore-end -->

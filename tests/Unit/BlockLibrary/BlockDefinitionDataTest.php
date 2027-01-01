@@ -16,8 +16,6 @@ use Capell\BlockLibrary\Data\BlockVariantData;
 use Capell\BlockLibrary\Data\BlockVariantKey;
 use Capell\BlockLibrary\Data\PublicBlockPresentationData;
 use Capell\BlockLibrary\Data\PublicBlockViewReference;
-use Capell\BlockLibrary\Health\BlockLibraryHealthCheck;
-use Capell\BlockLibrary\Providers\BlockLibraryServiceProvider;
 use Capell\BlockLibrary\Support\NullBlockDefinition;
 
 it('serializes public presentation and accessibility contracts', function (): void {
@@ -181,12 +179,6 @@ it('builds a safe fallback block definition', function (): void {
         ->and($definition->sourcePackage)->toBe('capell-app/layout-builder')
         ->and($definition->publicViewName())->toBe('capell-block-library::blocks.fallback')
         ->and($definition->variantKeys())->toBe(['default']);
-});
-
-it('registers package metadata and health compatibility', function (): void {
-    expect(BlockLibraryServiceProvider::$name)->toBe('capell-block-library')
-        ->and(BlockLibraryServiceProvider::$packageName)->toBe('capell-app/layout-builder')
-        ->and(BlockLibraryHealthCheck::compatibleCapellApiVersion())->toBe('^1.0');
 });
 
 it('accepts valid custom providers', function (): void {

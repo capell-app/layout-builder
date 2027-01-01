@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Capell\LayoutBuilder\Data;
 
+use Capell\LayoutBuilder\Enums\WidgetSourceEnum;
 use Spatie\LaravelData\Data;
 
 final class WidgetPickerPreviewData extends Data
@@ -16,5 +17,6 @@ final class WidgetPickerPreviewData extends Data
         public readonly string $description = '',
         /** What finds the widget in a search, beside its name and description. */
         public readonly string $words = '',
+        public readonly ?WidgetSourceEnum $source = null,
     ) {}
 }

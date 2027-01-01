@@ -21,7 +21,6 @@ return [
     'navigation' => 'Menu',
     'navigations' => 'Menus',
     'none' => 'None',
-    'page_items' => 'Items on this page',
     'pages' => 'Pages',
     'rendering' => 'Rendering',
     'spacing_and_width' => 'Spacing and width',

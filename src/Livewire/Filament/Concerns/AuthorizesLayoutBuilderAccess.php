@@ -9,8 +9,12 @@ use Capell\Core\Support\Publishing\PageReviewGuard;
 use Capell\LayoutBuilder\Enums\LayoutBuilderEditorMode;
 use Capell\LayoutBuilder\Exceptions\LayoutNeedsPublishRightException;
 use Capell\LayoutBuilder\Models\LayoutPreset;
+use Capell\LayoutBuilder\Models\Widget;
+use Capell\LayoutBuilder\Support\ContentRights\WidgetContentAccess;
 use Capell\LayoutBuilder\Support\LayoutBuilderConfiguration;
+use Capell\LayoutBuilder\Support\LayoutOfOnePage;
 use Capell\LayoutBuilder\Support\LayoutReviewGuard;
+use Capell\LayoutBuilder\Support\SharedWidgetAccess;
 use Filament\Facades\Filament;
 use Filament\Notifications\Notification;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -22,6 +26,14 @@ use Livewire\Attributes\Computed;
 
 trait AuthorizesLayoutBuilderAccess
 {
+    /**
+     * Each widget on the screen asks whether the layout may be edited, so the answer is kept by layout for this request.
+     * {@see self::assertCanUpdateLayout()} asks again before anything is changed.
+     *
+     * @var array<int, bool>
+     */
+    private array $layoutRights = [];
+
     public function canEditContent(): bool
     {
         return $this->canPerformLayoutBuilderAbility('editContent');
@@ -30,6 +42,44 @@ trait AuthorizesLayoutBuilderAccess
     public function canEditLayout(): bool
     {
         return $this->mayEditLayouts() && ! $this->layoutNeedsPublishRight;
+    }
+
+    /**
+     * Whether the words, pictures and links of this page's sections are open to somebody who may edit content, whatever
+     * they may do with layouts. Only where they go in the page's draft: Publish asks again, row by row.
+     */
+    public function mayEditContentInDraft(): bool
+    {
+        return $this->savesInPageDraft && WidgetContentAccess::allows(Filament::auth()->user(), $this->page instanceof Model ? $this->page : null, $this->layout);
+    }
+
+    /** Whether this person may change the words, pictures and links of a widget and not its settings. */
+    public function changesOnlyContentOf(Widget $widget): bool
+    {
+        $actor = Filament::auth()->user();
+
+        return $this->mayEditContentInDraft()
+            && (! $this->canEditLayout() || ! SharedWidgetAccess::canChange($actor, $widget))
+            && WidgetContentAccess::reachesOnlyOwnSites($actor, $widget);
+    }
+
+    /** Before it is known which widget: the layout right, or the right to edit content in a draft. */
+    public function assertCanChangeWidgets(): void
+    {
+        $this->mayEditContentInDraft() ? $this->assertCanUseLayoutBuilder() : $this->assertCanUpdateLayout();
+    }
+
+    /** Whoever may change the whole widget, or only its content. {@see self::changesOnlyContentOf()} tells them apart. */
+    public function assertCanChangeWidget(Widget $widget): void
+    {
+        if ($this->changesOnlyContentOf($widget)) {
+            $this->assertLayoutMatchesPageSite();
+
+            return;
+        }
+
+        $this->assertCanUpdateLayout();
+        $this->assertCanChangeSharedWidget($widget);
     }
 
     /** Published pages show this layout and this person may not publish them, so it is not theirs to change. */
@@ -45,6 +95,12 @@ trait AuthorizesLayoutBuilderAccess
         return $this->layoutNeedsPublishRight && $this->mayEditLayouts();
     }
 
+    /** Somebody who arranges layouts on this page's site is told that this one is closed because other sites use it. */
+    public function saysOtherSitesUseLayout(): bool
+    {
+        return ! $this->mayEditLayouts() && $this->mayGiveThePageAnotherLayout();
+    }
+
     public function assertCanUpdateLayout(): void
     {
         $this->assertCanEditLayout();
@@ -56,7 +112,8 @@ trait AuthorizesLayoutBuilderAccess
     /** This layout stays as it is, so the pages that keep it do not matter. */
     public function assertCanGiveThePageAnotherLayout(): void
     {
-        $this->assertCanEditLayout();
+        // Nor do the sites of those pages.
+        $this->saysOtherSitesUseLayout() ? $this->assertLayoutMatchesPageSite() : $this->assertCanEditLayout();
 
         // It is written to the page itself at once, so the draft does not hold it back.
         if ($this->page instanceof Model && PageReviewGuard::requiresReview(Filament::auth()->user(), $this->page, includingStagedCopies: true)) {
@@ -266,7 +323,17 @@ trait AuthorizesLayoutBuilderAccess
     /** The right to arrange layouts, whatever pages use this one. */
     private function mayEditLayouts(): bool
     {
-        return $this->canPerformLayoutBuilderAbility('editLayout');
+        return $this->layoutRights[(int) $this->layout->getKey()] ??= $this->canPerformLayoutBuilderAbility('editLayout');
+    }
+
+    private function mayGiveThePageAnotherLayout(): bool
+    {
+        $actor = Filament::auth()->user();
+
+        return $actor !== null
+            && $this->page instanceof Model
+            && $this->allowsLayoutBuilderAbility($actor, 'editLayout', $this->page)
+            && $this->allowsLayoutBuilderAbility($actor, 'editLayout', LayoutOfOnePage::asItsOwn($this->layout, $this->page));
     }
 
     private function canPerformLayoutBuilderAbility(string $ability): bool

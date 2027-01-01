@@ -106,7 +106,7 @@ app()->tag([ExampleWidgetContentExtenderImplementation::class], \Capell\LayoutBu
 
 Give the fields in the order of the page, and leave at most six in sight. The rest goes in a part that is closed at first and says in one line what it holds:
 
-- `WidgetPart::look(...)` for how the widget is drawn: its style, its colours, a small line that only belongs to a style. In the visual editor it joins the panel's one **Look** group.
+- `WidgetPart::look(...)` for how the widget is drawn: its style, its colours, a small line that only belongs to a style. It stands in the whole form, not in the visual editor's panel.
 - `WidgetPart::group($name, $fields, $when)` for a part that only some styles or pages use. It is there while `$when` is true, or while it holds something that somebody typed. `WidgetPart::belowHomePage()` is such a condition, for a link to the page above.
 - `WidgetPart::onlyWhen($field, $when)` for one field, by the same rule.
 - `WidgetPicture::make($upload, description: [...], more: [...], address: 'meta.image')` for a picture.
@@ -510,3 +510,28 @@ resolve(PageTextWidgetRegistry::class)->register('acme.article-body');
 ```
 
 Site search, feeds, `llms.txt`, Markdown copies, the headless API and the automatic description hold a page's own text only while a visible widget shows it. Capell cannot read that from a view, so a widget you do not name counts as showing something else, and the text of its pages is missing there. A view you register for `capell.widget.page.content`, and a component of your own on the widget with the key `page-content`, need nothing.
+
+## Where a widget opens
+
+A click on a widget in the visual editor opens the panel, or the whole form full screen when the widget has a list or more than five fields of its own. If the widgets of a type you ship should always open in one of them, set `opens_in` in the type's admin settings:
+
+```php
+use Capell\LayoutBuilder\Enums\WidgetOpeningEnum;
+use Capell\LayoutBuilder\Support\WidgetOpening;
+
+$blueprint->admin = [...$blueprint->admin, WidgetOpening::ADMIN_KEY => WidgetOpeningEnum::Panel->value];
+```
+
+An administrator can change it with **Opens in** on the widget's type.
+
+## What stands beside the page
+
+The panel holds what people change often: the words, the main picture, the buttons, and the rows or items. How a widget is drawn, its name and key, its dates and the developer options stand in the whole form only. The panel counts the settings that were changed there and leads to them.
+
+If one choice makes your widget what it is, such as the menu that a navigation shows, mark its field so it stands beside the page too:
+
+```php
+use Capell\LayoutBuilder\Support\ContentRights\WidgetContentFields;
+
+Select::make('navigation_id')->meta(WidgetContentFields::MAIN_CHOICE, true);
+```

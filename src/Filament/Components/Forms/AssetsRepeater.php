@@ -38,7 +38,6 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Gate;
-use Illuminate\Support\HtmlString;
 use Illuminate\Support\Str;
 use RuntimeException;
 
@@ -166,12 +165,12 @@ class AssetsRepeater extends Repeater
                     fn (Get $get): null|string|Heroicon => CapellCore::getAsset(self::assetType($get))->getIcon(),
                 )
                 ->selectablePlaceholder(false)
-                ->getOptionLabelFromRecordUsing(function (Select $component, Model $record): HtmlString {
+                ->getOptionLabelFromRecordUsing(function (Select $component, Model $record): string {
                     if (! $record instanceof Pageable) {
                         $titleAttribute = $component->getRelationshipTitleAttribute();
                         $label = is_string($titleAttribute) ? $record->getAttribute($titleAttribute) : $record->getKey();
 
-                        return new HtmlString((string) $label);
+                        return (string) $label;
                     }
 
                     $siteName = $record->site?->name;
@@ -188,7 +187,7 @@ class AssetsRepeater extends Repeater
                         }
                     }
 
-                    return new HtmlString($label . Str::limit($record->name, 40));
+                    return $label . Str::limit($record->name, 40);
                 })
                 ->createOptionForm(function (Schema $schema, Get $get): Schema {
                     $asset = CapellCore::getAsset(self::assetType($get));

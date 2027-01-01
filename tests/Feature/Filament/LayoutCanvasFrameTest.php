@@ -69,6 +69,7 @@ function fakeCanvasRenderer(): ArrayObject
         {
             $this->seen['sections'] = array_keys($page->layout->containers ?? []);
             $this->seen['widgets'] = data_get($page->layout, 'containers.unsaved.widgets');
+            $this->seen['theme'] = $theme->getKey();
             $this->seen['scopeWasActive'] = resolve(LayoutCanvasRenderScope::class)->isActive();
 
             return new Response('themed page');
@@ -97,6 +98,23 @@ it('renders the unsaved layout through the theme for the editor who holds it, un
         ->and(resolve(LayoutCanvasRenderScope::class)->isActive())->toBeFalse()
         ->and(array_keys($layout->refresh()->containers ?? []))->toBe(['main']);
 });
+
+it('draws the page in the theme its visitors see', function (bool $layoutHasItsOwn): void {
+    // Bug caught: a layout with its own theme was drawn in the theme of the site, without the stylesheet of its own.
+    $this->actingAsAdmin();
+    [$page, $layout] = canvasFramePage();
+    $renderer = fakeCanvasRenderer();
+    $expected = $page->site()->firstOrFail()->theme_id;
+
+    if ($layoutHasItsOwn) {
+        $expected = Theme::factory()->create()->getKey();
+        $layout->forceFill(['theme_id' => $expected])->save();
+    }
+
+    get(canvasFrameUrlFor($page, auth()->id() ?? 0))->assertOk();
+
+    expect($renderer['theme'])->toBe($expected);
+})->with(['theme of the site' => [false], 'theme of the layout' => [true]]);
 
 it('refuses a token that belongs to another user', function (): void {
     $this->actingAsAdmin();
@@ -142,12 +160,14 @@ it('refuses someone who may view the page but not edit it', function (): void {
     foreach ($permissions as $permission) {
         Permission::findOrCreate($permission);
     }
+
     $role = Role::findOrCreate('canvas-frame-viewer');
     $role->syncPermissions($permissions);
 
     /** @var User $viewer */
     $viewer = $this->createUser();
     $viewer->assignRoleForSite(Site::query()->findOrFail($page->site_id), $role->name);
+
     resolve(PermissionRegistrar::class)->forgetCachedPermissions();
     resolve(PermissionRegistrar::class)->setPermissionsTeamId($page->site_id);
     $this->actingAs($viewer);

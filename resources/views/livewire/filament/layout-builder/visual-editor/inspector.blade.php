@@ -151,6 +151,21 @@
                 </div>
             </details>
 
+            @if (($widgetUrl = $this->inspectorWidgetUrl()) !== null)
+                <a
+                    class="layout-builder-inspector-close"
+                    href="{{ $widgetUrl }}"
+                    target="_blank"
+                    rel="noopener"
+                    data-layout-builder-action="open-widget-in-new-tab"
+                    x-show="inspectorFieldsShown()"
+                    title="{{ __('capell-layout-builder::button.open_widget_in_new_tab') }}"
+                    aria-label="{{ __('capell-layout-builder::button.open_widget_in_new_tab') }}"
+                >
+                    @svg('heroicon-m-arrow-top-right-on-square', 'h-5 w-5')
+                </a>
+            @endif
+
             <button
                 type="button"
                 class="layout-builder-inspector-close"
@@ -165,12 +180,44 @@
 
     <div class="layout-builder-inspector-scroll">
         <div class="layout-builder-inspector-intro">
+            <span
+                class="layout-builder-widget-source"
+                data-layout-builder-surface="inspector-source"
+                x-show="selectedPreviewAction()?.source"
+                x-text="selectedPreviewAction()?.source"
+            ></span>
+
             <p
                 class="layout-builder-inspector-about"
                 data-layout-builder-surface="inspector-summary"
                 x-show="selectedPreviewAction()?.summary"
-                x-text="selectedPreviewAction()?.summary"
+                x-text="[selectedPreviewAction()?.summary, selectedPreviewAction()?.nextStep].filter(Boolean).join(' ')"
             ></p>
+
+            @if ($this->canEditInspectorWidgetFullScreen())
+                <x-filament::button
+                    size="sm"
+                    :color="$this->inspectorOpensFullScreen ? 'primary' : 'gray'"
+                    icon="heroicon-m-arrows-pointing-out"
+                    class="layout-builder-inspector-action"
+                    data-layout-builder-action="edit-widget-full-screen"
+                    x-show="inspectorFieldsShown()"
+                    x-on:click="editFullScreen()"
+                >
+                    {{ __('capell-layout-builder::button.edit_widget_full_screen') }}
+                </x-filament::button>
+            @endif
+
+            <x-filament::button
+                size="sm"
+                icon="heroicon-m-pencil-square"
+                class="layout-builder-inspector-action"
+                data-layout-builder-action="edit-page-text"
+                x-show="selectedPreviewAction()?.opensPageText"
+                x-on:click="editPageText()"
+            >
+                {{ __('capell-layout-builder::button.edit_page_text') }}
+            </x-filament::button>
 
             {{-- The one main thing to do with what is selected. For most widgets that is changing its fields, below. --}}
             <x-filament::button

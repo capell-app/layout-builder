@@ -13,6 +13,7 @@ use Capell\LayoutBuilder\Filament\Components\Forms\Widget\Tab\WidgetAdminTab;
 use Capell\LayoutBuilder\Filament\Components\Forms\Widget\Tab\WidgetAdvancedTab;
 use Capell\LayoutBuilder\Filament\Components\Forms\Widget\Tab\WidgetPresentationTabs;
 use Capell\LayoutBuilder\Filament\Components\Forms\Widget\TranslationsRepeater;
+use Capell\LayoutBuilder\Support\ContentRights\WidgetContentFields;
 use Filament\Forms\Components\TextInput;
 use Filament\Schemas\Components\Group;
 use Filament\Schemas\Components\Section;
@@ -61,7 +62,7 @@ class NavigationWidgetConfigurator extends DefaultWidgetConfigurator
         return Group::make()
             ->statePath('meta')
             ->schema([
-                $navigationField->required(),
+                $navigationField->label(__('capell-layout-builder::form.navigation'))->required()->meta(WidgetContentFields::MAIN_CHOICE, true),
             ]);
     }
 

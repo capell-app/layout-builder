@@ -75,8 +75,14 @@
         x-on:keydown.escape.window.prevent="handleEscape()"
         x-on:capell-widget-picked.window="confirmLosingInspectorText() || $event.preventDefault()"
         x-on:keydown.window="handleGlobalShortcut($event)"
+        @if ($this->inPageForm)
+            data-in-page-form="true"
+            x-effect="showPanelOverForm(); selectedPreviewAction() && $dispatch('capell-ai-assistant-hide', { place: 'editor' })"
+            x-bind:data-page-hidden="isPhone && ! pageShown && ! fullWindow ? 'true' : 'false'"
+        @else
+            x-effect="selectedPreviewAction() && $dispatch('capell-ai-assistant-hide', { place: 'editor' })"
+        @endif
         x-bind:data-tree-collapsed="treeCollapsed ? 'true' : 'false'"
-        x-effect="selectedPreviewAction() && $dispatch('capell-assistant-hide')"
         x-bind:data-inspector-open="selectedPreviewAction() ? 'true' : 'false'"
         data-theme-open="{{ $this->themeRailOpen ? 'true' : 'false' }}"
         data-layout-builder-surface="visual-editor"
@@ -92,6 +98,10 @@
             x-ref="moveAnnouncer"
             wire:ignore
         ></p>
+
+        @if ($this->inPageForm)
+            @include('capell-layout-builder::livewire.filament.layout-builder.visual-editor.page-rows')
+        @endif
 
         @include('capell-layout-builder::livewire.filament.layout-builder.visual-editor.top-bar')
 

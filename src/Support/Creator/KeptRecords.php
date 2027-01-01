@@ -16,7 +16,7 @@ final class KeptRecords
     private const int NAMES_SHOWN = 8;
 
     /** @var array<string, array<string, string>> The names by kind and by id, so that a record counts once. */
-    private array $names = ['layouts' => [], 'sections' => [], 'pages' => []];
+    private array $names = ['layouts' => [], 'sections' => [], 'pages' => [], 'addresses' => []];
 
     /** Runs the installer and gives back what it left alone. */
     public static function during(Closure $run): self
@@ -63,6 +63,14 @@ final class KeptRecords
     {
         if (app()->bound(self::class)) {
             resolve(self::class)->names['sections']['item ' . $item->id] = $name;
+        }
+    }
+
+    /** A page that was left out, because something else on the site has the address it would get. */
+    public static function noteTakenAddress(string $name, string $address): void
+    {
+        if (app()->bound(self::class)) {
+            resolve(self::class)->names['addresses'][$address] = sprintf('%s (%s)', $name, $address);
         }
     }
 

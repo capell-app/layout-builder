@@ -15,12 +15,9 @@ uses(CreatesAdminUser::class);
 it('describes an empty layout table with translated filter-safe copy', function (): void {
     $table = configureLayoutBuilderLayoutsTable();
 
-    expect(__('capell-layout-builder::table.layouts_empty_heading'))->toBe('No layouts found')
-        ->and(__('capell-layout-builder::table.layouts_empty_description'))
-        ->toBe('No layouts are available for the current selection. Try adjusting your search or filters.')
-        ->and($table->getEmptyStateHeading())->toBe('No layouts found')
+    expect($table->getEmptyStateHeading())->toBe(__('capell-layout-builder::table.layouts_empty_heading'))
         ->and($table->getEmptyStateDescription())
-        ->toBe('No layouts are available for the current selection. Try adjusting your search or filters.');
+        ->toBe(__('capell-layout-builder::table.layouts_empty_description'));
 });
 
 it('keeps the layout empty state truthful when a real filter excludes an existing layout', function (): void {
@@ -48,7 +45,7 @@ it('keeps the layout empty state truthful when a real filter excludes an existin
         ->and($filteredQuery->count())->toBe(0)
         ->and($filteredQuery->whereKey($layout)->exists())->toBeFalse()
         ->and($table->getEmptyStateDescription())
-        ->toBe('No layouts are available for the current selection. Try adjusting your search or filters.');
+        ->toBe(__('capell-layout-builder::table.layouts_empty_description'));
 });
 
 function configureLayoutBuilderLayoutsTable(): Table

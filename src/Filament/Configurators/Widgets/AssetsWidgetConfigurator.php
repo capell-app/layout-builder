@@ -18,6 +18,7 @@ use Capell\LayoutBuilder\Filament\Components\Forms\Widget\Tab\WidgetPresentation
 use Capell\LayoutBuilder\Filament\Components\Forms\Widget\Tab\WidgetSettingsTab;
 use Capell\LayoutBuilder\Filament\Components\Forms\Widget\TranslationsRepeater;
 use Capell\LayoutBuilder\Livewire\Filament\LayoutBuilder;
+use Capell\LayoutBuilder\Models\Widget;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Schemas\Components\Component;
@@ -49,13 +50,12 @@ class AssetsWidgetConfigurator extends DefaultWidgetConfigurator
     {
         return [
             PageHeadlineInput::make(),
-            PageHeadlineInput::seen(),
+            ...PageHeadlineInput::companions(),
             CreateDetailsSchema::make($configurator),
             WidgetAdvancedTab::apply(Tabs::make()
                 ->columnSpanFull()
                 ->tabs([
-                    $this->assetsTab($configurator),
-                    $this->translationsTab($configurator),
+                    ...$this->contentTabs($configurator, [$this->picture($configurator)]),
                     ...$this->displayTabs($configurator),
                     $this->settingsTab($configurator),
                     $this->adminTab($configurator),
@@ -73,8 +73,7 @@ class AssetsWidgetConfigurator extends DefaultWidgetConfigurator
                     WidgetAdvancedTab::apply(Tabs::make()
                         ->columnSpanFull()
                         ->tabs([
-                            $this->assetsTab($configurator),
-                            $this->translationsTab($configurator),
+                            ...$this->contentTabs($configurator),
                             ...$this->displayTabs($configurator),
                             $this->adminTab($configurator),
                         ])),
@@ -85,12 +84,32 @@ class AssetsWidgetConfigurator extends DefaultWidgetConfigurator
                         ->columns(['@md' => 2])
                         ->schema([
                             ...SettingsSchema::make($configurator),
-                            ImageSourcePicker::make('image')
-                                ->sourceStatePath('meta.image_source')
-                                ->imageSourcePolicy(blueprintSources: $this->blueprintImageSourcePolicy($configurator, 'image')),
+                            $this->picture($configurator),
                         ]),
                 ]),
         ];
+    }
+
+    /**
+     * The words come first while the widget holds no items: the other tab has nothing to show then.
+     *
+     * @param  list<Component>  $besideWords
+     * @return list<Tab>
+     */
+    protected function contentTabs(Schema $configurator, array $besideWords = []): array
+    {
+        $record = $configurator->getRecord();
+        $words = $this->translationsTab($configurator, $besideWords);
+        $items = $this->assetsTab($configurator);
+
+        return $record instanceof Widget && $record->exists && ! $record->assets()->exists() ? [$words, $items] : [$items, $words];
+    }
+
+    protected function picture(Schema $configurator): ImageSourcePicker
+    {
+        return ImageSourcePicker::make('image')
+            ->sourceStatePath('meta.image_source')
+            ->imageSourcePolicy(blueprintSources: $this->blueprintImageSourcePolicy($configurator, 'image'));
     }
 
     protected function assetsTab(Schema $configurator): Tab
@@ -110,13 +129,15 @@ class AssetsWidgetConfigurator extends DefaultWidgetConfigurator
             ]);
     }
 
-    protected function translationsTab(Schema $configurator): Tab
+    /** @param  list<Component>  $besideWords */
+    protected function translationsTab(Schema $configurator, array $besideWords = []): Tab
     {
         return Tab::make(__('capell-admin::tab.content'))
             ->icon(Heroicon::Language)
             ->schema([
                 TranslationsRepeater::make($configurator)
                     ->contained(false),
+                ...$besideWords,
             ]);
     }
 

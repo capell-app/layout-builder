@@ -104,8 +104,7 @@ trait DrawsUnsavedInspectorValues
      */
     private function typedWidgetValues(Widget $widget, array &$kept): array
     {
-        $this->assertCanUpdateLayout();
-        $this->assertCanChangeSharedWidget($widget);
+        $this->assertCanChangeWidget($widget);
 
         $last = $kept['values'];
         unset($last['item']);
@@ -114,6 +113,7 @@ trait DrawsUnsavedInspectorValues
         $values = $this->readAsTyped('inspectorWidgetForm', 'inspectorWidgetData', $kept, function (Schema $form) use ($widget): array {
             $record = $form->getRecord();
             $record = $record instanceof Widget ? $record : $widget;
+
             $words = $this->typedWords($form);
             // Reads the form as a save does, without the step that saves its relationships.
             $data = $form->getState(shouldCallHooksBefore: false);
@@ -138,7 +138,7 @@ trait DrawsUnsavedInspectorValues
      */
     private function typedItemValues(WidgetAsset $record, array &$kept): array
     {
-        $this->layoutBuilderActionFactory()->assertCanChangeWidgetAssetContent($record, $this->inspectorWordsArguments((int) $this->inspectorAssetIndex, $record->asset_type));
+        $this->layoutBuilderActionFactory()->assertCanChangeWidgetAssetContent($record, $this->inspectorWordsArguments((int) $this->inspectorAssetIndex, $record->asset_type), wordsOnly: true);
 
         $last = $kept['values'];
         unset($last['widget'], $last['page']);
@@ -263,11 +263,12 @@ trait DrawsUnsavedInspectorValues
 
         try {
             $headline = $headlines->requested($widget, $data);
+            $formatted = $headlines->requestedFormatted($widget, $data);
         } catch (AuthorizationException|PageHeadlineNotSavedException) {
             return [];
         }
 
-        $words = $headline === null ? null : $headlines->withHeadline($headline);
+        $words = $headline === null && $formatted === null ? null : $headlines->withHeadline($headline, formatted: $formatted);
 
         return $words instanceof Translation ? [(int) $words->language_id => Arr::only($words->getAttributes(), ['meta'])] : [];
     }

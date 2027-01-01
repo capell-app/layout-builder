@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Capell\LayoutBuilder\Actions;
 
+use Capell\Core\Contracts\Media\MediaContract;
 use Capell\Core\Contracts\Pageable;
 use Capell\Core\Models\Blueprint;
 use Capell\LayoutBuilder\Data\AdminWidgetPreviewData;
@@ -13,7 +14,6 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Arr;
 use Lorisleiva\Actions\Concerns\AsFake;
 use Lorisleiva\Actions\Concerns\AsObject;
-use Spatie\MediaLibrary\MediaCollections\Models\Media;
 
 final class ResolveAdminWidgetPreviewDataAction
 {
@@ -124,25 +124,25 @@ final class ResolveAdminWidgetPreviewDataAction
         return str(strip_tags($content))->squish()->limit(180)->toString();
     }
 
-    private function image(Widget $widget, ?Pageable $page, bool $usesPageContent): ?Media
+    private function image(Widget $widget, ?Pageable $page, bool $usesPageContent): ?MediaContract
     {
         if ($usesPageContent && $page instanceof Pageable) {
             $pageImage = $page->getAttribute('image');
 
-            if ($pageImage instanceof Media) {
+            if ($pageImage instanceof MediaContract) {
                 return $pageImage;
             }
         }
 
         $image = $this->loadedRelation($widget, 'image');
 
-        if ($image instanceof Media) {
+        if ($image instanceof MediaContract) {
             return $image;
         }
 
         $backgroundImage = $this->loadedRelation($widget, 'backgroundImage');
 
-        if ($backgroundImage instanceof Media) {
+        if ($backgroundImage instanceof MediaContract) {
             return $backgroundImage;
         }
 
